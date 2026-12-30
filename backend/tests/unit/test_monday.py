@@ -3,6 +3,7 @@ only the players' places on the list change it."""
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from collections.abc import Callable, Iterator, Mapping
@@ -47,6 +48,7 @@ ROUTE = f"{PRACTICE}/monday"
 MONDAY = datetime(2027, 3, 8, 15, tzinfo=UTC)  # 10 AM Eastern
 IDS = ["4984", *[str(5000 + i) for i in range(300)]]
 Headers = dict[str, str]
+SEES_PLACES = "site_average_picks=all"
 Places = Mapping[str, float]
 
 
@@ -124,6 +126,12 @@ def seen(client: TestClient, who: Headers, **query: object) -> dict[str, Any]:
     return said.json()  # type: ignore[no-any-return]
 
 
+def downloaded(client: TestClient, who: Headers) -> str:
+    said = client.get("/api/v1/account/data", headers=who)
+    assert said.status_code == 200, said.text
+    return json.dumps(said.json(), separators=(",", ":"))
+
+
 def after(
     client: TestClient,
     who: Headers,
@@ -172,7 +180,7 @@ def test_only_the_list_changes_the_draft(server: Any, people: list[Headers]) -> 
 
     # One player goes from 31 to 19, nothing else: he is the first thing named.
     him = IDS[30]
-    with server(MONDAY + timedelta(days=14), {him: 19.0}) as client:
+    with server(MONDAY + timedelta(days=14), {him: 19.0}, features=SEES_PLACES) as client:
         third = after(client, jake)
         changes = third["changes"]
         assert changes["since"] == "2027-03-15"
@@ -183,6 +191,20 @@ def test_only_the_list_changes_the_draft(server: Any, people: list[Headers]) -> 
         assert board(third) != board(first)
         for changed in changes["yours"]:
             assert changed["because"]["playerId"] == him
+        assert '"fromPlace":31.0' in downloaded(client, jake)
+
+    # Someone who may not see Sleeper's average picks (#2918): the same answer without them.
+    with server(MONDAY + timedelta(days=14), {him: 19.0}) as client:
+        theirs = after(client, jake)["changes"]
+        gone = {"fromPlace": None, "toPlace": None}
+        assert theirs["moved"] == [{**moved, **gone}]
+        assert theirs["yours"] == [
+            {**one, "because": {**one["because"], **gone}} for one in changes["yours"]
+        ]
+        kept = downloaded(client, jake)
+        assert '"fromPlace":null' in kept
+        assert '"fromPlace":31.0' not in kept
+        assert '"toPlace":19.0' not in kept
         # An older week, and where one player went each week.
         assert board(seen(client, jake, week="2027-03-08")) == board(first)
         weeks = seen(client, jake, player=him)["player"]

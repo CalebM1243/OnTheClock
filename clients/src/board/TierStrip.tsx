@@ -25,6 +25,43 @@ export function stripTiers(tiers: readonly Tier[]): Tier[] {
 
 export const tierHeadId = (number: number): string => `otb-tier-head-${number}`;
 
+/** How long the page must stand still before a jump counts as over, and the longest watch. */
+const STILL_MS = 150;
+const WATCH_MS = 3000;
+const HANDS = ["touchstart", "wheel", "keydown", "pointerdown"] as const;
+
+/** Puts the heading in its place once the page stands still: Safari sometimes ends a smooth
+ * scroll most of a screen past it. Does nothing when it is there already, and gives up as soon
+ * as the person scrolls or presses anything. */
+function settle(head: HTMLElement): void {
+  const start = performance.now();
+  let top = head.getBoundingClientRect().top;
+  let since = start;
+  let taken = false;
+  const take = (): void => {
+    taken = true;
+  };
+  for (const hand of HANDS) window.addEventListener(hand, take, { passive: true });
+  const look = (): void => {
+    const now = performance.now();
+    const at = head.getBoundingClientRect().top;
+    if (at !== top) {
+      top = at;
+      since = now;
+    }
+    const still = now - since >= STILL_MS;
+    if (!taken && !still && now - start < WATCH_MS) {
+      requestAnimationFrame(look);
+      return;
+    }
+    for (const hand of HANDS) window.removeEventListener(hand, take);
+    if (!taken && still && head.isConnected) {
+      head.scrollIntoView({ behavior: "instant", block: "start" });
+    }
+  };
+  requestAnimationFrame(look);
+}
+
 function goTo(number: number): void {
   const head = document.getElementById(tierHeadId(number));
   if (head === null) return;
@@ -35,6 +72,7 @@ function goTo(number: number): void {
   head.closest(".otb-tier")?.parentElement?.setAttribute("data-jumped", "");
   head.focus({ preventScroll: true });
   head.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+  settle(head);
 }
 
 export function TierStrip(props: { readonly tiers: readonly Tier[] }): JSX.Element | null {

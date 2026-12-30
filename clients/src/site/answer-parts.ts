@@ -4,6 +4,7 @@ import { ESPN_CHOICE_KEY, chosenLeague, loadPlatform, type Platform } from "../l
 import type { Asking } from "../league/find-player";
 import type { PicPlayer } from "../ui/PlayerPic";
 import type { BrowserStore } from "./browser-store";
+import { keptEspnLeague } from "./espn-names";
 import type { FoundName } from "./find-names";
 import { loadSetupWithLeague } from "./league-link";
 
@@ -61,6 +62,7 @@ export function lastLeague(place: AskPlace): League | null {
   const chosen = chosenLeague(store, platform);
   const leagueId = platform === "espn" ? store.getItem(ESPN_CHOICE_KEY) : chosen?.leagueId;
   if (leagueId === null || leagueId === undefined) return null;
+  const espn = platform === "espn" ? keptEspnLeague(store, leagueId)?.name : undefined;
   const { source } = loadSetupWithLeague(store);
   const named = source.kind !== "typed" && source.id === leagueId ? source.name : undefined;
   return {
@@ -70,7 +72,7 @@ export function lastLeague(place: AskPlace): League | null {
     platform,
     leagueId,
     username: chosen?.username ?? null,
-    name: chosen?.name ?? named,
+    name: chosen?.name ?? named ?? espn,
   };
 }
 

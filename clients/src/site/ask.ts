@@ -3,7 +3,7 @@
  * AI: the ten or so shapes a fantasy question has. When in doubt it is none, and search
  * lists its results as ever. Who a name may be comes from `find-names.ts`.
  */
-import { words, type FoundName } from "./find-names";
+import { clubOfDefense, words, type FoundName } from "./find-names";
 
 /** A name as typed, and who it may be: one man, or several to choose from. */
 export interface Asked {
@@ -79,7 +79,7 @@ function person(text: string, find: Find): Asked | null {
     .replace(/^the (?=\S)/, "")
     .replace(/'s?$/, "");
   const said = CALLED[written] ?? written;
-  const typed = words(said);
+  const typed = words(clubOfDefense(said) ?? said);
   if (typed.length === 0 || typed.some((word) => NOT_A_NAME.has(word))) return null;
   if (typed.join("").length < LEAST) return null;
   const fits = closest(typed, find(said, LOOKED)).slice(0, OFFERED);

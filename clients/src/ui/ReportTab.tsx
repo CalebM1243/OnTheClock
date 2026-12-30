@@ -16,6 +16,7 @@ import { ByesContext, Face, TeamPlayersContext } from "./MyTeam";
 import { PlayerPic } from "./PlayerPic";
 import { StealsReaches } from "./StealsReaches";
 import { YourPicks } from "./YourPicks";
+import { PicksCredit } from "../site/PicksCredit";
 import { Pos } from "./words";
 
 /** What a page adds under the person's own team (the website's "Did we call it?"); the
@@ -417,6 +418,7 @@ export function ReportTab(props: {
         <NobodyTook report={report} />
         <League report={report} />
       </div>
+      <PicksCredit from={report.picksFrom} class="otc-report-line" />
       <Notes notes={report.notes} />
       <How how={report.how} />
     </div>
