@@ -210,12 +210,14 @@ one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
   brought inside those limits and a line says so. The budget is sent for an auction only.
   Without `slots` the route starts the usual lineup built from `lineup`, `flex`, `bench` and
   `kicker`.
-- By hand ("I enter every pick") needs the draft spot: with it unknown the page says to set it in
-  "Your league", since by hand it is a fact about the real room.
+- By hand ("I enter every pick") needs the draft spot, a fact about the real room. The same buttons
+  ask for it, without "Random spot"; Start waits and says "Choose your draft spot" until one is
+  chosen, and the choice is saved in "Your league". In a league its own draft order names the spot:
+  that one is shown as chosen and the others can't be pressed (#3096).
 - **The draft spot above Start** (`practice/Spot.tsx`, #1370) is for this draft only: it opens on the
-  spot in "Your league" and never changes it. With none saved it is "Random spot", or in a league's
-  own snake draft the league's spot (no random one there). It is not there in an auction, by hand, or for a
-  Sleeper league only the address names (the page doesn't know whether that one is an auction).
+  spot in "Your league" and, against computer teams, never changes it. With none saved it is
+  "Random spot", or in a league's own snake draft the league's spot (no random one there). It is
+  not there in an auction or for a Sleeper league only the address names (the page doesn't know whether that one is an auction).
   On a computer the drawn board shows the chosen spot, and a click on a column chooses it. The
   choice survives the trip to sign in (`kept-settings.ts`).
 
@@ -345,3 +347,59 @@ In the app this is the card "Your first six rounds" on the League page before a 
 ESPN. It asks only after "Play it out" is pressed, and stops asking after five minutes.
 The page counts the three players most often taken in each round, and pressing one narrows
 the later rounds to the drafts with him.
+
+## The Monday mock
+
+`PUT /api/v1/practice/monday` switches it on for one league (`platform`, `league`, and the
+person's `team` or chosen `slot`), at most two an account, signed in only. From then on
+the server plays that league's whole draft once a week, from Monday 5 AM Eastern
+(`ontheclock/practice/monday.py`). `GET` answers a week's draft, what changed since the
+one before, and the weeks kept; `player=` adds where one player went each week. `DELETE`
+switches it off and deletes everything of it.
+
+- **The same luck every week.** Every random number belongs to the season, the league, the
+  seat, the round and the player (`practice/luck.py`), never to the date or to the order
+  of the list. An equal list gives an equal draft, pick for pick, and a player who moves
+  in round 9 changes nothing before round 7.
+- **What changed** is worked out on the server: the players whose place on the list moved
+  two places or more, the biggest moves first, and each of the person's picks that is
+  another player now with the move behind it.
+- A new pick model, a new team in the league or another number of teams or rounds would
+  look like news. So last week's list is drafted again with today's setup first, and the
+  comparison is made with that (`replayed`).
+- The draft order is the league's own once it is set, else last season's, else the spot
+  the person chose, else a drawn one. The answer says which (`order`).
+- The drafts use the queue of "Your first six rounds": one at a time, after anything a
+  person is waiting for, and none while a live draft is followed. The server looks every
+  ten minutes, so a missed Monday is played once, later. One that fails is tried again
+  after an hour.
+- One whole draft of 12 teams and 15 rounds takes 18 to 22 seconds of one processor (29
+  Dec 2026). With more than 60 leagues the drafts stop after ten rounds.
+- When the league's real draft is over, no more are played and the last one stays.
+- Snake and linear redraft leagues only. An ESPN league is read from the account's own
+  copy, last season's over the winter.
+
+The page is `/app/monday/` (`clients/src/monday/`): the person's team by round with last
+week's name struck through where it changed, who moved, the whole board, the weeks kept, and
+one player's pick week by week. It asks again with growing pauses while a draft is played,
+and stops after ten minutes.
+
+## Draft a past year
+
+`/app/past-year/` (`clients/src/past-year/`, `backend/src/ontheclock/past_year/`): a year from
+2015 to 2025 drafted against computer teams, then its season week by week. It is a game: no
+advice reads it, and it says nothing about our advice.
+
+- **The year** (`data.py`): average picks and their spread from Fantasy Football Calculator, and
+  every week's stats from nflverse, joined by name and position. Read when a year is first asked
+  for (about ten seconds) and kept beside the accounts file; it is not in the repository. A year
+  with more than ten names without a game, or too few for twelve teams, isn't opened.
+  `python -m ontheclock.past_year.data` reads and prints them all.
+- **The draft** (`play.py`, `rules.ts`): the seed shuffles the average picks once, each player by
+  his own spread, and every computer team takes the first one it still has a spot for. The page
+  plays the draft and the server plays it again; `past-year-draft.json` holds the two together.
+- **Lineups** are set for all teams by points a game so far, or by what the average pick promised
+  until a player has three games. Nobody starts on a bye. A player without a line in the weekly
+  file counts as known to be out only if he missed the game before as well, so the first game he
+  misses can count as 0.
+- **No hint before the end:** the board's answer holds no points, and for "Surprise me" no year.

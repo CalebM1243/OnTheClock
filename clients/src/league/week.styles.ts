@@ -172,8 +172,6 @@ export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
 .otl-trail-now { stroke: var(--ot-meter); stroke-width: 8; }
 .otl-trail-mark { stroke: var(--ot-muted); stroke-width: 1; }
 .otl-trail-turn { stroke: var(--ot-accent-mark); stroke-width: 12; }
-/* Above the whole-card tap of "See both lineups" (.otl-seeboth::after). */
-.otl-kept { position: relative; z-index: 1; }
 .otl-kept > summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; font-size: var(--ot-text-sm); cursor: pointer; }
 .otl-match[data-old] .otl-trail-line { filter: grayscale(1); opacity: 0.55; }
 @media (forced-colors: active) { .otl-trail-path, .otl-trail-now, .otl-trail-turn { stroke: CanvasText; } .otl-trail-even { stroke: GrayText; } }

@@ -1,0 +1,253 @@
+{
+ "paths": {
+  "/api/v1/called/{platform}/{draft}": {
+   "get": {
+    "operationId": "called_api_v1_called__platform___draft__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "platform",
+      "required": true,
+      "schema": {
+       "enum": [
+        "sleeper",
+        "espn",
+        "yahoo"
+       ],
+       "title": "Platform",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "draft",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9-]{1,64}$",
+       "title": "Draft",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "season",
+      "required": true,
+      "schema": {
+       "maximum": 2100,
+       "minimum": 2020,
+       "title": "Season",
+       "type": "integer"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/CalledAnswer"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Called",
+    "tags": [
+     "drafts"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "CalledAnswer": {
+   "additionalProperties": false,
+   "properties": {
+    "card": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/CalledCard"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "status": {
+     "enum": [
+      "ready",
+      "working",
+      "none"
+     ],
+     "title": "Status",
+     "type": "string"
+    }
+   },
+   "required": [
+    "status"
+   ],
+   "title": "CalledAnswer",
+   "type": "object"
+  },
+  "CalledCard": {
+   "additionalProperties": false,
+   "properties": {
+    "averageFirst": {
+     "title": "Averagefirst",
+     "type": "integer"
+    },
+    "averageThree": {
+     "title": "Averagethree",
+     "type": "integer"
+    },
+    "best": {
+     "items": {
+      "$ref": "#/components/schemas/CalledPick"
+     },
+     "title": "Best",
+     "type": "array"
+    },
+    "first": {
+     "title": "First",
+     "type": "integer"
+    },
+    "kind": {
+     "enum": [
+      "league",
+      "mock"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "missed": {
+     "items": {
+      "$ref": "#/components/schemas/CalledPick"
+     },
+     "title": "Missed",
+     "type": "array"
+    },
+    "picks": {
+     "title": "Picks",
+     "type": "integer"
+    },
+    "rounds": {
+     "items": {
+      "$ref": "#/components/schemas/CalledCount"
+     },
+     "title": "Rounds",
+     "type": "array"
+    },
+    "since": {
+     "title": "Since",
+     "type": "integer"
+    },
+    "teams": {
+     "items": {
+      "$ref": "#/components/schemas/CalledCount"
+     },
+     "title": "Teams",
+     "type": "array"
+    },
+    "three": {
+     "title": "Three",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "kind",
+    "since",
+    "picks",
+    "first",
+    "three",
+    "averageFirst",
+    "averageThree",
+    "rounds",
+    "teams",
+    "best",
+    "missed"
+   ],
+   "title": "CalledCard",
+   "type": "object"
+  },
+  "CalledCount": {
+   "additionalProperties": false,
+   "properties": {
+    "average": {
+     "title": "Average",
+     "type": "integer"
+    },
+    "of": {
+     "title": "Of",
+     "type": "integer"
+    },
+    "ours": {
+     "title": "Ours",
+     "type": "integer"
+    },
+    "picks": {
+     "title": "Picks",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "of",
+    "picks",
+    "ours",
+    "average"
+   ],
+   "title": "CalledCount",
+   "type": "object"
+  },
+  "CalledPick": {
+   "additionalProperties": false,
+   "properties": {
+    "chance": {
+     "title": "Chance",
+     "type": "number"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "pickNo": {
+     "title": "Pickno",
+     "type": "integer"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "slot": {
+     "title": "Slot",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "pickNo",
+    "slot",
+    "name",
+    "position",
+    "chance"
+   ],
+   "title": "CalledPick",
+   "type": "object"
+  }
+ }
+}

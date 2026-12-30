@@ -452,6 +452,15 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "away",
     plain(null, "Can't make your draft", "Your list to type in before the draft.", "card"),
   ),
+  "/monday/index.html": gated(
+    "monday",
+    plain(
+      null,
+      "Monday mock",
+      "Your league, drafted once a week with the newest rankings.",
+      "card",
+    ),
+  ),
   "/ages/index.html": gated(
     "ages",
     plain(null, "How old the best are", "The ages of the best players since 1999.", "rows"),
@@ -460,6 +469,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     "who-is-it",
     // No "?": the small cut of the headline font has no such letter.
     plain(null, "Who is it", "One great fantasy player a day. Six guesses.", "card"),
+  ),
+  "/past-year/index.html": gated(
+    "past-year",
+    plain(null, "Draft a past year", "Draft an old season, then see how your team did.", "card"),
   ),
   "/leaders/index.html": gated(
     "leaders",
@@ -503,7 +516,7 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     plain(
       "teams",
       "Depth charts",
-      "Every NFL team: who is hurt, who is next up and who it plays.",
+      "This week's games. Tap a team for who is hurt and next up.",
       "rows",
       <LeagueLine chip />,
       true,

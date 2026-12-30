@@ -10,7 +10,7 @@ import type {
   TradeSideOut,
 } from "../src/core/api.gen";
 import { TradeAnalyzer, deadlineNotice, teamName } from "../src/league/TradeAnalyzer";
-import { confidenceLine, verdictWords } from "../src/league/TradeAnswer";
+import { confidenceLine, verdictWords } from "../src/league/trade-words";
 import type { LeagueFetch } from "../src/league/load";
 import { whyNoIdeas } from "../src/league/TradeIdeas";
 import { offerSentence } from "../src/league/TradeSend";

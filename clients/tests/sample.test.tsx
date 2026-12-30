@@ -1,6 +1,6 @@
 // The sample league (/app/sample/, issue #2533): its answers agree with each other, anything
 // it has no answer for says so, and it keeps to its own storage.
-import { cleanup, render } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { describe, expect, it } from "vitest";
 
 import { AroundLeague } from "../src/league/AroundLeague";
@@ -11,7 +11,7 @@ import { nflGames, prizes, regret } from "../src/sample/league/newest";
 import { stories } from "../src/sample/league/recap";
 import { power, transactions } from "../src/sample/league/race";
 import { SAMPLE_PAGES } from "../src/sample/pages";
-import { sampleStore } from "../src/sample/SampleApp";
+import { SampleApp, sampleStore } from "../src/sample/SampleApp";
 import { people } from "../src/sample/league/players";
 import { tradeLeague } from "../src/sample/league/trade";
 import { free, waivers } from "../src/sample/league/week";
@@ -54,6 +54,21 @@ describe("the sample league", () => {
       </OnlyPages.Provider>,
     ).container;
     expect(sample.textContent).not.toContain("Put these games on a TV");
+    cleanup();
+  });
+
+  it("opens a rival's team without asking for the person's notes on it", async () => {
+    const page = globalThis as { sampleMissed?: string[] };
+    page.sampleMissed = [];
+    render(<SampleApp serverUrl="https://otc.example" startHash="#standings" />);
+    const discs = await screen.findAllByRole("button", { name: /team details$/ });
+    const rival = discs.find((disc) => disc.dataset["team"] !== "1");
+    if (rival === undefined) throw new Error("no rival on Standings");
+    fireEvent.click(rival);
+    // Its record comes with whose team is whose, which is when a note would be asked for.
+    await within(await screen.findByRole("dialog")).findByText(/\d(st|nd|rd|th) of 12/);
+    await new Promise((done) => setTimeout(done, 50));
+    expect(page.sampleMissed.filter((asked) => asked.includes("mate-notes"))).toEqual([]);
     cleanup();
   });
 

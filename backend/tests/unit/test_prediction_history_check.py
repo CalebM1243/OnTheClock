@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from typing import Any
 
@@ -35,8 +35,9 @@ from tests.prediction_helpers import (
     ROUNDS,
     SMALL_DATASET,
     TEAMS,
-    fast_pipeline,
     follower,
+    picks_scored_once,
+    rough_pipeline,
     small_drafts,
 )
 
@@ -49,9 +50,15 @@ CONFIG = HistoryCheckConfig(dataset=SMALL_DATASET)
 ALL_X1 = "all history x1"
 
 
+@pytest.fixture(scope="module", autouse=True)
+def scored_once() -> Iterator[None]:
+    with picks_scored_once():
+        yield
+
+
 @pytest.fixture(scope="module")
 def model() -> LogitMixture:
-    archetypes = fast_pipeline().models["archetypes"]
+    archetypes = rough_pipeline().models["archetypes"]
     assert isinstance(archetypes, LogitMixture)
     return archetypes
 

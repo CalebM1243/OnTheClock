@@ -125,6 +125,27 @@ describe("hosting a draft", () => {
     expect(readDraft(storage)!.picks["2"]?.player).toMatchObject({ position: "WR" });
   });
 
+  it("still offers the free ones when the best known by that name are gone", async () => {
+    const { storage } = open();
+    press("Start the draft");
+    await ready();
+    for (let at = 0; at < 8; at += 1) draftPlayer(at);
+    fireEvent.input(searchBox(), { target: { value: "up0" } });
+    const found = screen.getAllByRole<HTMLButtonElement>("button", { name: /Made Up/ });
+    expect(found.map((one) => one.disabled)).toEqual([true, true, false, false, false, false]);
+    fireEvent.keyDown(searchBox(), { key: "Enter" });
+    expect(readDraft(storage)!.picks["9"]?.player.name).toBe("Made Up008x");
+  });
+
+  it("asks for the teams in the order they pick, or name players in an auction", () => {
+    open();
+    expect(screen.getByLabelText("Teams, one a line, in draft order (12)")).toBeTruthy();
+    press("Auction");
+    expect(
+      screen.getByLabelText("Teams, one a line, in the order they name players (12)"),
+    ).toBeTruthy();
+  });
+
   it("puts kept players and traded picks on the board before the start", async () => {
     const { storage } = open();
     press("Start the draft");

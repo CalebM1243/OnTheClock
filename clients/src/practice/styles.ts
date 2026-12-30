@@ -20,7 +20,7 @@ export const PRACTICE_CSS = `
   .otp-spot p { color: var(--ot-text-2); margin: var(--ot-space-1) 0 var(--ot-space-4); }
   .otp-spot-grid { display: grid; gap: 4px; }
   .otp-spot-grid span { display: grid; place-items: center; height: 40px; border-radius: var(--ot-radius-sm); background: var(--ot-inset); color: var(--ot-muted); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
-  .otp-spot-grid[data-choose] span { cursor: pointer; } .otp-spot-grid[data-choose] span:hover { box-shadow: inset 0 0 0 1px var(--ot-line-strong); }
+  .otp-spot-grid div { display: grid; gap: 4px; } .otp-spot-grid[data-choose] div { cursor: pointer; } .otp-spot-grid[data-choose] div:hover span:not([data-yours="true"]) { box-shadow: inset 0 0 0 1px var(--ot-line-strong); }
   .otp-spot-grid [data-yours="true"] { background: var(--ot-accent-bg); box-shadow: inset 0 0 0 2px var(--ot-accent-mark); color: var(--ot-text); font-weight: 700; }
   .otp-setup-wrap .otp-setup { max-width: none; }
 }
@@ -34,8 +34,9 @@ export const PRACTICE_CSS = `
 /* The draft spot: a button a team (SpotButtons.tsx). The chosen one is filled, not amber: Start is. */
 .otp-spots { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-2); }
 .otp-spots-label { font-size: var(--ot-text-sm); font-weight: 600; color: var(--ot-text-2); }
-.otp-spots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 8px; max-width: calc(var(--per) * 56px - 8px); }
+.otp-spots-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(44px, calc((100% - (var(--per) - 1) * 8px) / var(--per) - 0.1px)), 1fr)); gap: 8px; }
 .otp-spots label { position: relative; min-width: 0; min-height: 44px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font-weight: 600; line-height: 1.1; text-align: center; cursor: pointer; font-variant-numeric: tabular-nums; }
+.otp-spots label:has(input:disabled) { border-color: transparent; background: none; color: var(--ot-muted); cursor: default; } .otp-spots input:disabled { cursor: default; }
 .otp-spots label small { font-size: var(--ot-text-xs); font-weight: 500; color: var(--ot-text-2); }
 .otp-spots label[data-yours]::after { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .otp-spots label:has(input:checked) { background: var(--ot-text); border-color: var(--ot-text); color: var(--ot-bg); }
@@ -80,6 +81,7 @@ export const PRACTICE_CSS = `
 .otp-top { padding-bottom: 0; }
 .otp-next { flex: 1 1 100%; display: flex; align-items: center; min-height: 52px; padding: 8px 12px; border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-text); text-decoration: none; }
 .otp-next span { display: grid; flex: 1; }
+.otp-setup-wrap > .otp-next { margin-top: var(--ot-space-3); }
 .otp-advice { grid-column: 2; grid-row: 1; position: sticky; top: 12px; height: calc(100dvh - 24px); display: flex; flex-direction: column; min-height: 0; }
 .otp-advice > .otc { --otc-u: var(--ot-u, 1px); overflow-y: auto; }
 .otp-advice > .otc { border-radius: var(--ot-radius-lg); flex: 1 1 auto; height: auto; min-height: 0; }

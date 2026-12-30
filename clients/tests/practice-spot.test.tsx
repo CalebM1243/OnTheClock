@@ -63,7 +63,8 @@ function page(change: Partial<LeagueSetup>, fetch: PracticeFetch, league: string
       leagueFromAddress={league}
     />,
   );
-  return { container, unchanged: () => data[SETUP_KEY] === saved };
+  const slot = () => (JSON.parse(data[SETUP_KEY] ?? "{}") as Partial<LeagueSetup>).slot;
+  return { container, slot, unchanged: () => data[SETUP_KEY] === saved };
 }
 
 const picks = () => document.querySelector(".otp-spots-picks")?.textContent;
@@ -148,17 +149,76 @@ describe("the draft spot above Start", () => {
     expect(new Set(spotRadios().map((r) => r.name))).toEqual(new Set(["otp-spot"]));
   });
 
-  it("isn't offered in an auction or by hand, and by hand sends the saved spot", async () => {
+  it("isn't offered in an auction; by hand it opens on the saved spot, and a tap saves another", async () => {
     const { fetch, starts } = server();
     page({ auction: true }, fetch);
     expect(spotGroup()).toBeNull();
     cleanup();
-    page({ slot: 3 }, fetch);
+    const { unchanged } = page({ slot: 3 }, fetch);
     tapSpot(7);
+    expect(unchanged()).toBe(true);
+    fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
+    // The spot tried against computer teams is not the real room's.
+    expect(chosen()).toBe("Spot 3, yours");
+    expect(spotNames()).not.toContain("Random spot");
+    await start(starts);
+    expect(starts[0]).toMatchObject({ mode: "byHand", slot: 3 });
+    tapSpot(8);
+    expect(unchanged()).toBe(false);
+    expect(chosen()).toBe("Spot 8, yours");
+    await start(starts);
+    expect(starts[1]).toMatchObject({ mode: "byHand", slot: 8 });
+  });
+
+  it("offers the spots by hand of an auction league's settings too: by hand is a snake", async () => {
+    const { fetch, starts } = server();
+    page({ auction: true, teams: 12, slot: 0 }, fetch);
+    fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
+    expect(spotRadios()).toHaveLength(12);
+    tapSpot(12);
+    await start(starts);
+    expect(starts[0]).toMatchObject({ mode: "byHand", draftType: "snake", slot: 12 });
+  });
+
+  it("asks again by hand when the league gets fewer teams than the chosen spot", () => {
+    const form = (teams: number) => (
+      <SetupForm
+        setup={{ ...DEFAULT_SETUP, teams, slot: 0 }}
+        api={{ fetch: server().fetch, baseUrl: "https://otc.example", token: "k" }}
+        tab={null}
+        onStarted={() => undefined}
+      />
+    );
+    const { rerender } = render(form(12));
+    fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
+    tapSpot(11);
+    expect(screen.queryByRole("button", { name: "Choose your draft spot" })).toBeNull();
+    rerender(form(10));
+    expect(spotValue()).toBeUndefined();
+    expect(screen.getByRole("button", { name: "Choose your draft spot" })).toBeTruthy();
+  });
+
+  it("shows a league's own spot by hand, chosen for good, and sends none", async () => {
+    const { fetch, starts } = server();
+    const { container, slot } = page({ source: { kind: "espn", id: "22" }, slot: 5 }, fetch);
+    await screen.findByRole("heading", { name: "Family" });
+    fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
+    expect(chosen()).toBe("Spot 5, yours");
+    expect(spotRadios().filter((r) => !r.disabled)).toHaveLength(1);
+    // The drawn board shows it too, and its columns can't be pressed.
+    fireEvent.click(container.querySelectorAll(".otp-spot-grid div")[1]!);
+    expect(chosen()).toBe("Spot 5, yours");
+    expect(slot()).toBe(5);
+    await start(starts);
+    expect(starts[0]).toMatchObject({ mode: "byHand", espnLeague: "22", slot: null });
+    cleanup();
+    // Not known here: the server reads the league's order, and nothing is asked.
+    page({ source: { kind: "espn", id: "22" }, slot: 0 }, fetch);
+    await screen.findByRole("heading", { name: "Family" });
     fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
     expect(spotGroup()).toBeNull();
     await start(starts);
-    expect(starts[0]).toMatchObject({ mode: "byHand", slot: 3 });
+    expect(starts[1]).toMatchObject({ mode: "byHand", espnLeague: "22", slot: null });
   });
 
   it("opens on a Sleeper league's saved spot, marked as the league's, then any other", async () => {
@@ -249,10 +309,14 @@ describe("the draft spot above Start", () => {
     screen.getByText("Choose a draft spot to see your picks.");
     tapSpot(5);
     screen.getByRole("heading", { name: "From spot 5 of 12" });
-    const second = container.querySelectorAll(".otp-spot-grid span")[1];
+    const second = container.querySelectorAll(".otp-spot-grid div")[1];
     if (second === undefined) throw new Error("no board");
     fireEvent.click(second);
     expect(spotValue()).toBe("2");
+    // By hand as well: the same choice, saved.
+    fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
+    fireEvent.click(container.querySelectorAll(".otp-spot-grid div")[6]!);
+    expect(chosen()).toBe("Spot 7, yours");
   });
 });
 

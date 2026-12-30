@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Iterable, Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +23,6 @@ from ontheclock.prediction.calibration import (
 )
 from ontheclock.prediction.corpus import CorpusDraft
 from ontheclock.prediction.dataset import AdpBook, DatasetConfig, is_adp_draft
-from ontheclock.prediction.evaluate import EvalConfig
 from ontheclock.prediction.live import load_predictor
 from ontheclock.prediction.models import AdpNoiseModel, LogitMixture, load_model
 from ontheclock.prediction.pipeline import (
@@ -39,6 +39,7 @@ from ontheclock.prediction.synthetic import LINEUP, generate_drafts
 from ontheclock.sealed import is_sealed
 from tests.factories import make_context, make_pick, make_player
 from tests.prediction_helpers import (
+    BARELY_SCORED,
     EVERY_DRAFT,
     FAST_PIPELINE,
     ROUNDS,
@@ -58,7 +59,7 @@ pytestmark = pytest.mark.timeout(120)
 FAST = FAST_PIPELINE
 
 
-FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "40", "--max-eval-drafts", "4"]
+FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "10", "--max-eval-drafts", "2"]
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -69,6 +70,15 @@ def quick_fits() -> Iterator[None]:
 
 def _config(**changes: object) -> PipelineConfig:
     return PipelineConfig(**({f: getattr(FAST, f) for f in FAST.__dataclass_fields__} | changes))
+
+
+NO_PICKS = replace(BARELY_SCORED.eval, score_picks=False)
+"""For the tests that count held-out drafts and read no score of their picks."""
+
+
+def _rough(**changes: object) -> PipelineConfig:
+    """:func:`_config`, hardly scored: for the tests that never look at how good a score is."""
+    return replace(BARELY_SCORED, **changes)  # type: ignore[arg-type]
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -185,15 +195,17 @@ def test_corpus_is_streamed_twice_and_order_does_not_matter(result: PipelineResu
         calls += 1
         return iter(shuffled)
 
+    # The baseline is fitted as in the shared run, whose log-loss it is held against.
+    rough = _rough(baseline_picks=FAST.baseline_picks, max_eval_drafts=EVERY_DRAFT)
     # Scored in two worker processes too: the scores must not depend on that either.
-    again = run_pipeline(source, _config(workers=2, max_eval_drafts=EVERY_DRAFT))
+    again = run_pipeline(source, replace(rough, workers=2))
     assert calls == 2
     assert again.info["train_drafts"] == result.info["train_drafts"]
     assert again.scores["choice"].picks == result.scores["choice"].picks
     assert again.scores["baseline"].log_loss == pytest.approx(
         result.scores["baseline"].log_loss, abs=0.05
     )
-    alone = run_pipeline(lambda: iter(shuffled), _config(max_eval_drafts=EVERY_DRAFT))
+    alone = run_pipeline(lambda: iter(shuffled), rough)
     assert again.scores == alone.scores
     assert again.report() == alone.report()
 
@@ -273,7 +285,7 @@ def test_drafts_are_scored_with_the_adp_known_before_their_week() -> None:
         weeks=(31, 32, 33),
     )
     dataset = DatasetConfig(min_adp_drafts=5)
-    config = _config(dataset=dataset, eval=EvalConfig(sim_runs=20), max_eval_drafts=EVERY_DRAFT)
+    config = _rough(dataset=dataset, max_eval_drafts=EVERY_DRAFT, eval=NO_PICKS)
     result = run_pipeline(lambda: drafts, config)
     info = result.info
     model_half = [d for d in drafts if not is_adp_draft(d, 0.5)]
@@ -327,11 +339,9 @@ def test_keeper_drafts_are_modelled_but_stay_out_of_adp() -> None:
         first = draft.picks[0].model_copy(update={"is_keeper": True})
         return draft.model_copy(update={"picks": (first, *draft.picks[1:])})
 
-    drafts = [with_keeper(d) if i % 4 == 0 else d for i, d in enumerate(small_drafts(48))]
+    drafts = [with_keeper(d) if i % 4 == 0 else d for i, d in enumerate(small_drafts())]
     keeper_drafts = [d for d in drafts if d.picks[0].is_keeper]
-    result = run_pipeline(
-        lambda: drafts, _config(eval=EvalConfig(sim_runs=20), max_eval_drafts=EVERY_DRAFT)
-    )
+    result = run_pipeline(lambda: drafts, _rough(max_eval_drafts=EVERY_DRAFT))
     info = result.info
     in_adp_half = sum(is_adp_draft(d, 0.5) for d in keeper_drafts)
     assert 0 < in_adp_half < len(keeper_drafts)
@@ -401,7 +411,13 @@ def test_one_set_aside_draft_is_too_few_to_fit_a_correction(result: PipelineResu
 def corrected() -> PipelineResult:
     """More drafts, and thresholds low enough for a correction to be fitted on the
     few set aside. Made-up drafts: this checks the machinery only."""
-    config = _config(calibration_drafts=3, calibration_min_points=300, calibration_min_bin=40)
+    config = _config(
+        baseline_picks=BARELY_SCORED.baseline_picks,
+        baseline_sim_drafts=BARELY_SCORED.baseline_sim_drafts,
+        calibration_drafts=3,
+        calibration_min_points=300,
+        calibration_min_bin=40,
+    )
     return run_pipeline(lambda: small_drafts(count=80), config)
 
 
@@ -485,8 +501,15 @@ def test_the_report_says_what_the_correction_did_on_the_held_out_drafts(
     assert isinstance(loaded.availability_calibration, AvailabilityCalibration)
 
 
-def test_setting_no_drafts_aside_fits_no_correction_and_trains_on_them_all() -> None:
-    without = run_pipeline(lambda: small_drafts(), _config(calibration_drafts=0))
+@pytest.fixture(scope="module")
+def without() -> PipelineResult:
+    """A run that sets no drafts aside."""
+    return run_pipeline(lambda: small_drafts(), _rough(calibration_drafts=0))
+
+
+def test_setting_no_drafts_aside_fits_no_correction_and_trains_on_them_all(
+    without: PipelineResult,
+) -> None:
     model_half = [d for d in small_drafts() if not is_adp_draft(d, 0.5)]
     assert without.info["calibration_drafts"] == 0
     assert without.info["train_drafts"] == sum(d.season == "2025" for d in model_half)
@@ -494,8 +517,16 @@ def test_setting_no_drafts_aside_fits_no_correction_and_trains_on_them_all() -> 
     assert without.corrections == []
 
 
-def test_never_more_than_a_fifth_of_the_training_drafts_is_set_aside() -> None:
-    greedy = run_pipeline(lambda: small_drafts(), _config(calibration_drafts=10_000))
+@pytest.fixture(scope="module")
+def greedy() -> PipelineResult:
+    """A run that asks for more set-aside drafts than there are, and for no stacks."""
+    config = _rough(calibration_drafts=10_000, stacks=False)
+    return run_pipeline(lambda: small_drafts(), config)
+
+
+def test_never_more_than_a_fifth_of_the_training_drafts_is_set_aside(
+    greedy: PipelineResult,
+) -> None:
     assert greedy.info["calibration_drafts"] == 1
     assert greedy.info["train_drafts"] == 7
 
@@ -539,7 +570,9 @@ def test_the_seal_keeps_its_drafts_out_of_fitting_and_scoring(seal: None) -> Non
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(pipeline_module, "_prepare", watched)
-        result = run_pipeline(lambda: drafts, _config(calibration_drafts=2))
+        result = run_pipeline(
+            lambda: drafts, _rough(calibration_drafts=2, max_eval_drafts=6, eval=NO_PICKS)
+        )
     # Every draft that was fitted, set aside or scored went through there.
     assert seen
     assert not set(seen) & {d.draft_hash for d in sealed}
@@ -601,12 +634,15 @@ def test_stacks_are_fitted_on_the_set_aside_drafts_and_reported(
     assert "same-team stacks: not adopted" in corrected.report()
 
 
-def test_no_stacks_without_set_aside_drafts_or_when_turned_off() -> None:
-    without = run_pipeline(lambda: small_drafts(), _config(calibration_drafts=0))
+def test_no_stacks_without_set_aside_drafts_or_when_turned_off(
+    without: PipelineResult, greedy: PipelineResult
+) -> None:
     assert without.info["stacks"] is None
     assert "same-team stacks" not in without.report()
-    off = run_pipeline(lambda: small_drafts(), _config(stacks=False))
-    assert off.info["stacks"] is None
+    # Drafts were set aside here, and used for room sharing: only the stacks are off.
+    assert greedy.info["calibration_drafts"] > 0
+    assert greedy.info["room_share"] is not None
+    assert greedy.info["stacks"] is None
 
 
 @pytest.mark.parametrize(
@@ -647,11 +683,12 @@ def test_room_sharing_is_fitted_on_the_set_aside_drafts_and_reported(
     assert "room sharing: " in corrected.report()
 
 
-def test_no_room_sharing_without_set_aside_drafts_or_when_turned_off() -> None:
-    without = run_pipeline(lambda: small_drafts(), _config(calibration_drafts=0))
+def test_no_room_sharing_without_set_aside_drafts_or_when_turned_off(
+    without: PipelineResult,
+) -> None:
     assert without.info["room_share"] is None
     assert "room sharing" not in without.report()
-    off = run_pipeline(lambda: small_drafts(), _config(room_share=False))
+    off = run_pipeline(lambda: small_drafts(), _rough(room_share=False))
     assert off.info["room_share"] is None
 
 

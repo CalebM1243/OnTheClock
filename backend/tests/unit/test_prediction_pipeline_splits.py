@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -17,23 +18,18 @@ from ontheclock.prediction.corpus import write_drafts
 from ontheclock.prediction.dataset import is_adp_draft
 from ontheclock.prediction.pipeline import (
     PipelineConfig,
-    PipelineResult,
     Split,
     run_pipeline,
 )
 from tests.prediction_helpers import (
+    BARELY_SCORED,
     EVERY_DRAFT,
-    FAST_PIPELINE,
-    fast_pipeline,
     nothing_sealed,
     quick_command_fits,
     small_drafts,
 )
 
-FAST = FAST_PIPELINE
-
-
-FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "40", "--max-eval-drafts", "4"]
+FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "10", "--max-eval-drafts", "2"]
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -43,7 +39,8 @@ def quick_fits() -> Iterator[None]:
 
 
 def _config(**changes: object) -> PipelineConfig:
-    return PipelineConfig(**({f: getattr(FAST, f) for f in FAST.__dataclass_fields__} | changes))
+    """These tests ask which drafts a run fitted and held out, never how good its scores are."""
+    return replace(BARELY_SCORED, **changes)  # type: ignore[arg-type]
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -52,11 +49,6 @@ def no_seal() -> Iterator[None]:
     them; what it does take is tested on its own (the tests that ask for ``seal``)."""
     with nothing_sealed():
         yield
-
-
-@pytest.fixture(scope="module")
-def result() -> PipelineResult:
-    return fast_pipeline()
 
 
 def test_one_season_is_split_by_draft_hash() -> None:
@@ -76,17 +68,25 @@ def test_sample_sizes_are_capped() -> None:
     assert result.info["test_drafts"] == 2
     assert result.info["train_drafts_available"] > 3
     assert len(result.scores["choice"].per_draft) == 2
+    # Which drafts are taken goes by their ids, not by where they stand in the corpus.
+    turned = run_pipeline(
+        lambda: small_drafts(60)[::-1], _config(max_train_drafts=3, max_eval_drafts=2)
+    )
+    for name in ("baseline", "choice"):
+        assert turned.scores[name].log_loss == pytest.approx(result.scores[name].log_loss, rel=1e-6)
 
 
 @pytest.mark.timeout(120)  # whole pipeline fits (~20 s alone); slower on shared CI machines
 def test_fit_latest_fits_every_earlier_season_and_most_of_the_latest() -> None:
     """The model for next season's drafts: the latest season is split by draft id and
     every earlier one is fitted whole, where the usual run never fits the latest."""
-    drafts = small_drafts(80)
-    usual = run_pipeline(lambda: drafts, _config(max_eval_drafts=EVERY_DRAFT))
-    result = run_pipeline(
-        lambda: drafts, _config(fit_latest=True, test_share=0.4, max_eval_drafts=EVERY_DRAFT)
+    drafts = small_drafts(48)
+    # Every held-out draft goes through, for its place in the count; its picks are not scored.
+    counted = _config(
+        max_eval_drafts=EVERY_DRAFT, eval=replace(BARELY_SCORED.eval, score_picks=False)
     )
+    usual = run_pipeline(lambda: drafts, counted)
+    result = run_pipeline(lambda: drafts, replace(counted, fit_latest=True, test_share=0.4))
     info = result.info
     assert info["test_season"] == "2026"
     assert info["split"] == "every season; part of the latest held out by draft id hash"
@@ -152,11 +152,11 @@ def test_the_fit_latest_split_is_planned_only_when_asked_and_read_back() -> None
 @pytest.mark.timeout(120)
 def test_the_train_command_fits_the_latest_season_when_asked(tmp_path: Path) -> None:
     corpus = tmp_path / "corpus"
-    write_drafts(corpus, small_drafts(60))
+    write_drafts(corpus, small_drafts())
     for flags, earlier in (([], False), (["--fit-latest-season"], True)):
         out = tmp_path / f"models-{earlier}"
         train = ["predict", "train", "--corpus", str(corpus), "--out", str(out),
-                 "--min-adp-drafts", "5", *FAST_FLAGS, *flags]  # fmt: skip
+                 "--min-adp-drafts", "3", *FAST_FLAGS, *flags]  # fmt: skip
         assert cli.main(train) == 0
         split = Split.from_info(json.loads((out / "report.json").read_text())["info"])
         assert (split.by_hash, split.earlier_train) == (earlier, earlier)

@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { NextRow, nextStep } from "../src/practice/next";
+import { NextRow, nextStep, PastYearRow } from "../src/practice/next";
 import { SETUP_KEY } from "../src/site/league-setup";
 import { READY_KEY } from "../src/site/ready";
 
@@ -48,5 +48,14 @@ describe("what comes after a practice draft", () => {
     render(<NextRow storage={store({})} />);
     const link = screen.getByRole("link", { name: "Connect your league" });
     expect(link.getAttribute("href")).toBe("../league/");
+  });
+});
+
+describe("the way to a past year", () => {
+  it("is one row that says which years there are", () => {
+    render(<PastYearRow />);
+    const link = screen.getByRole("link", { name: /^Draft a past year/ });
+    expect(link.getAttribute("href")).toBe("../past-year/");
+    expect(link.textContent).toContain("Any season from 2015 to 2025");
   });
 });

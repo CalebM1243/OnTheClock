@@ -27,8 +27,11 @@ from ontheclock.alerts_push.store import PushStore
 from ontheclock.api import (
     advice_record,
     board,
+    called,
     chance_line,
     followed,
+    monday,
+    past_year,
     picks,
     pickup_record,
     playoff_odds,
@@ -124,6 +127,9 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
         "draftPlans": [
             {"league": p.league, "plan": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
             for p in notes.plans(key)
+        ],
+        "goals": [
+            {"league": league, "goals": json.loads(body)} for league, body in notes.all_goals(key)
         ],
         "leaguemates": [
             {
@@ -236,10 +242,23 @@ def _chance_lines(app: FastAPI, account_id: int, names: Names) -> Any:
     ]
 
 
+def _called(app: FastAPI, account_id: int, names: Names) -> Any:
+    store = called.get_called_of(app)
+    return [
+        {"season": season, **asdict(card)}
+        for season, _, card in store.everything(caller_key(account_id))
+    ]
+
+
 def _season_previews(app: FastAPI, account_id: int, names: Names) -> Any:
     store = season_preview.get_preview_store_of(app)
     kept = store.everything(caller_key(account_id))
     return [{"league": number, **json.loads(text)} for number, text in enumerate(kept, start=1)]
+
+
+def _past_years(app: FastAPI, account_id: int, names: Names) -> Any:
+    drafts = past_year.get_past_years_of(app).drafts
+    return [json.loads(text) for text in drafts.everything(caller_key(account_id))]
 
 
 def _prizes(app: FastAPI, account_id: int, names: Names) -> Any:
@@ -416,6 +435,17 @@ def _imports(app: FastAPI, account_id: int, names: Names) -> Any:
     ]
 
 
+def _monday_mocks(app: FastAPI, account_id: int, names: Names) -> Any:
+    kept = monday.get_store_of(app).everything(account_id)
+    return [
+        {
+            "league": follow.model_dump(mode="json", by_alias=True),
+            "drafts": [draft.model_dump(mode="json", by_alias=True) for draft in drafts],
+        }
+        for follow, drafts in kept
+    ]
+
+
 EXPORTS: Mapping[str, Export] = {
     "saved-league": _saved_league,
     "career": _career,
@@ -428,8 +458,11 @@ EXPORTS: Mapping[str, Export] = {
     "advice-record": _advice_record,
     "pickup-record": _pickup_record,
     "chance-lines": _chance_lines,
+    "called-picks": _called,
     "prizes": _prizes,
     "season-previews": _season_previews,
+    "monday-mocks": _monday_mocks,
+    "past-years": _past_years,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
@@ -480,6 +513,7 @@ TABLES: Mapping[str, str] = {
     "notes": "board-notes",
     "list_order": "board-notes",
     "plans": "board-notes",
+    "goals": "board-notes",
     "looks": "board-notes",
     "mates": "board-notes",
     "prep_done": "board-notes",
@@ -507,6 +541,9 @@ TABLES: Mapping[str, str] = {
     "picks": "game-picks",
     "prizes": "prizes",
     "previews": "season-previews",
+    "monday_leagues": "monday-mocks",
+    "monday_weeks": "monday-mocks",
+    "past_drafts": "past-years",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
 ``test_account_export.py`` fails on a table that is neither here nor in the next."""
@@ -519,6 +556,7 @@ TABLES_LEFT_OUT: Mapping[str, str] = {
     "tokens": "Secrets: the prints of the connected apps' keys.",
     "sent": "Marks of which kickoff alerts went out; the messages themselves are given.",
     "scores": "Marks of which touchdown alerts went out; the messages themselves are given.",
+    "monday_lists": "The public lists of players the newest two Monday mocks were made from.",
     "gone": "Marks of which league reads ran out, so a page can say so.",
     "agreed": "Which words of the consent box were agreed to for a shared league, given "
     "under 'imports'.",

@@ -39,13 +39,14 @@ import {
   type HandCopy,
 } from "./hand-copy";
 import { PastDrafts } from "./Past";
+import { PastYearRow } from "./next";
 import { forgetPast, freshLast, lastAlone, loadLast, loadPast, saveLast } from "./past-list";
 import { DraftLater } from "./PanelLater";
 import { useHeadingAfter } from "./place";
 import { useSender } from "./sender";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
 import { askAccountAgain } from "../site/account-probe";
-import type { LeagueSetup } from "../site/league-setup";
+import { cleanSetup, saveSetup, type LeagueSetup } from "../site/league-setup";
 import { loadSetupWithLeague, sleeperUserOf } from "../site/league-link";
 import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar } from "../site/LeagueBar";
@@ -583,7 +584,13 @@ function SetupScreen(props: {
   const [setup, setSetup] = useState(() => loadSetupWithLeague(storage));
   const [past, setPast] = useState(() => loadPast(storage));
   const [spot, setSpot] = useState<SpotOffer | null>(null);
-  const [needSpot, setNeedSpot] = useState(0);
+  // Typed settings count as the person's once they set something, as in the league box.
+  const saveSpot = (slot: number): void => {
+    const read = setup.source.kind === "typed" ? { settingsRead: true } : {};
+    const next = cleanSetup({ ...setup, ...read, slot }, setup);
+    saveSetup(storage, next);
+    setSetup(next);
+  };
   return (
     <div class="ots-frame">
       <PageHeader
@@ -606,12 +613,11 @@ function SetupScreen(props: {
               serverUrl={props.props.serverUrl}
               token={props.token}
               fetch={props.props.fetch}
-              needSpot={needSpot}
               lastSeason
             />
             <SetupForm
               api={props.api}
-              onNeedSpot={() => setNeedSpot((n) => n + 1)}
+              onSpotSaved={saveSpot}
               setup={setup}
               league={props.league}
               espn={props.espn}
@@ -623,6 +629,7 @@ function SetupScreen(props: {
             />
             {/* Under Start, not over it: Start stays on a phone's first screen (#1969). */}
             <DraftsOnly setup={setup} storage={props.props.storage} />
+            <PastYearRow />
             <PastDrafts
               past={past}
               onClear={() => {

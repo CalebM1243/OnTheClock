@@ -30,6 +30,7 @@ export const HOST_CSS = `
 .oth-found button:disabled { cursor: default; color: var(--ot-muted); }
 .oth-found span { color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .oth-byhand { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); font-size: var(--ot-text-sm); }
+.oth-change { display: grid; gap: var(--ot-space-3); }
 .oth-change h2 { margin: 0; }
 .oth-scroll { overflow: auto; max-width: 100%; }
 .oth-board { border-collapse: separate; border-spacing: 4px; width: 100%; }

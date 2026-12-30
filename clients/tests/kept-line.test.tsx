@@ -3,8 +3,9 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { ChanceLineOut, ChanceTurnOut, LineupOut } from "../src/core/api.gen";
-import { ChanceContext, type Look, type Whose } from "../src/league/chance-seen";
-import { ChanceDay, looksOf, squeezed, timeOf, turnWords } from "../src/league/KeptLine";
+import { ChanceContext, type Whose } from "../src/league/chance-seen";
+import { KeptFold, looksOf, squeezed, timeOf, turnWords } from "../src/league/KeptLine";
+import { OnlyPages } from "../src/league/limit";
 
 afterEach(cleanup);
 
@@ -36,6 +37,8 @@ const line = (teamId = "3"): ChanceLineOut => ({
 const lineup = {
   week: 17,
   teamId: "3",
+  opponent: null,
+  live: { known: true, left: 3, opponentLeft: 3 },
 } as unknown as LineupOut;
 
 function whose(status: number, body: unknown, asked: string[]): Whose {
@@ -55,13 +58,15 @@ function whose(status: number, body: unknown, asked: string[]): Whose {
   };
 }
 
-const NONE: readonly Look[] = [];
+const BEFORE_KICKOFF = { ...lineup, live: null } as unknown as LineupOut;
 
-function card(value: Whose, started = true, small = false) {
+function card(value: Whose, shown: LineupOut = lineup, sample = false) {
   const view = render(
-    <ChanceContext.Provider value={value}>
-      <ChanceDay lineup={lineup} looks={NONE} small={small} startSaid={false} started={started} />
-    </ChanceContext.Provider>,
+    <OnlyPages.Provider value={sample ? new Set<string>() : null}>
+      <ChanceContext.Provider value={value}>
+        <KeptFold lineup={shown} />
+      </ChanceContext.Provider>
+    </OnlyPages.Provider>,
   );
   const open = (): void => {
     const fold = view.container.querySelector("details");
@@ -98,9 +103,10 @@ describe("the kept line", () => {
     expect(view.container.querySelector("svg")).toBeNull();
   });
 
-  it("is not offered before a game starts, or on the small card", () => {
-    expect(card(whose(200, line(), []), false).container.querySelector("details")).toBeNull();
-    expect(card(whose(200, line(), []), true, true).container.querySelector("details")).toBeNull();
+  it("is not offered before a game starts, or in the sample league", () => {
+    const kept = whose(200, line(), []);
+    expect(card(kept, BEFORE_KICKOFF).container.querySelector("details")).toBeNull();
+    expect(card(kept, lineup, true).container.querySelector("details")).toBeNull();
   });
 
   it("draws a stretch where nothing changed as its two ends", () => {

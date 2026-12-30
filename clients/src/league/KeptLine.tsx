@@ -9,9 +9,11 @@ import { useContext, useEffect, useState } from "preact/hooks";
 import type { ChanceLineOut, ChanceTurnOut, LineupOut } from "../core/api.gen";
 import { clock } from "../core/clock";
 import { ChanceContext, type Look, type Whose } from "./chance-seen";
-import { ChanceLine, Drawing, lineWords, runsOf } from "./ChanceLine";
+import { Drawing, lineWords, runsOf } from "./ChanceLine";
+import { OnlyPages } from "./limit";
 import { chance } from "./lineup-words";
 import { failure, request } from "./load";
+import { stageOf } from "./matchup-words";
 
 /** As the server counts it: longer than this unseen, and nobody was looking. */
 const AWAY_MS = 20 * 60 * 1000;
@@ -140,21 +142,16 @@ function Kept(props: {
   );
 }
 
-/** The day's line on the matchup card: this device's own, and behind a tap the whole one the
- * server kept, which takes its place. */
-export function ChanceDay(props: {
-  readonly lineup: LineupOut;
-  readonly looks: readonly Look[];
-  readonly small?: boolean | undefined;
-  readonly startSaid: boolean;
-  /** A game of the week has started. */
-  readonly started: boolean;
-}): JSX.Element | null {
-  const { lineup, looks, small, startSaid } = props;
+/** The whole line the server kept, behind a tap, in a card of its own under the starters:
+ * not in the matchup card, so the first thing to do stays on a phone's first screen. Once a
+ * game of the week has started; never in the sample league, which keeps nothing. */
+export function KeptFold(props: { readonly lineup: LineupOut }): JSX.Element | null {
+  const { lineup } = props;
   const whose = useContext(ChanceContext);
+  const whole = useContext(OnlyPages) === null;
   const [open, setOpen] = useState(false);
   const [got, setGot] = useState<Loaded | null>(null);
-  const offered = small !== true && props.started && whose?.read !== undefined;
+  const offered = whole && whose?.read !== undefined && stageOf(lineup) !== "before";
   useEffect(() => {
     if (!offered || !open) return undefined;
     let wanted = true;
@@ -166,22 +163,18 @@ export function ChanceDay(props: {
     };
     // A new lineup answer may have been kept too.
   }, [offered, open, lineup]);
-  if (!offered) return <ChanceLine looks={looks} small={small} startSaid={startSaid} />;
+  if (!offered) return null;
   const kept = got?.kind === "ok" ? drawable(lineup, got.line) : null;
-  const shown = open && got?.kind === "ok" && kept !== null;
   return (
-    <div class="otl-trail">
-      {!shown && <ChanceLine looks={looks} startSaid={startSaid} bare />}
-      <details class="otl-kept" onToggle={(event) => setOpen(event.currentTarget.open)}>
-        <summary>Your chance over the week</summary>
-        {shown ? (
-          <Kept line={got.line} looks={kept} />
-        ) : (
-          <p class="otl-trail-words" role="status">
-            {got === null ? "Reading the line…" : got.kind === "problem" ? got.message : NOT_YET}
-          </p>
-        )}
-      </details>
-    </div>
+    <details class="ots-card otl-kept" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>Your chance over the week</summary>
+      {got?.kind === "ok" && kept !== null ? (
+        <Kept line={got.line} looks={kept} />
+      ) : (
+        <p class="otl-trail-words" role="status">
+          {got === null ? "Reading the line…" : got.kind === "problem" ? got.message : NOT_YET}
+        </p>
+      )}
+    </details>
   );
 }

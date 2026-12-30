@@ -24,6 +24,7 @@ from ontheclock.api import placed_by_hand
 from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token
 from ontheclock.api.pages import page
 from ontheclock.api.usage import owners
+from ontheclock.called import CalledStore, Total
 from ontheclock.problems.names import page_label
 from ontheclock.route_times import MIN_REQUESTS, SLOW_SECONDS, STEPS, RouteTimes, Row
 from ontheclock.usage import telling
@@ -300,6 +301,29 @@ def _shares(rows: list[tuple[str, int, int, int]]) -> str:
     return f"<h2>Pictures shared, last 30 days</h2>{table}"
 
 
+CALLED_WORDS = {"league": "League drafts", "mock": "Mock drafts"}
+
+
+def _called(totals: list[Total]) -> str:
+    """How many of the other teams' picks we named in followed drafts (ontheclock.called)."""
+    if not totals:
+        return "<h2>Did we call it?</h2><p>No draft counted yet.</p>"
+    body = "".join(
+        f"<tr><td>{CALLED_WORDS.get(one.kind, html.escape(one.kind))}</td>"
+        f'<td class="n">{one.drafts}</td><td class="n">{one.picks}</td>'
+        f'<td class="n">{one.first} / {one.average_first}</td>'
+        f'<td class="n">{one.three} / {one.average_three}</td></tr>'
+        for one in totals
+    )
+    return (
+        '<h2>Did we call it?</h2><table><thead><tr><th>Drafts followed</th><th class="n">Drafts'
+        '</th><th class="n">Picks</th><th class="n">First name</th><th class="n">First three</th>'
+        f"</tr></thead><tbody>{body}</tbody></table><p>Other teams' picks we named just before "
+        "they were made, then what average pick order would have named. Only drafts this server "
+        "followed to the end.</p>"
+    )
+
+
 def switch(on: bool, phones: int | None, csrf: str, note: str | None) -> str:
     """The sign-up message's switch and state in words. ``phones``: the operator's phones
     turned on; ``None``: phone alerts are off on this server."""
@@ -432,6 +456,9 @@ async def usage_page(
         mine = len(await asyncio.to_thread(telling.owner_phones, push, owners(request.app)))
     on = (await asyncio.to_thread(store.waiting)).on
     extra = switch(on, mine, form_token(token), note)
+    calls: CalledStore | None = getattr(request.app.state, "called", None)
+    if calls is not None:
+        extra += _called(await asyncio.to_thread(calls.totals))
     speed = _speed(getattr(request.app.state, "route_times", None))
     body = render(numbers, places=places, phones=phones, extra=extra, speed=speed)
     if not store.counting:

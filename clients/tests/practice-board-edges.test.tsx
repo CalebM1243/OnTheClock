@@ -355,6 +355,8 @@ describe("picking from the list", () => {
       expect((await screen.findByRole("alert")).textContent).toBe(
         "First say the most you'll pay: $1 to $146.",
       );
+      // The list is long: the box is brought into sight, ready to type in.
+      expect(document.activeElement).toBe(most());
     }
     expect(acts()).toEqual([]);
     fireEvent.input(most(), { target: { value: "146" } });

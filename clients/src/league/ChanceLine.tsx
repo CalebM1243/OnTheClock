@@ -140,31 +140,21 @@ export function Drawing(props: {
   );
 }
 
-/** The line and its words, or nothing while the looks aren't worth one. */
-function Seen(props: {
-  readonly looks: readonly Look[];
-  readonly startSaid: boolean;
-}): JSX.Element {
-  const words = lineWords(props.looks, props.startSaid);
-  return (
-    <>
-      <Drawing looks={props.looks} />
-      {words !== "" && <p class="otl-trail-words">{words}</p>}
-    </>
-  );
-}
-
-/** This device's line of the day. `small`: the Lineup tab's card, which leaves the day's
- * story to This week. `bare`: inside a box of the caller's. */
+/** The line and its words, or nothing while the looks aren't worth one. `small`: the Lineup
+ * tab's card, which leaves the day's story to This week. */
 export function ChanceLine(props: {
   readonly looks: readonly Look[];
   readonly small?: boolean | undefined;
   /** The card already says where the day started. */
   readonly startSaid?: boolean;
-  readonly bare?: boolean;
 }): JSX.Element | null {
   const { looks } = props;
   if (props.small === true || !worthLine(looks)) return null;
-  const seen = <Seen looks={looks} startSaid={props.startSaid === true} />;
-  return props.bare === true ? seen : <div class="otl-trail">{seen}</div>;
+  const words = lineWords(looks, props.startSaid === true);
+  return (
+    <div class="otl-trail">
+      <Drawing looks={looks} />
+      {words !== "" && <p class="otl-trail-words">{words}</p>}
+    </div>
+  );
 }
