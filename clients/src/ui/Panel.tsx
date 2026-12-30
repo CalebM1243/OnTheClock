@@ -109,6 +109,9 @@ export interface PanelBoard {
   readonly strip?: JSX.Element | null;
   /** Seconds a team has for a pick, for the bar that empties along the clock's foot. */
   readonly pickSeconds?: number | null;
+  /** A big monitor may show this board beside the advice (not an auction's, which has no
+   * turns). */
+  readonly wide?: boolean;
   readonly body: (view: BoardView, onView: (view: BoardView) => void) => JSX.Element;
 }
 
@@ -2163,7 +2166,9 @@ function panelParts(view: PanelView, chosen: TabId, hasBoardTab: boolean) {
 
 /** The columns beside the advice, of those there is room for: they need a board and a team
  * to be about, and the other teams' turns are over when the draft is. */
-function railsFor(view: PanelView, room: Rails, showsTeam: boolean): Rails {
+function railsFor(view: PanelView, space: Rails, showsTeam: boolean): Rails {
+  // A big monitor with no board to show there has a computer's two columns.
+  const room = space === "board" ? "both" : space;
   // With the team in the middle, a column of it beside it would say everything twice.
   if (!view.hasBoard || view.me === null || showsTeam) return "none";
   return room === "both" && view.clock?.mode === "complete" ? "team" : room;
@@ -2221,12 +2226,12 @@ function PanelFrame(props: PanelProps): JSX.Element {
   const { view } = props;
   const [chosen, setTab] = useTab(view, props.initialTab);
   const ids = `otc${useId()}`;
-  const parts = panelParts(view, chosen, props.board !== undefined);
+  const { wide, parts, room } = useParts(props, chosen);
   const { tabs, tab, hasTabs } = parts;
   const sheet = useTeamSheet(`${ids}-sheet`, view.clock?.mode === "mine", view.me !== null);
   const finder = useFinder(view.finder, props.initialFinder, () => setTab("odds"));
   const showsTeam = view.yourTeam !== null && tab === "advice" && view.me !== null;
-  const rails = railsFor(view, useRails(props.wholePage === true), showsTeam);
+  const rails = wide ? "both" : railsFor(view, room, showsTeam);
   const now = useBlockNow(view, () => {
     setTab("advice");
     for (const part of [sheet, finder]) part.close(); // both would hide the card
@@ -2248,6 +2253,7 @@ function PanelFrame(props: PanelProps): JSX.Element {
           class="otc"
           data-theme={props.theme}
           data-rails={rails}
+          data-board={wide ? "" : undefined}
           data-testid="otc-panel"
           aria-label="Handcuff"
           onKeyDown={sheet.onKeyDown}
@@ -2263,7 +2269,11 @@ function PanelFrame(props: PanelProps): JSX.Element {
 
           <PanelClock panel={props} now={now.line} />
           <div class="otc-main">
-            <Taken board={props.board} view={view} onOpen={() => setTab("board")} />
+            <Taken
+              board={props.board}
+              view={view}
+              onOpen={() => (wide ? undefined : setTab("board"))}
+            />
             <Notices
               view={view}
               onRetry={props.onRetry}
@@ -2292,11 +2302,60 @@ function PanelFrame(props: PanelProps): JSX.Element {
             {tab === "advice" && !open ? props.underAdvice : null}
           </div>
 
-          {showsTeam ? null : <TeamSide me={view.me} {...{ rails, sheet, picker }} />}
-          {rails === "both" ? <TurnRail opponents={view.opponents} /> : null}
+          <Sides panel={props} {...{ wide, rails, sheet, picker, showsTeam }} />
         </section>
       </ReasonsOpen.Provider>
     </BlockCardRef.Provider>
+  );
+}
+
+/** Where the draft board stands, and what the panel shows with it there or in a tab. */
+function useParts(props: PanelProps, chosen: TabId) {
+  const room = useRails(props.wholePage === true);
+  const wide = hasBoardBeside(room, props);
+  const parts = panelParts(props.view, chosen, props.board !== undefined && !wide);
+  return { room, wide, parts };
+}
+
+/** The columns around the advice (under it, on a phone, the person's team alone). With the
+ * team in the middle already, it is not said twice. */
+function Sides(props: {
+  readonly panel: PanelProps;
+  readonly wide: boolean;
+  readonly rails: Rails;
+  readonly sheet: ReturnType<typeof useTeamSheet>;
+  readonly picker: JSX.Element;
+  readonly showsTeam: boolean;
+}): JSX.Element {
+  const { panel, wide, rails, sheet, picker, showsTeam } = props;
+  const { view, board } = panel;
+  return (
+    <>
+      {wide && board !== undefined ? <BoardColumn board={board} view={view} /> : null}
+      {showsTeam ? null : <TeamSide me={view.me} {...{ rails, sheet, picker }} />}
+      {rails === "both" && !wide ? <TurnRail opponents={view.opponents} /> : null}
+    </>
+  );
+}
+
+/** Whether the draft board stands beside the advice: room for it, a board that has turns,
+ * and the person's team known. */
+function hasBoardBeside(room: Rails, { board, view }: PanelProps): boolean {
+  return room === "board" && board?.wide === true && view.hasBoard && view.me !== null;
+}
+
+/** The left part of a big monitor: the board, with the teams that pick before the person's
+ * turn under it. */
+function BoardColumn({ board, view }: { readonly board: PanelBoard; readonly view: PanelView }) {
+  return (
+    <div class="otc-board-col">
+      <div class="otc-board-part">
+        <PanelGuard words="The board stopped working">
+          <BoardTab board={board} />
+        </PanelGuard>
+      </div>
+      {view.clock?.mode === "complete" ? null : <TurnRail opponents={view.opponents} />}
+    </div>
   );
 }
 

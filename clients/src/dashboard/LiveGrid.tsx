@@ -14,8 +14,8 @@ import { columnOf } from "./pick-order";
  * so the board keeps a height of its own there, under the pinned clock. */
 const LIVE_CSS = `${DRAFT_BOARD_CSS}
 @media (min-width: 1280px) {
-  .otc[data-rails]:has(.otp-live) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "clock" "main"; }
-  .otc[data-rails]:has(.otp-live) > .otc-rail { display: none; }
+  .otc[data-rails]:not([data-board]):has(.otp-live) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "clock" "main"; }
+  .otc[data-rails]:not([data-board]):has(.otp-live) > .otc-rail { display: none; }
   .otp-live .otp-board-grid { --cell: 95px; }
   .otp-live .otp-board-grid td { padding: 4px; }
   .otp-live .otp-face { width: 28px; height: 28px; }
