@@ -1,7 +1,7 @@
 /** "This week in your league" (#3046): what the week's NFL news did to the players somebody
  * here drafted or has, on the Off-season tab. */
 import type { JSX } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LeagueNewsOut, LeagueNewsRow } from "../core/api.gen";
 import { PlayerCell } from "../ui/PlayerPic";
@@ -96,9 +96,6 @@ function Row(props: { readonly row: LeagueNewsRow; readonly today: string }): JS
 
 function Rows({ news }: { readonly news: LeagueNewsOut }): JSX.Element {
   const [all, setAll] = useState(false);
-  if (news.rows.length === 0) {
-    return <p role="status">Nothing happened to your league's players in those 7 days.</p>;
-  }
   const shown = all ? news.rows : news.rows.slice(0, SHOWN);
   return (
     <>
@@ -156,29 +153,66 @@ function NoNews({ state }: { readonly state: LeagueNewsOut["state"] }): JSX.Elem
   );
 }
 
-export function LeagueNews(props: LeagueNewsProps): JSX.Element | null {
-  const [week, setWeek] = useState(0);
-  const { got, retry } = useLeagueNews(props, week);
+/** The week as read: still reading, couldn't be, empty, or its rows. */
+function Week(props: {
+  readonly got: LoadedLeagueNews | null;
+  readonly week: number;
+  readonly onRetry: () => void;
+}): JSX.Element {
+  const { got, week } = props;
   const news = got?.kind === "ok" ? got.news : null;
-  const fresh = useFresh(props, news, week);
-  if (news !== null && news.state !== "ok") return <NoNews state={news.state} />;
   return (
-    <section class="ots-card otl-news" aria-labelledby="otl-news-title">
-      <h2 id="otl-news-title">
-        {week === 0 ? "Your league, the last 7 days" : "Your league, an earlier week"}
-        {fresh && week === 0 && <span class="otl-news-dot" role="img" aria-label="New" />}
-      </h2>
+    <>
       {got === null && <p role="status">Reading the week…</p>}
       {got !== null && got.kind !== "ok" && (
         // An extra card: a quiet line, not the page's alarm.
         <p role="status">
           Couldn&apos;t read the league&apos;s news.{" "}
-          <button type="button" class="ot-btn" onClick={retry}>
+          <button type="button" class="ot-btn" onClick={props.onRetry}>
             Try again
           </button>
         </p>
       )}
-      {news !== null && <Rows key={week} news={news} />}
+      {news === null ? null : news.rows.length > 0 ? (
+        <Rows key={week} news={news} />
+      ) : (
+        <p role="status">
+          Nothing happened to your league&apos;s players in {week === 0 ? "the last" : "those"} 7
+          days.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** A week with nothing in it is a line, not a card; it stays one while the next is read. */
+function useQuiet(got: LoadedLeagueNews | null): boolean {
+  const quiet = useRef(false);
+  if (got !== null) quiet.current = got.kind === "ok" && got.news.rows.length === 0;
+  return quiet.current;
+}
+
+export function LeagueNews(props: LeagueNewsProps): JSX.Element | null {
+  const [week, setWeek] = useState(0);
+  const { got, retry } = useLeagueNews(props, week);
+  const news = got?.kind === "ok" ? got.news : null;
+  const fresh = useFresh(props, news, week);
+  const quiet = useQuiet(got);
+  if (news !== null && news.state !== "ok") return <NoNews state={news.state} />;
+  const title = week === 0 ? "Your league, the last 7 days" : "Your league, an earlier week";
+  return (
+    <section
+      class={quiet ? "otl-news" : "ots-card otl-news"}
+      data-quiet={quiet ? "" : undefined}
+      aria-label={title}
+    >
+      {quiet ? null : (
+        <h2>
+          {title}
+          {fresh && week === 0 && <span class="otl-news-dot" role="img" aria-label="New" />}
+        </h2>
+      )}
+      <Week got={got} week={week} onRetry={retry} />
       <Steps week={week} weeks={news?.weeks ?? 1} onWeek={setWeek} />
     </section>
   );

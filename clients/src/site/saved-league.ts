@@ -49,6 +49,9 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   // A trade on its way from the trade chart to the trade check (tradecheck/carry.ts).
   "ontheclock.trade.carry.v1",
   "ontheclock.league.nomoves.v1",
+  // The tabs of a league whose season is over (league/after-tabs.ts).
+  "ontheclock.league.row.v1",
+  "ontheclock.league.rows.v1",
   "ontheclock.league.keep.v1",
   "ontheclock.league.espn.v1",
   "ontheclock.league.yahoo.v1",

@@ -125,6 +125,10 @@ to the difference in points scored. Regular season, kickers and defenses include
 nothing explains counts as a pickup. There is no card without a draft, in a best ball or
 guillotine league, or before there is a champion.
 
+Each row opens its page (Draft vs reality, Trades and pickups, Left on your bench), and the
+sentence on the schedule opens Luck. The list further down then leaves those pages out and is
+called "Your league" (`looksLeft` in `league/OffSeason.tsx`, #3199); without the card it is whole.
+
 ### Goals for next season
 
 Under the card, up to three goals are offered from the parts where you stood in the lower

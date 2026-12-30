@@ -334,7 +334,7 @@ function Ways(props: {
   readonly place: TeamSheetProps;
   readonly yours: boolean;
   readonly guillotine: boolean;
-  /** They say when the season is over: no trade to start. */
+  /** They say when the season is over: no lineup to set and no trade to start. */
   readonly rosters: Rosters;
   readonly close: (next?: () => void) => void;
 }) {
@@ -351,7 +351,7 @@ function Ways(props: {
     go(meta("compare").id)();
   };
   const ways: (readonly [string, () => void] | false)[] = yours
-    ? [place.view !== "lineup" && (["See your lineup", go("lineup")] as const)]
+    ? [place.view !== "lineup" && !over && (["See your lineup", go("lineup")] as const)]
     : [
         place.view !== "trade" &&
           !props.guillotine &&

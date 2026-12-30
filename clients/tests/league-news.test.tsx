@@ -110,10 +110,18 @@ describe("the card", () => {
 
   it("says an empty week in one line, and steps back a week", async () => {
     const { asked } = open(week([]));
-    await screen.findByText("Nothing happened to your league's players in those 7 days.");
+    await screen.findByText("Nothing happened to your league's players in the last 7 days.");
+    // A line, not a card with a heading about nothing.
+    const line = screen.getByRole("region", { name: "Your league, the last 7 days" });
+    expect(line.className).not.toContain("ots-card");
+    expect(screen.queryByRole("heading")).toBeNull();
     expect(screen.queryByRole("img", { name: "New" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Week before" }));
-    await screen.findByRole("heading", { name: "Your league, an earlier week" });
+    const before = screen.getByRole("button", { name: "Week before" });
+    fireEvent.click(before);
+    await screen.findByText("Nothing happened to your league's players in those 7 days.");
+    screen.getByRole("region", { name: "Your league, an earlier week" });
+    // The same button, so a keyboard keeps its place.
+    expect(screen.getByRole("button", { name: "Week before" })).toBe(before);
     expect(asked.at(-1)).toContain("week=1");
     screen.getByRole("button", { name: "Week after" });
   });

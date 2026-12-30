@@ -13,8 +13,9 @@ import { ordinal } from "../core/format";
 import { isNear, useCountdown, type Countdown } from "../dashboard/countdown";
 import { Empty } from "../site/Empty";
 import { Icon } from "../site/Icon";
-import { espnKindKey, keepsPlayers } from "../site/league-kind";
+import { espnKindKey, isDynasty, keepsPlayers } from "../site/league-kind";
 import { dateWords, daysBetween, loadReady } from "../site/ready";
+import { meta } from "./more-meta";
 import { loadDraftDay, type DraftDay } from "./draft-day";
 import { STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
 import { loadChoice, oldReadText } from "./load";
@@ -204,10 +205,16 @@ function Below(props: BeforeDraftProps): JSX.Element {
   const { storage, platform } = props;
   const id = platform === "espn" ? props.espnId : props.leagueId;
   const keeps = id !== null && keepsPlayers(storage, platform === "espn" ? espnKindKey(id) : id);
+  const dynasty = platform === "sleeper" && isDynasty(storage, id);
   const rows: readonly (readonly [string, string])[] = [
     ["Scouting your leaguemates", "/app/scouting/"],
     ["League rules", "#league-rules"],
-    ...(keeps ? ([["Keepers", "/app/keepers/"]] as const) : []),
+    // Everyone stays in a dynasty league: there are no keepers to choose.
+    ...(dynasty
+      ? ([["Your dynasty roster", `#${meta("roster").id}`]] as const)
+      : keeps
+        ? ([["Keepers", "/app/keepers/"]] as const)
+        : []),
     ["Last season", "#league-history"],
   ];
   return (

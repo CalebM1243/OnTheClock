@@ -12,6 +12,7 @@ import { Problem } from "../site/Problem";
 import { BeforeWeekOne } from "./BeforeWeekOne";
 import { usePlay } from "./kind";
 import { loadRivalries, loadTransactions, usernameFor, type Failure } from "./load";
+import { isOver } from "./over-leagues";
 import { Loading } from "./Loading";
 import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
@@ -261,6 +262,7 @@ function Compare(props: Props): JSX.Element {
     );
   }
   const headToHead = play !== "guillotine" && play !== "best";
+  const trades = headToHead && props.platform !== "yahoo" && !isOver(props);
   const name = (team: number): string => teamLabel(namesOf(answers), team);
   const names = [name(pair[0]), name(pair[1])] as const;
   const rows = compareRows(answers, pair, headToHead);
@@ -290,7 +292,7 @@ function Compare(props: Props): JSX.Element {
         <Rows rows={rows} names={names} />
         {waiting && <Loading>Reading the rest…</Loading>}
         {headToHead && <Between answers={answers} pair={pair} names={names} />}
-        {headToHead && props.platform !== "yahoo" && props.onOpenTab && (
+        {trades && props.onOpenTab && (
           <TradesWith pair={pair} mine={mine} onOpenTab={props.onOpenTab} />
         )}
       </section>
