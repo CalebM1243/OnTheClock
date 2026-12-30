@@ -104,13 +104,13 @@ function Rows(props: {
             )}
             {likely(prices, player.playerId) === null ? null : (
               <span class="otl-usual">
-                <span class="otl-sr">likely price </span>
+                <span class="ot-sr">likely price </span>
                 {likely(prices, player.playerId)}
               </span>
             )}
             {!props.usual || player.adp === null ? null : (
               <span class="otl-usual">
-                <span class="otl-sr">usual pick </span>
+                <span class="ot-sr">usual pick </span>
                 {Math.max(1, Math.round(player.adp))}
               </span>
             )}
