@@ -553,6 +553,7 @@ NOT_TRIED: dict[Route, str] = {
             ("GET", "recaps/{recap_id}"),
             ("POST", "trade-check"),
             ("POST", "practice/first-rounds"),
+            ("POST", "practice/starts"),
         )
     },
     **{

@@ -238,17 +238,19 @@ def _next_picks(
     return tuple(out)
 
 
-def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
-    """On the planner's thread. Raises :class:`~ontheclock.recommend.planner.PlanStopped`
-    or :class:`SimulationStopped` once ``stop`` says so."""
-    from ontheclock.recommend import planner  # numba: only where a plan is made
+def board_inputs(
+    engine: DraftEngine,
+    manager_id: str,
+    baselines: Sequence[Baseline],
+    findings: Sequence[Finding],
+    report: AvailabilityReport | None,
+) -> tuple[PlanInputs, dict[str, Adjusted]]:
+    """What the planner plays ``manager_id``'s next pick from, the simulated room apart,
+    and the players still there by key."""
+    from ontheclock.recommend import planner
 
-    engine, manager_id = request.engine, request.manager_id
     context = engine.context
-    if stop():
-        raise planner.PlanStopped
-    baselines = request.baselines()
-    everyone, _ = adjust(baselines, request.findings, None)
+    everyone, _ = adjust(baselines, findings, None)
     taken_keys = gone_keys(engine, everyone)
     snapshot = engine.snapshot()
     me = next(team for team in snapshot.teams if team.manager_id == manager_id)
@@ -272,8 +274,24 @@ def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
         available=[(key, one.baseline.position, one.points) for key, one in available.items()],
         mine=list(mine.values()),
         picks=[p.pick_no for p in engine.remaining_picks() if p.manager_id == manager_id],
-        room=room_left(snapshot.teams, me, context.roster.position_limits, request.report),
+        room=room_left(snapshot.teams, me, context.roster.position_limits, report),
         waiver=levels.waiver,
+    )
+    return inputs, available
+
+
+def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+    """On the planner's thread. Raises :class:`~ontheclock.recommend.planner.PlanStopped`
+    or :class:`SimulationStopped` once ``stop`` says so."""
+    from ontheclock.recommend import planner  # numba: only where a plan is made
+
+    engine, manager_id = request.engine, request.manager_id
+    context = engine.context
+    if stop():
+        raise planner.PlanStopped
+    baselines = request.baselines()
+    inputs, available = board_inputs(
+        engine, manager_id, baselines, request.findings, request.report
     )
     basis = request.basis
     predictor = basis.predictor_for(context)

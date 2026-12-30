@@ -485,6 +485,7 @@ class PracticeDraft(HeldDraft):
             ),
         )
         self._live: LiveState = _with_room_taste(live, limits.room_shift, rng, luck)
+        self._priors = priors
         if context.keepers:
             self._keep()
         self._turns: list[tuple[int, LiveState]] = []
@@ -575,6 +576,33 @@ class PracticeDraft(HeldDraft):
             self.start_round = start_round
             self.picked_for_you = sum(1 for pick in mine or () if not pick.is_keeper)
             self._turns.clear()
+
+    def to_turn(
+        self, turn: int, choose: Callable[[DraftEngine], str], stopped: Callable[[], bool]
+    ) -> bool:
+        """Play to the person's turn number ``turn`` (0: their first) on the caller's
+        thread, their seat taking whom ``choose`` names until then
+        (:mod:`ontheclock.practice.starts`). ``False`` if ``stopped`` said so, or the
+        draft ended first."""
+        while (clock := self.engine.on_the_clock()) is not None and not stopped():
+            if clock.manager_id != self.me.platform_id:
+                self._apply(clock, self._player(self._draw(clock)))
+            elif turn == 0:
+                return True
+            else:
+                turn -= 1
+                self._apply(clock, self._find(choose(self.engine)))
+        return False
+
+    def room_to_the_end(
+        self, runs: int, rng: np.random.Generator, stopped: Callable[[], bool]
+    ) -> tuple[tuple[str, ...], np.ndarray]:
+        """When each player goes in ``runs`` ways the other seats could draft on from
+        here, as :meth:`LivePredictor.room_to_the_end` says it."""
+        return self._predictor.room_to_the_end(
+            self.engine, self.me.platform_id, runs=runs, rng=rng,
+            priors=self._priors, room_list=self._room_list, stop=stopped,
+        )  # fmt: skip
 
     def takeable(self, player_id: str) -> bool:
         """Whether the person can still draft ``player_id``."""

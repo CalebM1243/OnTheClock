@@ -99,7 +99,12 @@ export function DraftPrep(props: DraftPrepProps): JSX.Element | null {
     <div class="otd-prep">
       <style>{`.otd-prep { display: contents; }${START_CSS}`}</style>
       {asked === null ? null : (
-        <FirstRounds key={`${asked.platform}:${asked.leagueId}`} client={at} asked={asked} />
+        <FirstRounds
+          key={`${asked.platform}:${asked.leagueId}`}
+          client={at}
+          asked={asked}
+          setup={day.setup}
+        />
       )}
       <AroundPickCard fetch={at.fetch} serverUrl={at.serverUrl} token={props.token} day={day} />
       <PlanShort {...props} day={day} />

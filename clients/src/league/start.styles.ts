@@ -1,5 +1,6 @@
 /** The start page (choosing a league), the ESPN steps, and the page before a draft. */
 import { CALENDAR_CSS } from "../site/calendar.styles";
+import { WAYS_CSS } from "./starts.styles";
 import { TEAM_DISC_CSS } from "../site/TeamDisc";
 
 export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
@@ -119,7 +120,7 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 :is(#app, .ots-frame) .otl-first-pick { display: flex; flex: 1; flex-direction: column; align-items: center; align-self: stretch; min-width: 0; min-height: 44px; margin: 0; padding: var(--ot-space-1) var(--ot-space-2); border: 1px solid transparent; border-radius: var(--ot-radius-md); background: none; color: inherit; font: inherit; font-size: var(--ot-text-sm); text-align: center; overflow-wrap: anywhere; cursor: pointer; }
 :is(#app, .ots-frame) .otl-first-pick[aria-pressed="true"] { border-color: var(--ot-text); background: var(--ot-inset); font-weight: 650; }
 .otl-first-times { color: var(--ot-muted); }
-/* The whole row is the link. */
+${WAYS_CSS}/* The whole row is the link. */
 @media (min-width: 900px) {
   .otl-start { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--ot-space-6); }
   .otl-start .otl-start-card { padding: var(--ot-space-6); }
