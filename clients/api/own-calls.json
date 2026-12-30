@@ -1,0 +1,184 @@
+{
+ "paths": {
+  "/api/v1/own-calls": {
+   "get": {
+    "description": "The caller's own calls, the oldest first.",
+    "operationId": "list_calls_api_v1_own_calls_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OwnCalls"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Calls",
+    "tags": [
+     "own-calls"
+    ]
+   }
+  },
+  "/api/v1/own-calls/earlier": {
+   "delete": {
+    "description": "Forget the calls of a season gone by, once the person has been told.",
+    "operationId": "drop_earlier_api_v1_own_calls_earlier_delete",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OwnCalls"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Drop Earlier",
+    "tags": [
+     "own-calls"
+    ]
+   }
+  },
+  "/api/v1/own-calls/{player_id}": {
+   "put": {
+    "description": "Set the caller's call on a player; no games missed and \"same\" takes it away.",
+    "operationId": "put_call_api_v1_own_calls__player_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^sleeper:[A-Za-z0-9_]{1,40}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Call"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OwnCalls"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Call",
+    "tags": [
+     "own-calls"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "EarlierCalls": {
+   "additionalProperties": false,
+   "description": "Calls of a season gone by, which count nowhere any more.",
+   "properties": {
+    "count": {
+     "title": "Count",
+     "type": "integer"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    }
+   },
+   "required": [
+    "season",
+    "count"
+   ],
+   "title": "EarlierCalls",
+   "type": "object"
+  },
+  "OwnCall": {
+   "additionalProperties": false,
+   "properties": {
+    "call": {
+     "$ref": "#/components/schemas/Call"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    }
+   },
+   "required": [
+    "playerId",
+    "call"
+   ],
+   "title": "OwnCall",
+   "type": "object"
+  },
+  "OwnCalls": {
+   "additionalProperties": false,
+   "properties": {
+    "calls": {
+     "items": {
+      "$ref": "#/components/schemas/OwnCall"
+     },
+     "title": "Calls",
+     "type": "array"
+    },
+    "earlier": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/EarlierCalls"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "most": {
+     "default": 40,
+     "title": "Most",
+     "type": "integer"
+    },
+    "open": {
+     "title": "Open",
+     "type": "boolean"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    }
+   },
+   "required": [
+    "season",
+    "open",
+    "calls"
+   ],
+   "title": "OwnCalls",
+   "type": "object"
+  }
+ }
+}

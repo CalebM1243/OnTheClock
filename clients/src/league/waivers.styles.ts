@@ -45,4 +45,8 @@ ${CALM_CSS}
 .otl-calm .otl-myclaims button { min-height: 44px; padding: 0 var(--ot-space-2); font-size: var(--ot-text-sm); }
 .otl-calm:has(.otl-myclaims) { margin-block: calc(-1 * var(--ot-space-1)); }
 .ots-card .otl-calm:has(.otl-myclaims) .otl-calm-words { line-height: 1.25; }
+.otl-bench-free { display: flex; align-items: center; column-gap: 0.25em; flex-basis: 100%; min-height: 44px; width: fit-content; position: relative; z-index: 1; padding: 0; border: 0; background: transparent; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); }
+a.otl-bench-free, button.otl-bench-free { text-decoration: underline; cursor: pointer; }
+.otl-bench-free b { color: var(--ot-text); font-variant-numeric: tabular-nums; }
+.otl-bench-free b[data-better] { color: var(--ot-good); }
 `;

@@ -100,7 +100,7 @@ function open(options: Options = {}) {
   const fetch = (url: string, init: { body?: string }) => {
     const answer = (status: number, body: unknown) =>
       Promise.resolve({ status, json: () => Promise.resolve(body) });
-    if (url.endsWith("/api/v1/sheet")) {
+    if (url.endsWith("/api/v1/sheet?own_calls=true")) {
       asked.push({ url, body: JSON.parse(init.body ?? "null") });
       if (prices === "never") return new Promise<never>(() => undefined);
       return prices === "fail" ? answer(422, { detail: "no" }) : answer(200, sheet(budget));

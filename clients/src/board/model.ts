@@ -91,6 +91,8 @@ export function listedOut(player: BoardPlayer): boolean {
 
 export function injuryText(player: BoardPlayer): string {
   const status = player.injury ?? "injured";
+  if (player.call !== undefined)
+    return `${player.name} is listed ${status}: in the tiers by your own call.`;
   return isUnavailable(player)
     ? `${player.name} is listed ${status}: not in the tiers, whatever his projection says.`
     : `${player.name} was listed ${status} last season: still ranked, check his status.`;

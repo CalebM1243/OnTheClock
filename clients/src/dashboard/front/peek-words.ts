@@ -132,6 +132,9 @@ export function nowTitle(week: number, playoffs: boolean): string {
   return playoffs ? `Week ${week}, playoffs` : `Week ${week}`;
 }
 
+/** Before the week's first point: two zeros and a row of them say nothing. */
+export const NOW_WAITING = "No points scored yet.";
+
 const DRAFT_KIND: Record<string, string> = {
   snake: "Snake draft",
   auction: "Auction draft",

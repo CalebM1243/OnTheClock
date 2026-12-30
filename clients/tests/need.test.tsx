@@ -53,6 +53,14 @@ const said = (...args: Parameters<typeof lineup>): string =>
   words(needOf(lineup(...args), settled));
 
 describe("what is needed", () => {
+  it("has one decimal, as the scores beside it, but where the hundredths decide", () => {
+    // 130.92 less 98.71: 32.2 on the card, and 32.2 more would not be enough.
+    expect(said(98.71, 130.92, [A], [])).toBe("You need 32.3 from Ada Quarles.");
+    expect(said(98.71, 130.92, [A], [B])).toContain("32.3");
+    expect(said(98.71, 98.75, [A], [])).toBe("You need 0.05 from Ada Quarles.");
+    expect(said(98.71, 98.71, [A], [])).toBe("You need 0.01 from Ada Quarles.");
+  });
+
   it("steps by hundredths only where the scores have them", () => {
     expect(stepOf([80, 93.5])).toBe(0.1);
     expect(stepOf([80.22, 93.5])).toBe(0.01);
@@ -60,7 +68,7 @@ describe("what is needed", () => {
 
   it("says what mine need when only they are left", () => {
     expect(said(80, 93.5, [A], [])).toBe("You need 13.6 from Ada Quarles.");
-    expect(said(80, 93.52, [A, B], [])).toBe("You need 13.53 from Ada Quarles+Bo Jessup together.");
+    expect(said(80, 93.52, [A, B], [])).toBe("You need 13.6 from Ada Quarles+Bo Jessup together.");
     expect(said(90, 90, [A, B, C], [])).toBe(
       "You need 0.1 from Ada Quarles+Bo Jessup+Cy Larkin together.",
     );

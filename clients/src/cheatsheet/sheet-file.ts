@@ -3,6 +3,7 @@
  * player to a line, as `.csv` text. Pure. A number that isn't known is an empty cell, never
  * 0; typed text can't run as a formula. No league, team or manager name goes in.
  */
+import { callWords } from "../calls/calls";
 import type { DraftContext } from "../core/api.gen";
 import { TAG_WORDS, tagOf, type PlayerTag } from "../core/tags";
 import { shownPerPosition, tiersByPosition, type Row } from "./sheet";
@@ -70,6 +71,10 @@ function columns(file: SheetFile, rows: readonly Row[]): readonly Column[] {
     ["Your tag", tag],
     ["Your note", note],
   ];
+  const calls: readonly Column[] = [
+    ["Listed points", (row) => tenth(row.listedPoints ?? row.points)],
+    ["Your call", (row) => (row.call === undefined ? "" : callWords(row.call))],
+  ];
   const places = new Map((file.listOrder ?? []).map((id, i) => [id, i + 1]));
   const listColumn: readonly Column[] =
     places.size === 0 ? [] : [["My list", (row) => places.get(row.id) ?? ""]];
@@ -81,6 +86,7 @@ function columns(file: SheetFile, rows: readonly Row[]): readonly Column[] {
     ["Bye week", (row) => row.bye ?? ""],
     ["Tier", (row) => tiers.get(row.id) ?? ""],
     ["Projected points", (row) => tenth(row.points)],
+    ...(rows.some((row) => row.call !== undefined) ? calls : []),
     ["Average pick", (row) => tenth(row.adp)],
     ...(file.auction ? prices : []),
     // Only for someone who has marked or written something.

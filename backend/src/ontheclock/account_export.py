@@ -43,6 +43,8 @@ from ontheclock.api import (
 from ontheclock.board.mates import Mate
 from ontheclock.board.mates import read as read_mates
 from ontheclock.board.notes import Look
+from ontheclock.board.own_calls import SeasonCalls
+from ontheclock.board.own_calls import read as read_calls
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.league_copies import Kind
 from ontheclock.practice.monday import MondayDraft
@@ -124,6 +126,7 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
             for n in notes.all(key)
         ],
         "myList": [{"playerId": p, "player": _named(names, p)} for p in notes.order(key)],
+        "ownCalls": _own_calls(read_calls(notes.own_calls(key)), names),
         "sinceYouLastLooked": _looked(notes.look(key)),
         "draftPlans": [
             {"league": p.league, "plan": json.loads(p.body), "updatedAt": p.updated_at.isoformat()}
@@ -145,6 +148,21 @@ def _board_notes(app: FastAPI, account_id: int, names: Names) -> Any:
             for p in notes.preps_done(key)
         ],
     }
+
+
+def _own_calls(kept: SeasonCalls | None, names: Names) -> list[dict[str, Any]]:
+    if kept is None:
+        return []
+    return [
+        {
+            "playerId": player,
+            "player": _named(names, player),
+            "season": kept.season,
+            "gamesMissed": call.misses,
+            "whenHePlays": call.better,
+        }
+        for player, call in kept.calls.items()
+    ]
 
 
 def _mate(mate: Mate) -> dict[str, Any]:
@@ -524,6 +542,7 @@ TABLES: Mapping[str, str] = {
     "looks": "board-notes",
     "mates": "board-notes",
     "prep_done": "board-notes",
+    "own_calls": "board-notes",
     "followed": "followed-players",
     "champions": "espn-champions",
     "offers": "trade-offers",
