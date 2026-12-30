@@ -20,18 +20,12 @@ export interface NextUp {
   readonly mine: boolean;
 }
 
-/** The picks after the one on the clock, in order, up to the person's next one or `most` of
- * them. Traded picks count for who holds them now; keepers' places are passed over. */
-export function nextUp(snapshot: DraftSnapshot, slot: number | null, most: number): NextUp[] {
-  const { context, onTheClock, picks, turns } = snapshot;
+/** Who makes a pick, by manager id: the server's own word for each team's next one, and
+ * after that the draft's order with its traded picks. */
+export function holderOf(snapshot: DraftSnapshot): (pickNo: number) => string | undefined {
+  const { context, turns } = snapshot;
   const { settings, slotToManagerId, tradedPicks } = context;
-  if (onTheClock === null || settings.draftType === "auction") return [];
-  const names = new Map(
-    teamChoices(snapshot).map((team) => [slotToManagerId[String(team.slot)], team.name]),
-  );
-  const me = slot === null ? undefined : slotToManagerId[String(slot)];
-  const made = new Set(picks.map((pick) => pick.pickNo));
-  const holder = (pickNo: number): string | undefined => {
+  return (pickNo) => {
     const said = turns.find((turn) => turn.nextPickNo === pickNo);
     if (said !== undefined) return said.managerId;
     const first = slotToManagerId[String(columnOf(pickNo, settings))];
@@ -39,6 +33,20 @@ export function nextUp(snapshot: DraftSnapshot, slot: number | null, most: numbe
     const sold = tradedPicks.find((t) => t.round === round && t.originalManagerId === first);
     return sold?.ownerManagerId ?? first;
   };
+}
+
+/** The picks after the one on the clock, in order, up to the person's next one or `most` of
+ * them. Traded picks count for who holds them now; keepers' places are passed over. */
+export function nextUp(snapshot: DraftSnapshot, slot: number | null, most: number): NextUp[] {
+  const { context, onTheClock, picks } = snapshot;
+  const { settings, slotToManagerId } = context;
+  if (onTheClock === null || settings.draftType === "auction") return [];
+  const names = new Map(
+    teamChoices(snapshot).map((team) => [slotToManagerId[String(team.slot)], team.name]),
+  );
+  const me = slot === null ? undefined : slotToManagerId[String(slot)];
+  const made = new Set(picks.map((pick) => pick.pickNo));
+  const holder = holderOf(snapshot);
   const out: NextUp[] = [];
   const last = settings.teams * settings.rounds;
   for (let pickNo = onTheClock.pickNo + 1; pickNo <= last && out.length < most; pickNo += 1) {

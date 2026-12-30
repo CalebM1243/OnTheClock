@@ -2,7 +2,7 @@
  * report, the bid it advises), "Finish for me", and the finished draft kept for later. */
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
-import type { DraftReport, DraftSnapshot } from "../core/api.gen";
+import type { AvailabilityReport, DraftReport, DraftSnapshot } from "../core/api.gen";
 import { listChance } from "../core/my-list";
 import { bareId } from "../core/player-id";
 import type { DraftState } from "../core/state";
@@ -37,6 +37,8 @@ export interface Told {
   readonly chances?: Chances | null;
   /** The panel's channel to the server is open. */
   readonly live?: boolean;
+  /** The latest odds: whom the teams before the person are likely to take. */
+  readonly odds?: AvailabilityReport | null;
 }
 
 /** Each player's chance to be there at one pick, and the board they are for. */
@@ -119,8 +121,20 @@ export function Tell(props: {
     chances === null ? "" : JSON.stringify([chances.label, picksMade, [...chances.byId]]);
   useEffect(() => {
     const top = playerId === null ? null : { picksMade, playerId, name };
-    onTell({ snapshot, report, noReport, bid, top, chances, live });
-  }, [onTell, live, snapshot, report, noReport, bid, playerId, name, picksMade, figures]);
+    onTell({ snapshot, report, noReport, bid, top, chances, live, odds: state.report });
+  }, [
+    onTell,
+    live,
+    snapshot,
+    report,
+    noReport,
+    bid,
+    playerId,
+    name,
+    picksMade,
+    figures,
+    state.report,
+  ]);
   return null;
 }
 

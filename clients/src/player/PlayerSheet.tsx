@@ -12,6 +12,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 
 import type { PlayerView } from "../core/api.gen";
 import { injuryView } from "../core/injury";
+import { panelWindow } from "../core/panel-window";
 import { bareId } from "../core/player-id";
 import { notReady } from "../league/load";
 import { platformLink, siteName } from "../league/platform-link";
@@ -81,15 +82,15 @@ export interface SheetProps extends Partial<Omit<PlayerPlace, "platform">> {
  * over it near the bottom. */
 function besideRow(dialog: HTMLElement | null, from: HTMLElement): void {
   const row = from.closest(".ot-taps");
-  if (dialog === null || row === null || globalThis.innerWidth < 700) return;
+  if (dialog === null || row === null || panelWindow().innerWidth < 700) return;
   const at = row.getBoundingClientRect();
   const { offsetWidth: width, offsetHeight: height } = dialog;
   // Someone up for bids is on the right with the advice: the view goes to its left.
   const left = row.matches(".otc-block") ? at.left - 16 - width : at.right + 16;
-  const fits = left >= 8 && left + width <= globalThis.innerWidth - 8;
+  const fits = left >= 8 && left + width <= panelWindow().innerWidth - 8;
   const under = at.bottom + 8;
   const over = at.top - 8 - height;
-  const top = fits ? at.top : under + height <= globalThis.innerHeight - 8 ? under : over;
+  const top = fits ? at.top : under + height <= panelWindow().innerHeight - 8 ? under : over;
   dialog.style.setProperty("left", `${Math.round(fits ? left : Math.max(at.left, 8))}px`);
   dialog.style.setProperty("top", `${Math.round(top)}px`);
 }
@@ -97,7 +98,7 @@ function besideRow(dialog: HTMLElement | null, from: HTMLElement): void {
 /** A card opened beside a row near the bottom is moved up until it is all on the screen. */
 function keepInWindow(dialog: HTMLElement | null): void {
   if (dialog === null || dialog.style.top === "") return;
-  const room = globalThis.innerHeight - dialog.offsetHeight - 8;
+  const room = panelWindow().innerHeight - dialog.offsetHeight - 8;
   const top = Math.max(8, Math.min(parseFloat(dialog.style.top), room));
   dialog.style.setProperty("top", `${Math.round(top)}px`);
 }
@@ -114,7 +115,7 @@ function addressOf(props: SheetProps, player: TapPlayer): string | undefined {
 
 function onScreen(button: HTMLElement | null): HTMLElement | null {
   const at = button?.getBoundingClientRect();
-  return at !== undefined && at.bottom > 0 && at.top < globalThis.innerHeight ? button : null;
+  return at !== undefined && at.bottom > 0 && at.top < panelWindow().innerHeight ? button : null;
 }
 
 /** Where the sheet stands, and how it opens and closes (site/over-page.ts). */
@@ -136,7 +137,7 @@ function useSheet(props: SheetProps, shown: { readonly current: TapPlayer }) {
       showDialog(dialog);
       // Below the site's menu, or on the draft page below the clock, which stays in view.
       const above = props.place === "rail" ? ".otc-clock" : ".ots-header";
-      const menu = document.querySelector(above)?.getBoundingClientRect().bottom ?? 0;
+      const menu = panelWindow().document.querySelector(above)?.getBoundingClientRect().bottom ?? 0;
       dialog?.style.setProperty("--otv-top", `${Math.max(0, Math.round(menu))}px`);
       if (props.place === "left") besideRow(dialog, props.from);
       keepInWindow(dialog);
