@@ -18,6 +18,7 @@ from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.espn.mapping import map_scoring
 from ontheclock.adapters.espn.schemas import EspnScoringItem
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.api.espn_numbers import player_of
 from ontheclock.api.transactions import _player_index, get_card_store_of
 from ontheclock.api.waivers import _caller_key, get_espn_store_of, get_waivers
 from ontheclock.domain.enums import Position
@@ -87,7 +88,7 @@ async def _unrostered(
     points: dict[str, float] = {}
     unknown: set[str] = set()
     for player in players:
-        found = index.by_espn_id(int(player))
+        found = player_of(index, player)
         if found is None:
             unknown.add(player)
         else:  # no row for him: he didn't play

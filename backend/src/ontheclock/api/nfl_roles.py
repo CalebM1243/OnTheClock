@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.api.espn_numbers import espn_number
 from ontheclock.api.listed import listed_players
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.waivers import get_waivers_of
@@ -99,7 +100,7 @@ def _build(request: Request, unpack: Callable[[], list[list[SleeperStatRow]]]) -
 
     def who(player_id: str) -> tuple[str, int | None] | None:
         player = listed.get(player_id)
-        return None if player is None else (player.name, player.espn_id)
+        return None if player is None else (player.name, espn_number(player))
 
     rows = [
         RoleOut(
