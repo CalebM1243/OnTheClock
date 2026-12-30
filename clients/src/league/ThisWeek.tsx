@@ -18,6 +18,7 @@ import { BriefRow } from "./BriefRow";
 import { MoveRow } from "./move-row";
 import { AroundLeague } from "./AroundLeague";
 import { BadgeJobs } from "./badge-jobs";
+import { KeptFold } from "./KeptLine";
 import { MatchupCard, ScoresNote } from "./MatchupCard";
 import { stageOf } from "./matchup-words";
 import { PreviewLink } from "./PreviewLink";
@@ -765,6 +766,7 @@ function Side(
           onOpen={() => onOpen("lineup")}
         />
       )}
+      <KeptFold lineup={best} />
       {!short && props.later}
     </div>
   );
