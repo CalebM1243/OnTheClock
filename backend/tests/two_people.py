@@ -195,6 +195,7 @@ TRIED: dict[Route, Ask] = {
     ("POST", f"{API}/yahoo/feeds/{{feed_id}}/goodbye"): Ask(
         body={"writeKey": "a guess"}, ids={"feed_id": "{yahoo_feed}"}
     ),
+    ("GET", f"{API}/practice/filling"): NOTHING,
     ("GET", f"{API}/practice/espn-leagues"): NOTHING,
     ("GET", f"{API}/practice/{{draft_id}}"): NOTHING,
     ("GET", f"{API}/practice/{{draft_id}}/players"): NOTHING,
