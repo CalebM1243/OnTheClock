@@ -26,10 +26,12 @@ defaults:
     working-directory: clients
 
 jobs:
-  check:
-    name: format, lint, type-check, test, build
+  # Apart from the tests: one after the other they were the longest job of a pull request (507 s,
+  # 115 of them these three, 12-30).
+  style:
+    name: format, lint, type-check
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
@@ -38,11 +40,6 @@ jobs:
         name: Can these changes affect this job?
         working-directory: .
         run: python3 .github/scripts/affected.py clients
-      - name: The browser installer's own tests
-        if: steps.affected.outputs.run == 'true'
-        working-directory: .
-        timeout-minutes: 1
-        run: python3 .github/scripts/test_install_browser.py
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         if: steps.affected.outputs.run == 'true'
         with:
@@ -71,6 +68,33 @@ jobs:
       - name: Type-check
         if: steps.affected.outputs.run == 'true'
         run: npm run typecheck
+
+  check:
+    name: test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - id: affected
+        name: Can these changes affect this job?
+        working-directory: .
+        run: python3 .github/scripts/affected.py clients
+      - name: The browser installer's own tests
+        if: steps.affected.outputs.run == 'true'
+        working-directory: .
+        timeout-minutes: 1
+        run: python3 .github/scripts/test_install_browser.py
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        if: steps.affected.outputs.run == 'true'
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        if: steps.affected.outputs.run == 'true'
+        run: npm ci --no-audit --no-fund
       - name: Test
         if: steps.affected.outputs.run == 'true'
         # With coverage: 280 s on main on 28 December, then past 8 minutes on a slow runner.
@@ -117,10 +141,10 @@ jobs:
           npm run package:extension
           test "$first" = "$(sha256sum "$zip" | cut -d' ' -f1)" || { echo "the zip changed between builds"; exit 1; }
 
-  # Ten parts side by side (npm run test:e2e:<part>; tests/e2e-parts.test.ts checks that
+  # Eleven parts side by side (npm run test:e2e:<part>; tests/e2e-parts.test.ts checks that
   # every browser check file is in one, and scripts/run-e2e.mjs finds the files): the
   # accessibility pass (dark, and light), half the focus sweep, the League pages (in halves),
-  # the other long walks spread over four ("slow", "walks", "text", "boards") and the rest. One
+  # the other long walks spread over four ("slow", "walks", "text", "boards") and the rest (in halves). One
   # run outgrew its 6 minute limit on 12-23, the rest without "slow" did on 12-26, and without
   # "walks" on 12-27. Each part builds on its own, which takes seconds.
   e2e:
@@ -130,7 +154,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [a11y, light, keys, league, league2, slow, walks, text, boards, rest]
+        part: [a11y, light, keys, league, league2, slow, walks, text, boards, rest2, rest]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
