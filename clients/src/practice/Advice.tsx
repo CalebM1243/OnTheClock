@@ -5,8 +5,11 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { DraftPlayers } from "../player/draft-players";
+import { KeepDraft } from "../player/draft-now";
+import { bareId } from "../core/player-id";
 import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/channel";
-import { DraftStore } from "../core/state";
+import { DraftStore, type DraftState } from "../core/state";
+import type { PanelView } from "../core/view";
 import type { PlayerTag } from "../core/tags";
 import { FIND_ROW_CSS } from "../dashboard/find-row.styles";
 import { OPPONENTS_CSS, WithFaces } from "../dashboard/OpponentsPhone";
@@ -25,7 +28,7 @@ import { Autopilot } from "./Autopilot";
 import { clockReport } from "./clock";
 import { CLOCK_CSS } from "./clock.styles";
 import { OthersPicking, PickClock } from "./PickClock";
-import { pickAtTimeOut } from "./time-out";
+import { pickAtTimeOut, pickOnce } from "./time-out";
 import { useRoom, type Pace } from "./use-room";
 import { Board } from "./Board";
 import { HEADING_ID, TURN_ID } from "./place";
@@ -59,6 +62,45 @@ interface AdviceProps {
   readonly save: SaveTag | undefined;
   /** The channel says the server has no such draft. */
   readonly onGone: (status: number) => void;
+}
+
+/** Takes a player from the view opened in the draft: only on the person's turn, on the board
+ * the page shows. The sender makes one pick of two presses. */
+function takeFor(
+  props: AdviceProps,
+  boardPicks: number | null,
+): ((playerId: string) => void) | undefined {
+  const { draft, sender, session } = props;
+  if (session.auto.on || sender.busy || !draft.yourTurn) return undefined;
+  if (draft.auction !== null || boardPicks !== draft.picksMade) return undefined;
+  return (playerId) => sender.send(() => pickOnce(props.api, draft, bareId(playerId)));
+}
+
+/** Under the panel: what it tells the page, and the buttons. */
+function Below(props: {
+  readonly a: AdviceProps;
+  readonly view: PanelView;
+  readonly state: DraftState;
+}): JSX.Element {
+  const { a, view, state } = props;
+  const boardPicks = state.live?.snapshot.picksMade ?? null;
+  const same = { api: a.api, draft: a.draft, view, boardPicks, onSend: a.sender.send };
+  const { auto, alone, tell } = a.session;
+  return (
+    <>
+      <KeepDraft view={view} state={state} practice take={takeFor(a, boardPicks)} />
+      <Tell view={view} state={state} draft={a.draft} onTell={tell} />
+      <Autopilot
+        {...same}
+        mode={auto.mode}
+        from={auto.from}
+        busy={a.sender.busy}
+        onStop={auto.stop}
+        onArrive={auto.arrive}
+      />
+      {alone.on ? null : <AdvisedButton {...same} busy={a.sender.busy || auto.on} />}
+    </>
+  );
 }
 
 function Advice(props: AdviceProps): JSX.Element {
@@ -117,30 +159,7 @@ function Advice(props: AdviceProps): JSX.Element {
         underAdvice={(view, state) =>
           planCard({ serverUrl, token: props.token }, state, view, slot)
         }
-        below={(view, state) => {
-          const same = {
-            api: props.api,
-            draft: props.draft,
-            view,
-            boardPicks: state.live?.snapshot.picksMade ?? null,
-            onSend: props.sender.send,
-          };
-          const { auto, alone } = props.session;
-          return (
-            <>
-              <Tell view={view} state={state} draft={props.draft} onTell={props.session.tell} />
-              <Autopilot
-                {...same}
-                mode={auto.mode}
-                from={auto.from}
-                busy={props.sender.busy}
-                onStop={auto.stop}
-                onArrive={auto.arrive}
-              />
-              {alone.on ? null : <AdvisedButton {...same} busy={props.sender.busy || auto.on} />}
-            </>
-          );
-        }}
+        below={(view, state) => <Below a={props} view={view} state={state} />}
       />
     </WithFaces>
   );
