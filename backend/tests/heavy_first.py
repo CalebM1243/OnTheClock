@@ -13,7 +13,8 @@ Every file is in exactly one shard, listed here or not.
 import zlib
 
 # Seconds per file (summed over its tests, full suite with coverage on four workers with the
-# temporary folders in memory, the evening of 28 December; the pick-model files again on the 30th), slowest first. Only the order and
+# temporary folders in memory, the evening of 28 December; the pick-model files again on the
+# 30th), slowest first. Only the order and
 # the balance of the shards depend on this: a file left off it still runs, in one shard picked
 # by its name. List every file of 1 s or more: with only those of 4 s listed, the ones left to
 # their names came to 130 to 290 s a part. Make the list again with tests/measure_heavy.py.
