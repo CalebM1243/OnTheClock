@@ -153,6 +153,7 @@ TRIED: dict[Route, Ask] = {
     ("DELETE", f"{API}/alerts/messages"): NOTHING,
     ("POST", f"{API}/alerts/all"): Ask(body={"on": False}),
     ("POST", f"{API}/alerts/drafts"): Ask(body={"on": False}),
+    ("POST", f"{API}/alerts/league-news"): Ask(body={"on": False}),
     ("POST", f"{API}/alerts/kinds"): Ask(body={"kind": "waivers", "on": False}),
     ("POST", f"{API}/alerts/leagues"): Ask(
         body={"platform": "espn", "leagueId": SHARED_LEAGUE, "on": False}
@@ -232,6 +233,7 @@ TRIED: dict[Route, Ask] = {
             "activity": {},
             "advice-record": {},
             "allowed": {},
+            "chance-line": {"week": 3},
             "awards": {},
             "built": {},
             "hurt": {},
@@ -439,6 +441,7 @@ PUBLIC_SLEEPER: dict[Route, Ask] = {
             "allowed": _USER,
             "awards": {},
             "built": {},
+            "chance-line": {"week": 3},
             "claims": _USER,
             "hurt": _USER,
             "injury-luck": {},
@@ -534,6 +537,7 @@ NOT_TRIED: dict[Route, str] = {
             ("GET", "stats"),
             ("GET", "strategies"),
             ("GET", "handcuffs"),
+            ("GET", "headlines"),
             ("GET", "problems/about"),
             ("POST", "page-errors"),
             ("GET", "try"),
