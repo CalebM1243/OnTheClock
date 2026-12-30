@@ -2,6 +2,7 @@
 import type { JSX } from "preact";
 
 import type { WaiverPlayer } from "../core/api.gen";
+import { Icon } from "../site/Icon";
 import { dropAt } from "../ui/drop-at";
 import { PlayerCell } from "../ui/PlayerPic";
 import { faultText, type ClaimLine, type Fault, type Result } from "./claims-model";
@@ -55,7 +56,7 @@ function Handle(props: { readonly onDrop: (at: number) => void }): JSX.Element {
       }}
       onPointerCancel={(e) => mark(e.currentTarget, false)}
     >
-      ⠿
+      <Icon name="grip-vertical" />
     </span>
   );
 }
@@ -141,7 +142,7 @@ export function ClaimRow(props: ClaimRowProps): JSX.Element {
             disabled={at === 0}
             onClick={() => props.move(line.id, at - 1)}
           >
-            ↑
+            <Icon name="arrow-up" />
           </button>
           <button
             type="button"
@@ -149,14 +150,14 @@ export function ClaimRow(props: ClaimRowProps): JSX.Element {
             disabled={at === props.lines.length - 1}
             onClick={() => props.move(line.id, at + 1)}
           >
-            ↓
+            <Icon name="arrow-down" />
           </button>
           <button
             type="button"
             aria-label={`Remove ${line.name}`}
             onClick={() => props.remove(line.id)}
           >
-            ×
+            <Icon name="x" />
           </button>
         </span>
       </div>
