@@ -40,6 +40,7 @@ import { dayTitle, nothingSince } from "../today/words";
 import {
   bestFree,
   failed,
+  hisNews,
   inLeague,
   lastLeague,
   leaguePage,
@@ -49,6 +50,7 @@ import {
   plainRow,
   SIGN_IN,
   tokenOf,
+  whenPlays,
   type AskPlace,
   type Told,
   type ToldRow,
@@ -135,10 +137,10 @@ function playerHeadline(name: string, about: About, view: PlayerView): string {
   return weekOfHis(name, view).words;
 }
 
-/** Under it: the tag where the question was about something else, and whose he is. */
-function besides(about: About, view: PlayerView): string {
+/** Under it: the tag, unless the headline has it, and whose he is. */
+function besides(headline: string, view: PlayerView): string {
   const injury = injuryView(view.ahead?.player.injury);
-  const tag = about === "health" || injury === null ? null : injury.tag;
+  const tag = injury === null || headline.includes(`: ${injury.tag}`) ? null : injury.tag;
   const whose = ownerWords(view);
   return [tag, whose].filter((part) => part !== null).join(". ");
 }
@@ -157,10 +159,11 @@ export async function player(who: FoundName, about: About, place: AskPlace): Pro
   const { view, leagueId } = got;
   const { value } = weekOfHis(who.name, view);
   const note = gameOf(view);
-  const under = besides(about, view);
+  const headline = playerHeadline(who.name, about, view);
+  const under = besides(headline, view);
   const league = leagueId === "" ? null : lastLeague(place);
   return {
-    headline: playerHeadline(who.name, about, view),
+    headline,
     ...(under === "" ? {} : { detail: `${under}.` }),
     rows: [
       {
@@ -169,7 +172,10 @@ export async function player(who: FoundName, about: About, place: AskPlace): Pro
         ...(note === "" ? {} : { note }),
       },
     ],
-    next: [`${who.name} news`, ...(view.status === "yours" ? bestFree(who.position) : [])],
+    next: [
+      ...hisNews(who.name, who.position),
+      ...(view.status === "yours" ? bestFree(who.position) : []),
+    ],
     ...(league === null ? {} : inLeague(league)),
     go: { label, href: whereHeIs(who, place, view, leagueId) },
   };
@@ -186,6 +192,9 @@ const SPOT: Readonly<Record<FreeSpot, string>> = {
   K: "kicker",
   DEF: "defense",
 };
+
+/** Many leagues start no kicker or no defense: then there are none to add. */
+const nobody = (position: FreeSpot): string => `No ${SPOT[position]}s to add in your league.`;
 
 export async function free(position: FreeSpot, place: AskPlace): Promise<Told> {
   const league = lastLeague(place);
@@ -204,8 +213,7 @@ export async function free(position: FreeSpot, place: AskPlace): Promise<Told> {
   const order = listOrder(read.answer, keptChoice(ORDER_KEPT, AT_ORDER, null));
   const first = inOrder(players, order).slice(0, SHOWN);
   const [best] = first;
-  if (best === undefined)
-    return { headline: "Nobody free at this position.", rows: [], ...inLeague(league), go };
+  if (best === undefined) return { headline: nobody(position), rows: [], ...inLeague(league), go };
   const now = Date.now();
   const rows: readonly ToldRow[] = first.map((row) => {
     const plays = playsWhen(row, now);
@@ -221,7 +229,7 @@ export async function free(position: FreeSpot, place: AskPlace): Promise<Told> {
     headline: `Best free ${SPOT[position]}: ${best.player.name}.`,
     detail: `By expected points ${span}.`,
     rows,
-    next: [`${best.player.name} news`, `When does ${best.player.name} play?`],
+    next: [...hisNews(best.player.name, position), whenPlays(best.player.name, position)],
     ...inLeague(league),
     go,
   };
@@ -303,7 +311,7 @@ export async function news(who: FoundName, place: AskPlace): Promise<Told> {
     headline: `${who.name}: ${said}`,
     ...(before === undefined ? {} : { detail: `${before.day}: ${before.words}` }),
     rows: [last === undefined ? plainRow(who) : { player: who, note: last.day }],
-    next: [`When does ${who.name} play?`, `Who has ${who.name}?`],
+    next: [whenPlays(who.name, who.position), `Who has ${who.name}?`],
     go,
   };
 }

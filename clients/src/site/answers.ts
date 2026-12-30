@@ -19,6 +19,7 @@ import { checkTrade, requestBody, verdict as tradeVerdict } from "../tradecheck/
 import {
   bestFree,
   failed,
+  hisNews,
   inLeague,
   lastLeague,
   LEAGUE,
@@ -28,6 +29,7 @@ import {
   plainRow,
   SIGN_IN,
   tokenOf,
+  whenPlays,
   type AskPlace,
   type League,
   type Told,
@@ -35,8 +37,8 @@ import {
 } from "./answer-parts";
 import type { About, FreeSpot } from "./ask";
 import type { FoundName } from "./find-names";
-import { loadSetupWithLeague } from "./league-link";
 import { TRADE_CHECK } from "./links-to";
+import { ownSetup, scoredFor } from "./own-setup";
 import { loadOwners } from "./owners";
 
 /** A question with every name settled on one man. */
@@ -61,7 +63,7 @@ function startRow(one: StartPlayer, known: readonly FoundName[]): ToldRow {
   const { playerId, position, team } = one;
   return {
     player: { playerId, position, team, name: one.name ?? asked?.name ?? "" },
-    points: one.why === null || one.why === "started" ? expected(one).toFixed(1) : "–",
+    points: one.why === null ? expected(one).toFixed(1) : "–",
     note: one.why === null ? gameLine(one, dayAndTime) : WHY[one.why],
   };
 }
@@ -71,14 +73,14 @@ function afterStart(who: readonly FoundName[]): readonly string[] {
   const [first] = who;
   if (first === undefined) return [];
   const same = who.every((one) => one.position === first.position);
-  return [...(same ? bestFree(first.position) : []), `${first.name} news`];
+  return [...(same ? bestFree(first.position) : []), ...hisNews(first.name, first.position)];
 }
 
 /** The months leagues draft in: who to start is who to draft. */
 const BEFORE_WEEK_ONE: ReadonlySet<TimeOfYear> = new Set(["off", "august"]);
 
 async function start(who: readonly FoundName[], place: AskPlace): Promise<Told> {
-  const setup = loadSetupWithLeague(place.store);
+  const setup = await ownSetup(place);
   const choice: Choice = {
     players: who.map((one) => one.playerId),
     scoring: setup.scoring,
@@ -101,6 +103,7 @@ async function start(who: readonly FoundName[], place: AskPlace): Promise<Told> 
     ...(said.detail === "" ? {} : { detail: said.detail }),
     rows: players.map((one) => startRow(one, who)),
     next: afterStart(who),
+    ...scoredFor(setup),
     go,
   };
 }
@@ -129,11 +132,11 @@ const letters = (name: string): string =>
     .replace(/ (?:jr|sr|ii|iii|iv|v)$/, "")
     .replaceAll(" ", "");
 
-/** ESPN numbers its players its own way: they are matched by name and position. */
-const sameMan = (
-  a: { readonly name: string; readonly position: string | null },
-  b: FoundName,
-): boolean => letters(a.name) === letters(b.name) && a.position === b.position;
+/** ESPN numbers its players its own way: they are matched by name and position, a defense by
+ * its club. */
+const sameMan = (a: Pick<FoundName, "name" | "position" | "team">, b: FoundName): boolean =>
+  a.position === b.position &&
+  (b.position === "DEF" ? a.team === b.team : letters(a.name) === letters(b.name));
 
 /** The page's own words for this trade, from the person's side where they are in it. */
 function judged(
@@ -235,7 +238,7 @@ async function trade(
     before: () => leaveTrade(place.store, { give: [...give], get: [...get] }),
   };
   const ids = (players: readonly FoundName[]): string[] => players.map((one) => one.playerId);
-  const body = requestBody(loadSetupWithLeague(place.store), ids(give), ids(get), []);
+  const body = requestBody(await ownSetup(place), ids(give), ids(get), []);
   const got = await checkTrade(place.fetch, place.serverUrl, tokenOf(place), body);
   const rows = tradeRows(give, get, "You give", "You get");
   if (got.kind === "needs-key") return SIGN_IN;
@@ -246,9 +249,13 @@ async function trade(
 
 // ---- One player for another, and who has him ----------------------------------------
 
-/** A Sleeper league knows him by his number, the others by his name. */
+/** A Sleeper league knows him by his number, the others by his name ("HOU D/ST"). */
 const askedAs = (player: FoundName, league: League): string =>
-  league.platform === "sleeper" ? player.playerId : player.name;
+  league.platform === "sleeper"
+    ? player.playerId
+    : player.position === "DEF"
+      ? `${player.team} D/ST`
+      : player.name;
 
 const hisView = (league: string, name: string): Told["go"] => ({
   label: `Open ${name}`,
@@ -288,7 +295,7 @@ async function drop(out: FoundName, into: FoundName, place: AskPlace): Promise<T
       ? { label: "Open Waivers", href: leaguePage("waivers") }
       : hisView(got.add.playerId, into.name);
   if (got === null) return { ...failed(undefined, go, rows), ...inLeague(league) };
-  const next = [...bestFree(into.position), `${into.name} news`];
+  const next = [...bestFree(into.position), ...hisNews(into.name, into.position)];
   return { ...swapWords(got), rows, next, ...inLeague(league), go };
 }
 
@@ -326,7 +333,7 @@ async function owner(who: FoundName, place: AskPlace): Promise<Told> {
     ...whereWords(got.answer),
     rows: [plainRow(who)],
     next: [
-      `When does ${who.name} play?`,
+      whenPlays(who.name, who.position),
       ...(got.answer.status === "free" ? bestFree(who.position) : []),
     ],
     ...about,
@@ -351,8 +358,14 @@ export async function yoursAmong(
   return new Set([...owners].flatMap(([id, one]) => (one.status === "yours" ? [id] : [])));
 }
 
+/** "…: Marvin Mims Jr..": a name that ends in a full stop needs no other. */
+const oneStop = (told: Told): Told => ({ ...told, headline: told.headline.replace(/\.\.$/, ".") });
+
 /** Never throws: a read that fails is an answer that says so. */
-export async function answerTo(question: Settled, place: AskPlace): Promise<Told> {
+export const answerTo = async (question: Settled, place: AskPlace): Promise<Told> =>
+  oneStop(await answered(question, place));
+
+async function answered(question: Settled, place: AskPlace): Promise<Told> {
   try {
     if (question.kind === "start") return await start(question.who, place);
     if (question.kind === "trade") return await trade(question.give, question.get, place);
