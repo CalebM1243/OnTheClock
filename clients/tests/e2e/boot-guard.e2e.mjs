@@ -25,13 +25,16 @@ const watchdog = setTimeout(() => {
     process.exit(2);
 }, 180_000);
 
-/** The League page's main script, and a shared script it preloads. */
+/** The League page's main script, and the first shared script preloaded after it. By place,
+ * not by name: which files are joined, and so their names, changes with the pages' code
+ * (scripts/join-files-plugin.mjs). */
 function scripts() {
     const html = readFileSync(join(dist, "league/index.html"), "utf8");
-    const main = /<script type="module"[^>]*src="\.\.\/assets\/(league-[^"]+\.js)"/.exec(html)?.[1];
-    const shared = /rel="modulepreload"[^>]*href="\.\.\/assets\/((?:load|styles)-[^"]+\.js)"/.exec(
-        html,
-    )?.[1];
+    const found =
+        /<script type="module"[^>]*src="\.\.\/assets\/(league-[^"]+\.js)"[\s\S]*?rel="modulepreload"[^>]*href="\.\.\/assets\/([^"]+\.js)"/.exec(
+            html,
+        );
+    const [, main, shared] = found ?? [];
     if (main === undefined || shared === undefined) throw new Error("e2e: no scripts found");
     return { main, shared };
 }
