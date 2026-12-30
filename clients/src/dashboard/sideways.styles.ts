@@ -43,6 +43,8 @@ export const PAGE_PANEL_CSS = `${PANEL_CSS}
   ${PANEL} .otc-tab { height: 40px; }
   ${PANEL} > .otc-main > :is(.otc-body, .otc-sheet) { grid-row: body; min-height: 0; overflow-y: auto; }
   ${PANEL} .otc-body > .otp-grid-box { flex: 1 1 auto; min-height: 0; max-height: none; }
+  /* With the "Likely picks" switch over it the board keeps a height, and the tab scrolls. */
+  ${PANEL} .otc-body > .otp-likely-switch ~ .otp-grid-box { flex: none; height: 200px; }
   ${PANEL} .otc-sheet-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; }
   ${PANEL} .otc-sheet-row:nth-child(2) { border-top: 0; }
   ${PANEL} .otc-body { container-type: size; padding-block: 8px; }

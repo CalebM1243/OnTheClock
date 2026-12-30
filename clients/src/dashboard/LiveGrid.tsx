@@ -6,6 +6,7 @@ import type { DraftPick, DraftSnapshot } from "../core/api.gen";
 import { teamChoices } from "../core/view";
 import { DraftGrid, type BoardTeam } from "../ui/DraftBoard";
 import { DRAFT_BOARD_CSS } from "../ui/draft-board.styles";
+import { LikelyPicks, type Guessing, type Guesses } from "./LikelyPicks";
 import { columnOf } from "./pick-order";
 
 /** The board fills the tab and scrolls inside it. A computer shows the whole draft: the
@@ -55,15 +56,27 @@ function opensAt({ status, picks, context }: DraftSnapshot): number {
 export function LiveGrid(props: {
   readonly snapshot: DraftSnapshot;
   readonly slot: number | null;
+  /** The person's own tab: what the open squares can say. The TV board leaves it out. */
+  readonly guessing?: Guessing | undefined;
 }): JSX.Element {
-  const { snapshot, slot } = props;
-  return useMemo(() => <Grid snapshot={snapshot} slot={slot} />, [snapshot, slot]);
+  const { snapshot, slot, guessing } = props;
+  const draw = () => {
+    if (guessing === undefined) return <Grid snapshot={snapshot} slot={slot} />;
+    return (
+      <LikelyPicks
+        snapshot={snapshot}
+        slot={slot}
+        {...guessing}
+        draw={(guesses) => <Grid snapshot={snapshot} slot={slot} {...guesses} />}
+      />
+    );
+  };
+  return useMemo(draw, [snapshot, slot, guessing?.report, guessing?.server.token]);
 }
 
-function Grid(props: {
-  readonly snapshot: DraftSnapshot;
-  readonly slot: number | null;
-}): JSX.Element {
+function Grid(
+  props: Guesses & { readonly snapshot: DraftSnapshot; readonly slot: number | null },
+): JSX.Element {
   const { snapshot, slot } = props;
   const { context } = snapshot;
   const auction = context.settings.draftType === "auction";
@@ -93,6 +106,8 @@ function Grid(props: {
         auction={auction}
         picks={snapshot.picks}
         traded={traded}
+        guess={props.guess}
+        onGuess={props.onGuess}
         live={{ next: nextCell(snapshot, slot), opensAt: opensAt(snapshot) }}
       />
     </>

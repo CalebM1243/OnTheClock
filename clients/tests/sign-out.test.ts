@@ -162,6 +162,8 @@ const HARMLESS: readonly string[] = [
   "ontheclock.host.players.v1",
   // How many broken-page reports were sent today (#1345): a date and a number.
   "ontheclock.pageErrors.v1",
+  // "Likely picks" over the draft board switched off (#3232): the word "off".
+  "ontheclock.likely-picks",
   // Team names starred on this device: words from our own list (#2235).
   "ontheclock.teamnames.v1",
   // Tab session storage: the practice form's own choices, gone when the tab closes.
