@@ -503,9 +503,9 @@ class BackPlayer(DomainModel):
     name: str
     position: str | None
     team: str | None
-    pick: int | None
+    pick: int
     """His usual pick: his place on the ADP list of the league's format, as the caller may
-    see it (#2918); ``None``: not on that list."""
+    see it (#2918); 0: not on that list."""
 
 
 class EveryoneOut(DomainModel):
@@ -684,7 +684,7 @@ async def _back(request: Request, table: _Table, teams: Sequence[TeamGuess]) -> 
             name=table.known[p].name,
             position=position.value if (position := table.known[p].position) else None,
             team=table.known[p].nfl_team,
-            pick=max(1, round(shown[p])) if p in shown else None,
+            pick=max(1, round(shown[p])) if p in shown else 0,
         )
         for p, _ in back_in_the_draft(table.places, table.known, kept, BACK_IN)
     ]

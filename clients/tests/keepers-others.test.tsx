@@ -102,7 +102,7 @@ describe("what the others will probably keep", () => {
   });
 
   it("shows a dash and the credit where the list isn't Sleeper's", async () => {
-    const back = [{ ...OUT.back[0]!, pick: null }];
+    const back = [{ ...OUT.back[0]!, pick: 0 }];
     show([{ ...OUT, back, picksFrom: "ffc" }]);
     tap();
     await screen.findByText("Back in the draft", { selector: "h3" });

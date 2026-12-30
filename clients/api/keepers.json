@@ -329,15 +329,8 @@
      "type": "string"
     },
     "pick": {
-     "anyOf": [
-      {
-       "type": "integer"
-      },
-      {
-       "type": "null"
-      }
-     ],
-     "title": "Pick"
+     "title": "Pick",
+     "type": "integer"
     },
     "playerId": {
      "title": "Playerid",

@@ -167,7 +167,7 @@ function Answer({ out, site }: { readonly out: EveryoneOut; readonly site: Site 
       <p class="otk-hint">The best players on no team's list above, with their usual pick.</p>
       <ul class="otk-others" aria-label="Back in the draft">
         {out.back.map((p) => (
-          <Line key={p.playerId} player={p} said={`Pick ${p.pick ?? "–"}`} />
+          <Line key={p.playerId} player={p} said={`Pick ${p.pick > 0 ? p.pick : "–"}`} />
         ))}
       </ul>
       <PicksCredit from={out.picksFrom} class="otk-hint" />

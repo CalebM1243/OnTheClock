@@ -204,7 +204,7 @@ def test_the_keepers_pages_players_who_come_back_show_the_callers_list(
         show(api, _Their([(first["name"], first["position"], first["team"] or "", 88.0)]))
         theirs = _everyone(api)
     assert (mine["picksFrom"], theirs["picksFrom"]) == ("sleeper", "ffc")
-    assert [p["pick"] for p in theirs["back"]] == [88] + [None] * 19
+    assert [p["pick"] for p in theirs["back"]] == [88] + [0] * 19
     assert [p["playerId"] for p in theirs["back"]] == [p["playerId"] for p in mine["back"]]
     assert theirs["teams"] == mine["teams"]
 
