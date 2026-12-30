@@ -45,7 +45,6 @@ from ontheclock.api.security import (
     websocket_session,
 )
 from ontheclock.api.shown_picks import Source, picks_source, shown_picks
-from ontheclock.api.waivers import _caller_key
 from ontheclock.board.shown_picks import SITE, Ours
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
@@ -532,20 +531,18 @@ def _refused(exc: Exception) -> HTTPException:
     return HTTPException(status_code=503, detail=f"Sleeper is unavailable: {exc}")
 
 
-async def _espn_styles(
-    request: Request, settings: PracticeSettings, last: KeptLeague | None
+async def espn_styles(
+    who: last_season.Who, settings: PracticeSettings, last: KeptLeague | None
 ) -> TeamStyles | None:
     """Where an ESPN league's teams start from: only this account's own read of the
     league's past drafts, or its last season (``last``: the league too is from there)."""
     league_id = settings.espn_league
     if league_id is None:
         return None
-    newest = get_report_store_of(request.app).styles(_caller_key(request), league_id)
-    styles = await last_season.team_styles(request, league_id, newest)
-    drafts: PracticeDrafts | None = getattr(request.app.state, "practice_drafts", None)
-    kept = last or (
-        None if drafts is None else drafts.espn_leagues.get(client_address(request), league_id)
-    )
+    newest = get_report_store_of(who.app).styles(who.client, league_id)
+    styles = await last_season.team_styles(who, league_id, newest)
+    drafts: PracticeDrafts | None = getattr(who.app.state, "practice_drafts", None)
+    kept = last or (None if drafts is None else drafts.espn_leagues.get(who.client, league_id))
     if styles is None or kept is None:
         return styles
     return styles.only({str(team.id) for team in kept.league.teams})
@@ -562,8 +559,9 @@ async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     """Start a practice draft; the answer is its state at the person's first turn."""
     settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
     caller = getattr(request.state, "caller", None)
-    league = await last_season.practice_league(request, settings.espn_league)
-    styles = await _espn_styles(request, settings, league)
+    who = last_season.Who.asking(request)
+    league = await last_season.practice_league(who, settings.espn_league)
+    styles = await espn_styles(who, settings, league)
     try:
         draft = await drafts.create(
             settings,
@@ -618,8 +616,9 @@ async def first_rounds(request: Request) -> FirstRoundsOut:
     jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
     if jobs is None:
         raise HTTPException(status_code=503, detail="practice drafts are not available here")
-    league = await last_season.practice_league(request, settings.espn_league)
-    styles = await _espn_styles(request, settings, league)
+    who = last_season.Who.asking(request)
+    league = await last_season.practice_league(who, settings.espn_league)
+    styles = await espn_styles(who, settings, league)
     try:
         job = jobs.ask(settings, client_address(request), styles, league)
     except FirstRoundsFullError as exc:

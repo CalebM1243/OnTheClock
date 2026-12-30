@@ -19,7 +19,7 @@ from __future__ import annotations
 import random
 import time
 from collections import OrderedDict
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
@@ -37,6 +37,7 @@ from ontheclock.practice.league import (
     YOU,
     LeagueNotUsableError,
     LeftOut,
+    order_of,
 )
 from ontheclock.sessions.sheet import SHEET_SLOTS
 
@@ -238,11 +239,13 @@ def espn_practice_context(
     left_out: LeftOut | None = None,
     carry: bool = False,
     players: SleeperIndex | None = None,
+    last_order: Sequence[str] = (),
 ) -> DraftContext:
     """The kept league as a practice draft still to be held, the person's team named
     "You". ``carry``: a snake draft still to be held keeps the league's traded picks, and
     the kept players already on its board that ``players`` (Sleeper's list) knows. Raises
-    :class:`LeagueNotUsableError` with the reason it can't be."""
+    :class:`LeagueNotUsableError` with the reason it can't be. ``last_order``: as in
+    :func:`~ontheclock.practice.league.order_of`."""
     league = kept.league
     draft = league.settings.draft_settings
     if (draft.type or "").upper() == "OFFLINE":
@@ -276,8 +279,12 @@ def espn_practice_context(
     me = str(kept.team_id)
     if me not in ids:
         raise LeagueNotUsableError("your team is not in this league")
-    slot_map = dict(read.slot_to_manager_id)
-    if sorted(slot_map) != list(range(1, len(ids) + 1)) or sorted(slot_map.values()) != ids:
+    slot_map, where = order_of(
+        read.slot_to_manager_id, ids, last_order, held=league.draft_detail.drafted
+    )
+    if left_out is not None:
+        left_out.order = where
+    if slot_map is None:
         if need_order:
             raise LeagueNotUsableError(ORDER_NOT_SET)
         order = list(ids)
