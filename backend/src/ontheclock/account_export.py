@@ -31,6 +31,7 @@ from ontheclock.api import (
     chance_line,
     followed,
     monday,
+    past_year,
     picks,
     pickup_record,
     playoff_odds,
@@ -273,6 +274,11 @@ def _season_previews(app: FastAPI, account_id: int, names: Names) -> Any:
     return [{"league": number, **json.loads(text)} for number, text in enumerate(kept, start=1)]
 
 
+def _past_years(app: FastAPI, account_id: int, names: Names) -> Any:
+    drafts = past_year.get_past_years_of(app).drafts
+    return [json.loads(text) for text in drafts.everything(caller_key(account_id))]
+
+
 def _prizes(app: FastAPI, account_id: int, names: Names) -> Any:
     kept = prizes.get_prizes_of(app).everything(caller_key(account_id))
     return [{"league": number, **json.loads(text)} for number, text in enumerate(kept, start=1)]
@@ -474,6 +480,7 @@ EXPORTS: Mapping[str, Export] = {
     "prizes": _prizes,
     "season-previews": _season_previews,
     "monday-mocks": _monday_mocks,
+    "past-years": _past_years,
     "trade-offers": _trade_offers,
     "phone-alerts": _phone_alerts,
     "problem-reports": _problem_reports,
@@ -555,6 +562,7 @@ TABLES: Mapping[str, str] = {
     "previews": "season-previews",
     "monday_leagues": "monday-mocks",
     "monday_weeks": "monday-mocks",
+    "past_drafts": "past-years",
 }
 """Every table that keeps something about a person, and the holder whose export gives it.
 ``test_account_export.py`` fails on a table that is neither here nor in the next."""

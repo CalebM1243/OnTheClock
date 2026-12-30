@@ -1,0 +1,8 @@
+{
+  "name": "Draft a past year",
+  "href": "/app/past-year/",
+  "answers": "How your team would have done in a season from 2015 to 2025.",
+  "read": "Draft against computer teams, then play the season week by week. Four teams play for the title. Lineups are set by points a game so far, or average pick before a third game. Nobody starts on his bye. A player's first missed game can count as 0; after that he sits out until he's back. No pickups.",
+  "source": "Fantasy Football Calculator's average picks that year, and NFL game records.",
+  "limits": "No kickers or defenses, and none of our advice."
+}

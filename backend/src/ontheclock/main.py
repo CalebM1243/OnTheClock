@@ -97,6 +97,7 @@ from ontheclock.api import (
     monday,
     near_goal,
     offenses,
+    past_year,
     picks,
     pickup_record,
     playoff_odds,
@@ -183,6 +184,8 @@ from ontheclock.lineups.stat_lines import numbers_of
 from ontheclock.log_privacy import redact_server_logs
 from ontheclock.model_upload import ModelSwapper
 from ontheclock.monitor import Monitor, counting_errors
+from ontheclock.past_year import kept as past_year_kept
+from ontheclock.past_year.data import FOLDER as PAST_YEAR_FOLDER
 from ontheclock.picks import PICKS_FILE, PickStore
 from ontheclock.playoffodds.champions import CHAMPIONS_FILE, ChampionStore
 from ontheclock.playoffodds.espn_title import get_lines_store_of
@@ -955,6 +958,23 @@ def _season_previews_held(app: FastAPI, beside: Path | None, key: DataKey | None
 
 
 @contextlib.contextmanager
+def _past_years_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The past years to draft (#3108), and what each account drafted of them."""
+    path = None if beside is None else beside.with_name(past_year_kept.PAST_FILE)
+    drafts = None
+    if path is not None:
+        drafts = opened_or_replaced(
+            lambda: past_year_kept.PastDrafts(path, key=key),
+            path,
+            "past years drafted",
+            app.state.data_health,
+        )
+    folder = None if beside is None else beside.with_name(PAST_YEAR_FOLDER)
+    with past_year.held(app, folder, drafts or past_year_kept.PastDrafts(None, key=key)):
+        yield
+
+
+@contextlib.contextmanager
 def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
     """The prep board's per-account notes, the followed players, trade offers and the
     public ADP history: files beside the accounts file when there is one (else memory
@@ -998,6 +1018,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
             _season_previews_held(app, beside, key),
             _called_held(app, beside, key),
             _monday_mocks_held(app, beside, key),
+            _past_years_held(app, beside, key),
         ):
             yield
     finally:
@@ -2111,6 +2132,27 @@ def _register_season_previews(app: FastAPI, holders: AccountDataHolders) -> None
     )
 
 
+def _register_past_years(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The past years a person has drafted (past_year/kept.py)."""
+
+    def drafts_count(account_id: int) -> int:
+        return past_year.get_past_years_of(app).drafts.count(caller_key(account_id))
+
+    def drafts_forget(account_id: int) -> int:
+        gone = past_year.get_past_years_of(app).drafts.delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "past-years",
+        "Past years you drafted",
+        count=drafts_count,
+        forget=drafts_forget,
+    )
+
+
 def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     """What a person keeps about players: their notes, and whom they follow."""
     _register_board_notes(app, holders)
@@ -2122,6 +2164,7 @@ def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     _register_pickup_record(app, holders)
     _register_prizes(app, holders)
     _register_season_previews(app, holders)
+    _register_past_years(app, holders)
 
 
 def _register_trade_offers(app: FastAPI, holders: AccountDataHolders) -> None:

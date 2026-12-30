@@ -470,6 +470,10 @@ export const FIRST_SCREENS: Readonly<Record<string, FirstScreen>> = {
     // No "?": the small cut of the headline font has no such letter.
     plain(null, "Who is it", "One great fantasy player a day. Six guesses.", "card"),
   ),
+  "/past-year/index.html": gated(
+    "past-year",
+    plain(null, "Draft a past year", "Draft an old season, then see how your team did.", "card"),
+  ),
   "/leaders/index.html": gated(
     "leaders",
     plain(

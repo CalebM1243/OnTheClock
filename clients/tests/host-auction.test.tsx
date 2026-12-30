@@ -279,6 +279,20 @@ describe("running an auction", () => {
   });
 });
 
+describe("a team with every spot filled", () => {
+  it("reads Full, with no most to bid", () => {
+    const auction = [1, 2, 3, 4].reduce((at, n) => bought(at, n, 0, 5), fresh());
+    render(<AuctionTv auction={auction} now={() => 0} storage={store()} />);
+    const tv = screen.getByRole("heading", { name: "Mud Hens" }).parentElement as HTMLElement;
+    expect(tv.textContent).toContain("Full");
+    cleanup();
+    run(auction);
+    const host = screen.getByText("Full").closest("section") as HTMLElement;
+    expect(within(host).getByRole("heading", { name: "Mud Hens" })).toBeTruthy();
+    expect(host.textContent).toContain("$20 left Full");
+  });
+});
+
 describe("the auction on the TV", () => {
   it("shows each team's money, the most it can bid and its players, and no values", () => {
     const auction = name(bought(fresh(), 1, 0, 5), player(2), 0);

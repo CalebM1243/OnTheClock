@@ -378,9 +378,7 @@ function written(draw: (x: never) => void): string[] {
 describe("a picture of the tiers", () => {
   const about = { position: "RB" as const, kept: () => false };
   const card = (players: readonly BoardPlayer[]): string[] =>
-    written(
-      tierCard({ chart: chartOf(players, about), position: "RB", season: "2027" }).draw,
-    );
+    written(tierCard({ chart: chartOf(players, about), position: "RB", season: "2027" }).draw);
 
   it("marks a called number and says what the mark is", () => {
     const words = card([player(1), player(2, { call: FOUR, listedPoints: 330 })]);

@@ -1,6 +1,7 @@
-/** After a practice draft: the way back to the league. */
+/** Where practice leads: a year already played, and after a draft, the league. */
 import type { JSX } from "preact";
 
+import { FIRST as FIRST_YEAR, LAST as LAST_YEAR } from "../past-year/choices";
 import { Icon } from "../site/Icon";
 import { loadSetupWithLeague } from "../site/league-link";
 import { daysBetween, leagueKey, loadReady } from "../site/ready";
@@ -38,6 +39,21 @@ export function NextRow({ storage }: { readonly storage: Store }): JSX.Element {
       <span>
         <strong>{title}</strong>
         {line === null ? null : <small>{line}</small>}
+      </span>
+      <Icon name="chevron-right" />
+    </a>
+  );
+}
+
+/** A practice whose season has been played, so it can be played out (#3108). */
+export function PastYearRow(): JSX.Element {
+  return (
+    <a class="otp-next" href="../past-year/">
+      <span>
+        <strong>Draft a past year</strong>
+        <small>
+          Any season from {FIRST_YEAR} to {LAST_YEAR}, then see how your team did
+        </small>
       </span>
       <Icon name="chevron-right" />
     </a>
