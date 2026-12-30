@@ -118,6 +118,10 @@ describe("the dots", () => {
         expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(
           false,
         );
+    // Nor does a name lie on another man's dot: it goes to the other side of its own.
+    const dot = { x: 104, y: 95, w: 16, h: 10 };
+    const [beside] = placeNames(named.slice(0, 1), { x: 0, y: 0, w: 200, h: 200 }, () => 40, [dot]);
+    expect(beside).toMatchObject({ x: 52, y: 93 });
     expect(shortName("Ja'Marr Chase")).toBe("J. Chase");
     expect(shortName("Bills")).toBe("Bills");
   });

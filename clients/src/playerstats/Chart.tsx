@@ -90,7 +90,7 @@ export function StatsChart(props: ChartProps): JSX.Element {
               </button>
             ) : null}
           </p>
-          <Lists dots={dots} line={line} y={view.y} />
+          <Lists dots={dots} line={line} x={view.x} y={view.y} />
           <div class="otpc-row">
             {props.season > 1999 && (
               <button
@@ -164,9 +164,10 @@ function Choices(props: {
 function Lists(props: {
   readonly dots: readonly Dot[];
   readonly line: Line | null;
+  readonly x: string;
   readonly y: string;
 }): JSX.Element | null {
-  const { line, y } = props;
+  const { line, x, y } = props;
   const found = ends(props.dots, line);
   if (line === null) return <p class="otpc-note">The line is drawn from 10 players up.</p>;
   const list = (title: string, dots: readonly Dot[]): JSX.Element => (
@@ -179,7 +180,8 @@ function Lists(props: {
             <span class="otpc-words">
               <TapName player={{ ...dot.row }} beside />
               <span class="otpc-note">
-                {amount(dot.x)} across, {amount(dot.y)} up. {usualWords(dot, line, y)}
+                {measureOf(x).said} {amount(dot.x)}, {measureOf(y).said.toLowerCase()}{" "}
+                {amount(dot.y)}. {usualWords(dot, line, y)}
               </span>
             </span>
           </li>

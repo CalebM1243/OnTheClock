@@ -12,6 +12,7 @@ import { Empty } from "../site/Empty";
 import { Problem } from "../site/Problem";
 import { TeamDisc } from "../site/TeamDisc";
 import { Pic } from "../ui/pics";
+import { seatName } from "./cover";
 import { chosenLeague } from "./load";
 import { Loading } from "./Loading";
 import { meta } from "./more-meta";
@@ -26,6 +27,7 @@ import {
   PLAINLY,
   recordNow,
 } from "./season-preview-words";
+import { SpotName } from "./slot-name";
 import { Stale } from "./Stale";
 import type { LeagueTab, TabProps } from "./types";
 
@@ -83,7 +85,9 @@ function Seat(props: { readonly seat: PreviewSeat; readonly teams: number }): JS
         };
   return (
     <li>
-      <span class="otsp-slot">{seat.label}</span>
+      <span class="otsp-slot">
+        <SpotName label={seat.label} />
+      </span>
       {player === null ? (
         <span class="otsp-pic" aria-hidden="true" />
       ) : (
@@ -109,7 +113,7 @@ function Detail(props: {
       <p>
         Usual finish: {finishText(team)}.
         {team.strongest && team.weakest && team.strongest !== team.weakest
-          ? ` Strongest at ${team.strongest}, weakest at ${team.weakest}.`
+          ? ` Strongest at ${seatName(team.strongest)}, weakest at ${seatName(team.weakest)}.`
           : ""}
         {rival === undefined ? "" : ` Week 1 is against ${rival.name}.`}
         {team.title === null ? "" : ` Title: ${percent(team.title)}.`}
