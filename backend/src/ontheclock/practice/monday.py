@@ -131,12 +131,15 @@ class Moved(DomainModel):
     position: str | None
     nfl_team: str | None
     from_place: float | None
-    """``None``: he was not on the list."""
+    """``None``: he was not on the list, or the person may not see Sleeper's places (#2918)."""
     to_place: float | None
     was_pick: int | None
     now_pick: int | None
     was_team: str | None
     now_team: str | None
+
+    def without_places(self) -> Moved:
+        return self.model_copy(update={"from_place": None, "to_place": None})
 
 
 class ChangedPick(DomainModel):
@@ -157,6 +160,18 @@ class Changes(DomainModel):
     """That Monday's list was drafted again, because the league or the pick model changed."""
     yours: list[ChangedPick] = Field(default_factory=list)
     moved: list[Moved] = Field(default_factory=list)
+
+    def without_places(self) -> Changes:
+        """For someone who may not see Sleeper's average picks (#2918): who moved, not
+        between which places."""
+        yours = [
+            one
+            if one.because is None
+            else one.model_copy(update={"because": one.because.without_places()})
+            for one in self.yours
+        ]
+        moved = [one.without_places() for one in self.moved]
+        return self.model_copy(update={"yours": yours, "moved": moved})
 
 
 class MondayDraft(DomainModel):

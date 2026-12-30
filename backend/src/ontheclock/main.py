@@ -613,6 +613,7 @@ def create_app(
                 predictions,
                 app.state.gate,
                 _channel_limits(settings),
+                picks=_picks_of(app),
                 advice=advice,
                 reports=reports,
                 drafts=app.state.draft_allowance,
@@ -932,6 +933,11 @@ def _open_average_picks(app: FastAPI, beside: Path | None) -> None:
     app.state.shown_picks = ShownPicks(
         None if beside is None else beside.with_name(shown_picks.FILE_NAME)
     )
+
+
+def _picks_of(app: FastAPI) -> Callable[[], ShownPicks | None]:
+    """What the live channels read :data:`~ontheclock.board.shown_picks` from, once it is made."""
+    return lambda: getattr(app.state, "shown_picks", None)
 
 
 @contextlib.contextmanager
@@ -3475,6 +3481,7 @@ def _followed_hub(
     advice: AdviceService,
     *,
     gate: Gate,
+    picks: Callable[[], ShownPicks | None],
     drafts: DraftAllowance,
     reports: ReportService | None,
 ) -> tuple[DraftHub, LiveChannels]:
@@ -3512,6 +3519,7 @@ def _followed_hub(
         predictions,
         gate,
         _channel_limits(settings),
+        picks=picks,
         advice=advice,
         reports=reports,
         drafts=drafts,
@@ -3548,6 +3556,7 @@ def espn_parts(
     advice: AdviceService,
     *,
     gate: Gate,
+    picks: Callable[[], ShownPicks | None],
     drafts: DraftAllowance,
     reports: ReportService | None = None,
 ) -> tuple[EspnFeeds, DraftHub, LiveChannels, SleeperPlayerList]:
@@ -3557,7 +3566,7 @@ def espn_parts(
     drafts (see :func:`_followed_hub`)."""
     feeds = EspnFeeds(_feed_limits(settings), on_end=_given_back(drafts))
     hub, channels = _followed_hub(
-        feeds, settings, predictions, advice, gate=gate, drafts=drafts, reports=reports
+        feeds, settings, predictions, advice, gate=gate, picks=picks, drafts=drafts, reports=reports
     )
     return feeds, hub, channels, advice.players
 
@@ -3568,6 +3577,7 @@ def yahoo_parts(
     advice: AdviceService,
     *,
     gate: Gate,
+    picks: Callable[[], ShownPicks | None],
     drafts: DraftAllowance,
     reports: ReportService | None = None,
 ) -> tuple[YahooFeeds, DraftHub, LiveChannels]:
@@ -3575,7 +3585,7 @@ def yahoo_parts(
     feeds, hub and channel, and shares Sleeper's player list and the same limits."""
     feeds = YahooFeeds(_feed_limits(settings), on_end=_given_back(drafts))
     hub, channels = _followed_hub(
-        feeds, settings, predictions, advice, gate=gate, drafts=drafts, reports=reports
+        feeds, settings, predictions, advice, gate=gate, picks=picks, drafts=drafts, reports=reports
     )
     return feeds, hub, channels
 
@@ -3595,6 +3605,7 @@ def _start_espn(
         advice,
         reports=reports,
         gate=app.state.gate,
+        picks=_picks_of(app),
         drafts=app.state.draft_allowance,
     )
     app.state.espn_feeds = espn_feeds
@@ -3636,6 +3647,7 @@ def _start_yahoo(
         advice,
         reports=reports,
         gate=app.state.gate,
+        picks=_picks_of(app),
         drafts=app.state.draft_allowance,
     )
     app.state.yahoo_feeds = yahoo_feeds
@@ -3662,7 +3674,7 @@ def _start_practice(
 ) -> PracticeParts:
     parts = practice_parts(
         settings, predictions, advice, sleeper, reports=reports, gate=app.state.gate,
-        espn_players=app.state.sleeper_players.index_now,
+        picks=_picks_of(app), espn_players=app.state.sleeper_players.index_now,
     )  # fmt: skip
     app.state.practice_drafts, _hub, app.state.practice_channels = parts
     app.state.first_rounds = FirstRounds(
@@ -3687,6 +3699,7 @@ def practice_parts(
     sleeper: SleeperClient,
     *,
     gate: Gate,
+    picks: Callable[[], ShownPicks | None],
     reports: ReportService | None = None,
     espn_players: Callable[[], SleeperIndex | None] = lambda: None,
 ) -> PracticeParts:
@@ -3724,6 +3737,7 @@ def practice_parts(
         predictions,
         gate,
         _channel_limits(settings),
+        picks=picks,
         advice=advice,
         reports=reports,
         may_read=may_read,

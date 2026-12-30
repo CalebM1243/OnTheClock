@@ -28,6 +28,7 @@ from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.config import Settings
 from ontheclock.damaged import remove_damaged
 from ontheclock.domain.models import DomainModel
+from ontheclock.features import SITE_AVERAGE_PICKS, feature_on_for
 from ontheclock.league_copies import Kind, Restorer
 from ontheclock.practice import monday
 from ontheclock.practice.drafts import PracticeDrafts
@@ -360,6 +361,13 @@ async def switch_off(
     await asyncio.to_thread(store.drop, _account(request).id, platform, league)
 
 
+def changes_for(app: FastAPI, account_id: int, changes: Changes | None) -> Changes | None:
+    """The changes as this account may see them."""
+    if changes is None or feature_on_for(app.state.features, account_id, SITE_AVERAGE_PICKS):
+        return changes
+    return changes.without_places()
+
+
 async def _answer(
     app: FastAPI,
     account_id: int,
@@ -382,7 +390,7 @@ async def _answer(
         message=message,
         next_play=None if follow.ended else next_play(now),
         draft=None if shown is None else _out(shown),
-        changes=None if shown is None else shown.changes,
+        changes=None if shown is None else changes_for(app, account_id, shown.changes),
         weeks=weeks,
         player=[
             PlayerWeek(week=d.week, pick=next((p for p in d.picks if p.player_id == player), None))
