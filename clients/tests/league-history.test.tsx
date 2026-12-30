@@ -8,6 +8,7 @@ import { loadHistory, looksLikeHistory } from "../src/league/history-load";
 import { HistoryView, seasonsIn } from "../src/league/LeagueHistory";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
 import { LeagueApp } from "../src/league/LeagueApp";
+import { linesNow, ONE_SEASON } from "../src/league/more-facts";
 import { WHATS_NEW } from "../src/site/whats-new-list";
 import { openTab } from "./more-tabs";
 
@@ -183,8 +184,7 @@ class Store {
 }
 
 describe("the History tab", () => {
-  const open = async (fetch: LeagueFetch) => {
-    const store = new Store();
+  const open = async (fetch: LeagueFetch, store = new Store()) => {
     saveChoice(store, { leagueId: LEAGUE, username: "someone" });
     render(
       <LeagueApp serverUrl="https://example.test" storage={store} fetch={fetch} now={() => 0} />,
@@ -200,6 +200,19 @@ describe("the History tab", () => {
     });
     await waitFor(() => expect(screen.getByRole("region", { name: "All-time" })).toBeTruthy());
     expect(urls.some((u) => u.includes(`/sleeper/leagues/${LEAGUE}/history?user=`))).toBe(true);
+  });
+
+  it("remembers a league with no season behind it, before its first week", async () => {
+    const none = { detail: "No game of this league has been played yet." };
+    const store = new Store();
+    store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
+    const fetch: LeagueFetch = (url) =>
+      Promise.resolve(url.includes("/history") ? answer(409, none) : answer(404));
+    await open(fetch, store);
+    const whose = { platform: "sleeper", leagueId: LEAGUE, username: "someone" } as const;
+    await waitFor(() =>
+      expect(linesNow({ storage: store, token: TOKEN, ...whose }, 0).history).toBe(ONE_SEASON),
+    );
   });
 
   it("offers to try again when the server can't answer", async () => {

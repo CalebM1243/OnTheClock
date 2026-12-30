@@ -10,6 +10,7 @@ import { useContext, useEffect, useState } from "preact/hooks";
 
 import { answerId, keepId, ownerKnown, type Whose } from "./kept";
 import { keepAnswer, lastAnswer } from "./last-answer";
+import type { MyLeague } from "./all-leagues";
 import { unwatched } from "./gone-watch";
 import { isSeasonOn } from "./kickoff";
 import { espnLeagueNow, loadChoice, loadTransactions, type Platform } from "./load";
@@ -99,6 +100,18 @@ export function useMoreLines(leagueId: string, lines: Lines | undefined): void {
     if (wait === null) keep();
     else void wait.then(keep);
   }, [leagueId, text]);
+}
+
+/** The person's own list of leagues came back: a Sleeper league that hasn't drafted and was
+ * renewed from none has no earlier season to look at (issue #3217). */
+export function keepFirstYear(
+  reader: Reader & Pick<TabProps, "now">,
+  leagues: readonly Pick<MyLeague, "platform" | "leagueId" | "undrafted" | "renewedFrom">[],
+): void {
+  const leagueId = reader.platform === "sleeper" ? leagueNow(reader.storage, "sleeper") : null;
+  const mine = leagues.find((one) => one.platform === "sleeper" && one.leagueId === leagueId);
+  if (leagueId === null || mine?.undrafted !== true || mine.renewedFrom !== null) return;
+  keepLines(whoseIs(reader, leagueId), { history: ONE_SEASON }, reader.now());
 }
 
 /** For the list: the chosen league's headlines, empty where nothing is kept. */

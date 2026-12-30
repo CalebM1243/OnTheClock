@@ -51,7 +51,7 @@ function draw(now: string, body: unknown, status = 200) {
   return asked;
 }
 const title = () => screen.queryByRole("heading", { name: "Still on: the NFL playoffs" });
-const ways = () => screen.getAllByRole("link").map((a) => a.getAttribute("href"));
+const ways = () => screen.queryAllByRole("link").map((a) => a.getAttribute("href"));
 
 describe("when it is there", () => {
   it.each([
@@ -78,13 +78,15 @@ describe("the card", () => {
     const asked = draw("2027-01-04T18:00:00Z", null);
     screen.getByText(/after the last regular-season games, on Sunday, January 10\./);
     expect(asked).toEqual([]);
-    expect(ways()).toEqual(["/app/nfl-playoffs/", "/app/playoff-pool/"]);
+    // Both pages are empty until then (issue #3217).
+    expect(ways()).toEqual([]);
   });
 
   it("waits for the last scores after that Sunday", async () => {
     draw("2027-01-11T08:00:00Z", { ...OVER, status: "waiting", champion: null, rounds: [] });
     await screen.findByText(beforeField(at("2027-01-11T08:00:00Z")));
     expect(beforeField(at("2027-01-11T08:00:00Z"))).not.toContain("January");
+    expect(ways()).toEqual([]);
   });
 
   it("lists the round's games with their time and channel", async () => {
@@ -95,6 +97,7 @@ describe("the card", () => {
     const [game] = OVER.rounds[1]!.games;
     expect(rows[0]!.textContent).toContain(game!.away);
     expect(rows[0]!.textContent).toContain("CBS");
+    expect(ways().slice(-2)).toEqual(["/app/nfl-playoffs/", "/app/playoff-pool/"]);
   });
 
   it("says who won, and how many games wait for their clubs", async () => {

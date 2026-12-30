@@ -108,7 +108,8 @@ export const START_CSS = `${TEAM_DISC_CSS}${CALENDAR_CSS}
 .otl-first p { margin: 0; }
 .otl-first > .ot-btn { align-self: flex-start; }
 .otl-first progress { width: 100%; accent-color: var(--ot-accent-mark); }
-.otl-first-spot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); }
+/* The Draft page puts a label over its field, in a column: here they share a line. */
+.otl-first .otl-first-spot { display: flex; flex-flow: row wrap; align-items: center; gap: var(--ot-space-2); }
 .otl-first-spot select { min-height: 44px; }
 .otl-first ol, .otl-first ul { list-style: none; margin: 0; padding: 0; }
 .otl-first ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--ot-space-3) var(--ot-space-4); margin-top: var(--ot-space-2); }

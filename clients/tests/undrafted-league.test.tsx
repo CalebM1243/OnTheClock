@@ -1,6 +1,6 @@
 /** A league that hasn't drafted (issue #954): Lineup, Waivers and Trades lead to its draft
  * (or say the season is over, or that it starts with week 1) instead of an error. */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { espnState, readState, STATE_TIMEOUT_MS } from "../src/league/draft-state";
@@ -122,6 +122,20 @@ describe("the first tab until the draft", () => {
     expect(screen.getByRole("link", { name: "League rules" }).getAttribute("href")).toBe(
       "#league-rules",
     );
+  });
+
+  it("keeps its name when a page under More opens first", async () => {
+    const { fetch } = server({ status: "pre_draft", draftId: "9001", hasPlayers: false });
+    open("league-history", sleeperStore(), fetch);
+    expect(await screen.findByRole("button", { name: "Your league" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "This week" })).toBeNull();
+    cleanup();
+    // A state the server can't say: the season's name stays.
+    const unknown = server({});
+    open("league-history", sleeperStore(), unknown.fetch);
+    await waitFor(() => expect(asked(unknown.urls, "format")).toBe(true));
+    await act(() => Promise.resolve());
+    expect(screen.getByRole("button", { name: "This week" })).toBeTruthy();
   });
 
   it("says the draft is on while it is, with the way into it only", async () => {

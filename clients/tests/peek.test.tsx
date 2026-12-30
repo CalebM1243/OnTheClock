@@ -9,7 +9,8 @@ import {
   peekLeagueOf,
   peekOf,
 } from "../src/dashboard/front/stranger";
-import { keptName, Peek, typedProblem } from "../src/dashboard/front/Peek";
+import { Peek } from "../src/dashboard/front/Peek";
+import { keptName, typedProblem } from "../src/dashboard/front/peek-name";
 import { NOTHING_EARLY, takeEarly, type Early } from "../src/dashboard/front/early";
 import { PeekCard } from "../src/dashboard/front/peek-card";
 import * as words from "../src/dashboard/front/peek-words";

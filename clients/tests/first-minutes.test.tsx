@@ -10,6 +10,7 @@ import { BeforeDraft, BeforeDraftTab } from "../src/league/BeforeDraft";
 import { aroundPick, standInWords, loadDraftDay, SHOWN } from "../src/league/draft-day";
 import { EspnSteps } from "../src/league/EspnSteps";
 import { LeagueApp } from "../src/league/LeagueApp";
+import { keepFirstYear } from "../src/league/more-facts";
 import { loadChoice, saveChoice, type LeagueFetch } from "../src/league/load";
 import { loadSetup, saveSetup } from "../src/site/league-setup";
 import { leagueCode } from "./league-code";
@@ -164,7 +165,7 @@ describe("reading the league's draft", () => {
 
 describe("the page before a draft", () => {
   function page(fetch: LeagueFetch, more: Partial<Parameters<typeof BeforeDraft>[0]> = {}) {
-    const store = new Store();
+    const store = more.storage ?? new Store();
     saveChoice(store, { leagueId: LEAGUE, username: "casey", name: "Office" });
     const Page = more.tab === undefined ? BeforeDraft : BeforeDraftTab;
     return render(
@@ -209,6 +210,27 @@ describe("the page before a draft", () => {
     expect(screen.getByRole("link", { name: "Go to your draft" }).getAttribute("href")).toBe(
       "/app/",
     );
+  });
+
+  it("offers last season until it is known that there was none", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "casey", name: "Office" });
+    const row = async () => {
+      page(server().fetch, { storage: store });
+      await screen.findByRole("link", { name: "League rules" });
+      const there = screen.queryByRole("link", { name: "Last season" }) !== null;
+      cleanup();
+      return there;
+    };
+    expect(await row()).toBe(true);
+    const said = { platform: "sleeper", leagueId: LEAGUE, undrafted: true } as const;
+    const reader = { storage: store, token: TOKEN, platform: "sleeper", now: () => NOW } as const;
+    for (const renewed of [{ renewedFrom: "11800" }, {}]) {
+      keepFirstYear(reader, [{ ...said, ...renewed }]);
+      expect(await row()).toBe(true);
+    }
+    keepFirstYear(reader, [{ ...said, renewedFrom: null }]);
+    expect(await row()).toBe(false);
   });
 
   it("without a date the closed tabs say so", async () => {

@@ -15,6 +15,7 @@ import { Empty } from "../site/Empty";
 import { Icon } from "../site/Icon";
 import { espnKindKey, isDynasty, keepsPlayers } from "../site/league-kind";
 import { dateWords, daysBetween, loadReady } from "../site/ready";
+import { ONE_SEASON, useLinesNow } from "./more-facts";
 import { meta } from "./more-meta";
 import { loadDraftDay, type DraftDay } from "./draft-day";
 import { STATE_TIMEOUT_MS, type LeagueState } from "./draft-state";
@@ -206,6 +207,7 @@ function Below(props: BeforeDraftProps): JSX.Element {
   const id = platform === "espn" ? props.espnId : props.leagueId;
   const keeps = id !== null && keepsPlayers(storage, platform === "espn" ? espnKindKey(id) : id);
   const dynasty = platform === "sleeper" && isDynasty(storage, id);
+  const oneSeason = useLinesNow(props).history === ONE_SEASON;
   const rows: readonly (readonly [string, string])[] = [
     ["Scouting your leaguemates", "/app/scouting/"],
     ["League rules", "#league-rules"],
@@ -215,7 +217,8 @@ function Below(props: BeforeDraftProps): JSX.Element {
       : keeps
         ? ([["Keepers", "/app/keepers/"]] as const)
         : []),
-    ["Last season", "#league-history"],
+    // Not in the league's first year, once that is known (issue #3217).
+    ...(oneSeason ? [] : ([["Last season", "#league-history"]] as const)),
   ];
   return (
     <section class="ots-card otl-before" aria-labelledby="otl-before-title">

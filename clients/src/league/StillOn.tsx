@@ -85,6 +85,9 @@ function Card(props: Props): JSX.Element | null {
   });
   const { loaded } = read;
   if (loaded?.kind === "ok" && loaded.playoffs.status === "over") return null;
+  // Until the clubs are known both pages are empty (issue #3217). A read that failed says
+  // nothing of that: they stay.
+  const empty = early || (loaded?.kind === "ok" && roundNow(loaded.playoffs) === null);
   return (
     <section class="ots-card otl-still" aria-labelledby="otl-still-title">
       <h2 id="otl-still-title">Still on: the NFL playoffs</h2>
@@ -97,14 +100,16 @@ function Card(props: Props): JSX.Element | null {
       ) : (
         <Games loaded={loaded} now={now} />
       )}
-      <div class="otl-gap-links">
-        <a class="ot-btn" href="/app/nfl-playoffs/">
-          Playoff bracket
-        </a>
-        <a class="ot-btn" href="/app/playoff-pool/">
-          Playoff pool
-        </a>
-      </div>
+      {!empty && (
+        <div class="otl-gap-links">
+          <a class="ot-btn" href="/app/nfl-playoffs/">
+            Playoff bracket
+          </a>
+          <a class="ot-btn" href="/app/playoff-pool/">
+            Playoff pool
+          </a>
+        </div>
+      )}
     </section>
   );
 }

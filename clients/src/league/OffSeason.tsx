@@ -367,12 +367,15 @@ function LookBack(props: {
   readonly guillotine: boolean;
   /** False for ESPN: the server answers no waivers once its season is over. */
   readonly whoLeft: boolean;
+  /** The tabs on screen: what is one has no row here. */
+  readonly tabRow?: readonly string[] | undefined;
   readonly onOpen: (id: string) => void;
 }): JSX.Element {
   const { odds, card } = props.answers;
   const all = looksBack(mySeason(odds, card), !props.guillotine, props.whoLeft);
   const gap = props.guillotine ? null : gapOf(odds, card, championOf(odds)?.team ?? null);
-  const looks = gap === null ? all : looksLeft(all, luckLine(gap) !== null);
+  const left = gap === null ? all : looksLeft(all, luckLine(gap) !== null);
+  const looks = left.filter((look) => props.tabRow?.includes(meta(look.id).id) !== true);
   return (
     <section class="ots-card otl-menu" aria-labelledby="otl-back-title">
       <h2 id="otl-back-title">{gap === null ? "Your season in numbers" : "Your league"}</h2>
@@ -456,6 +459,7 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
                 answers={answers}
                 guillotine={guillotine === true}
                 whoLeft={props.platform !== "espn"}
+                tabRow={props.tabRow}
                 onOpen={onOpenTab}
               />
             ))}

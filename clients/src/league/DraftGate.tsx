@@ -141,9 +141,12 @@ async function readKnown(
 }
 
 /** The gate's own read, for a page it doesn't stand in front of. */
-export async function readOver(props: Omit<TabProps, "now">): Promise<boolean | undefined> {
+export async function readYear(
+  props: Omit<TabProps, "now">,
+): Promise<{ readonly over: boolean | undefined; readonly waiting: boolean }> {
   const sleeperId = chosenLeague(props.storage, props.platform)?.leagueId ?? null;
-  return (await readKnown(props, props.platform, sleeperId, () => true)).over;
+  const { over, state } = await readKnown(props, props.platform, sleeperId, () => true);
+  return { over, waiting: isWaiting(state) };
 }
 
 /** The league has no team yet: its draft is ahead, or on now. */
