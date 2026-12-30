@@ -416,8 +416,8 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
           />
         )}
         <LaterRoad now={props.now()} wanted={!reading} />
-        {props.platform === "sleeper" && props.leagueId !== null && (
-          <LeagueNews {...props} leagueId={props.leagueId} />
+        {(props.platform === "sleeper" || props.platform === "espn") && props.leagueId !== null && (
+          <LeagueNews {...props} platform={props.platform} leagueId={props.leagueId} />
         )}
         <div class="otl-off-cols">
           {onOpenTab !== undefined &&
