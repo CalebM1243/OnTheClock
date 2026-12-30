@@ -18,7 +18,8 @@ import { BOARD_CSS } from "../board/styles";
 import { LOBBY_CSS } from "../dashboard/lobby.styles";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { VIEWS as DYNASTY_VIEWS } from "../dynasty/views";
-import { MAIN_TAB_LABELS } from "../league/tab-labels";
+import { OFF_SEASON } from "../league/off-season";
+import { AFTER_TAB_LABELS, MAIN_TAB_LABELS } from "../league/tab-labels";
 import { LEAGUE_CSS } from "../league/styles";
 import { PRACTICE_CSS } from "../practice/styles";
 import { PROBLEM_CSS } from "../problem/styles";
@@ -112,7 +113,11 @@ function LeagueFirst(): JSX.Element {
         </span>
         <div class="otl-bar-line">
           <div class="otl-bar-text">
-            {[...MAIN_TAB_LABELS, ["leagues", "Your leagues"] as const].map(([id, label]) => (
+            {[
+              ...MAIN_TAB_LABELS,
+              ["leagues", "Your leagues"] as const,
+              ["over", OFF_SEASON] as const,
+            ].map(([id, label]) => (
               <div key={id} class="otc-first-title" data-for={id}>
                 <PageTitle>{label}</PageTitle>
               </div>
@@ -123,8 +128,13 @@ function LeagueFirst(): JSX.Element {
         </div>
       </div>
       <div class="ot-tabbar otl-tabs" aria-hidden="true">
+        {[["over", OFF_SEASON] as const, ...AFTER_TAB_LABELS].map(([id, label]) => (
+          <button key={`after-${id}`} type="button" disabled data-after={id}>
+            {label}
+          </button>
+        ))}
         {MAIN_TAB_LABELS.map(([id, label]) => (
-          <button key={id} type="button" disabled>
+          <button key={id} type="button" disabled data-in={id === "more" ? undefined : ""}>
             {label}
           </button>
         ))}

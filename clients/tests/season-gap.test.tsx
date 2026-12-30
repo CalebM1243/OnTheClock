@@ -1,5 +1,5 @@
 /** "Your 2026 in one minute": what stood between you and the title (issue #3049). */
-import { cleanup, render, screen } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { GapTeamOut, PlayoffOdds, TransactionCard } from "../src/core/api.gen";
@@ -114,7 +114,8 @@ describe("the four parts", () => {
   });
 });
 
-it("draws the card with its links", () => {
+it("opens each row's own page, and Luck from its sentence", () => {
+  const opened: string[] = [];
   const tab = {
     serverUrl: "",
     fetch: () => new Promise(() => undefined),
@@ -127,11 +128,14 @@ it("draws the card with its links", () => {
       platform="espn"
       leagueId="1"
       odds={ODDS}
-      card={card([MINE, CHAMP])}
+      card={card([team(3, 1500, { drafted: 1000, added: 300, traded: 200 }), CHAMP])}
       champion={10}
-      onOpen={() => undefined}
+      onOpen={(id) => opened.push(id)}
     />,
   );
   expect(screen.getByRole("heading", { name: "Your 2026 in one minute" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "How teams were built" })).toBeTruthy();
+  for (const name of [/^Draft/, /^Pickups/, /^Trades/, /^Lineups/, /^The schedule/])
+    fireEvent.click(screen.getByRole("button", { name }));
+  expect(opened).toEqual(["draft", "moves", "moves", "regret", "luck"]);
+  expect(screen.getAllByRole("button")).toHaveLength(5);
 });

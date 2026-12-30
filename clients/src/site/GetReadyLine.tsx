@@ -13,7 +13,12 @@ import type { Readings } from "./draft-reading";
 type Props = Parameters<typeof GetReadyLineLater>[0];
 
 const parts = () =>
-  Promise.all([import("./GetReady"), import("./league-setup"), import("./ready")]);
+  Promise.all([
+    import("./GetReady"),
+    import("./league-setup"),
+    import("./ready"),
+    import("./summer-wait"),
+  ]);
 type Parts = Awaited<ReturnType<typeof parts>>;
 
 let here: Parts | null = null;
@@ -27,14 +32,20 @@ export function readyLineSoon(): void {
   );
 }
 
-const lineOf = ([page, setup, ready]: Parts, props: Props, readings?: Readings): JSX.Element => (
-  <page.GetReadyLine
-    setup={setup.loadSetup(props.storage)}
-    ready={ready.loadReady(props.storage)}
-    readings={readings}
-    {...(props.name === undefined ? {} : { name: props.name })}
-  />
-);
+function lineOf([page, setup, ready, summer]: Parts, props: Props, readings?: Readings) {
+  const league = setup.loadSetup(props.storage);
+  if (summer.waitsForSummer(league, props.storage)) {
+    return <p class="ots-ready-line">{summer.OPENS_IN_SUMMER}</p>;
+  }
+  return (
+    <page.GetReadyLine
+      setup={league}
+      ready={ready.loadReady(props.storage)}
+      readings={readings}
+      {...(props.name === undefined ? {} : { name: props.name })}
+    />
+  );
+}
 
 export function GetReadyLineLater(props: {
   readonly storage: TextStore;

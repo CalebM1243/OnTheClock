@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
+import { ROW_KEY } from "../src/league/after-tabs";
 import { rememberCount } from "../src/league/league-count";
 import { newsDay } from "../src/league/news-day";
 import { browserTabHistory } from "../src/league/tab-history";
@@ -116,6 +117,14 @@ describe("theme-init.js", () => {
     expect(tab("#lineup/espn/123", kept.state)).toBe("lineup");
     expect(tab("#waivers")).toBe("waivers");
     expect(tab("#lineups")).toBe("week");
+  });
+
+  it("names the tabs of a finished league as they were last kept, and none otherwise", () => {
+    const row = (kept?: string) =>
+      attributes(kept === undefined ? {} : { [ROW_KEY]: kept }).get("data-row");
+    expect(row("recap standings league-history")).toBe("recap standings league-history");
+    expect(row("")).toBeUndefined();
+    expect(row()).toBeUndefined();
   });
 
   it("opens on all leagues for someone in several, as the page does, unless a tab is asked for", () => {
@@ -272,6 +281,7 @@ describe("theme-init.js", () => {
   it("is small", () => {
     // Room for leaving drafts out of the page fade, which only a script here can do (#1503).
     // And for naming the bottom bar only during that fade, so it blurs what is behind it.
-    expect(script.length).toBeLessThan(1400);
+    // And for the tabs of a league whose season is over, drawn before the page's code (#3175).
+    expect(script.length).toBeLessThan(1500);
   });
 });

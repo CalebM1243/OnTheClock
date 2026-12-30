@@ -36,6 +36,18 @@ export const MAY_GO: Readonly<Record<string, string>> = {
   history: "a league with one season has no history: the row goes once that is known",
 };
 
+/** Pages with a button in the row of tabs once the season is over, and its word there
+ * (league/after-tabs.ts). While they have one, More has no row for them. */
+export const TAB_WORDS: Readonly<Record<string, string>> = {
+  "Season recap": "Recap",
+  Standings: "Standings",
+  "League history": "History",
+};
+
+/** The pages' own names for the buttons of the row of tabs. */
+export const tabPages = (buttons: readonly string[]): string[] =>
+  Object.keys(TAB_WORDS).filter((label) => buttons.includes(TAB_WORDS[label] ?? label));
+
 /** Only the exceptions: every other page must have a row. */
 export const UNDER_MORE: Readonly<Record<string, Absent>> = {
   players: never("opened from Waivers, not from More"),
@@ -80,12 +92,20 @@ export function unlisted(
 /** Rows only a Sleeper league has: ESPN sends no other team's claims. */
 export const SLEEPER_ONLY: ReadonlySet<string> = new Set<MoreId>(["claims", "past-drafts"]);
 
-/** What is wrong with the rows of the More list (`rows`: their names) at `when`. */
-export function rowFaults(rows: readonly string[], when: When, espn = false): string[] {
+/** What is wrong with the rows of the More list (`rows`: their names) at `when`, beside the
+ * `buttons` in the row of tabs: a page is in one of the two, never in both. */
+export function rowFaults(
+  rows: readonly string[],
+  when: When,
+  espn = false,
+  buttons: readonly string[] = [],
+): string[] {
+  const tabs = tabPages(buttons);
   return MORE_PAGES.flatMap(({ id, label }) => {
     const why =
       espn && SLEEPER_ONLY.has(id) ? "only a Sleeper league has it" : UNDER_MORE[id]?.(when);
     const listed = rows.includes(label);
+    if (tabs.includes(label)) return listed ? [`${label} is a tab and a row of More`] : [];
     if (!listed && why === undefined && !(id in MAY_GO)) return [`More has no row for ${label}`];
     return listed && why !== undefined ? [`More lists ${label}, but pages.ts says: ${why}`] : [];
   });

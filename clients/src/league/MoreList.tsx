@@ -50,7 +50,7 @@ function onlyPages(groups: readonly MoreGroup[], only: ReadonlySet<string> | nul
 }
 
 type Props = Parameters<typeof usePlay>[0] &
-  Pick<TabProps, "now" | "firstTab"> & { readonly onPick: (id: string) => void };
+  Pick<TabProps, "now" | "firstTab" | "tabRow"> & { readonly onPick: (id: string) => void };
 
 /** The pages this league has, in the order the tabs name them, each once. */
 function useItems(props: Omit<Props, "onPick">, lines: Lines, play: ReturnType<typeof usePlay>) {
@@ -60,8 +60,21 @@ function useItems(props: Omit<Props, "onPick">, lines: Lines, play: ReturnType<t
     shownOn(props.platform, group.items)
       .filter(({ page }) => page !== "history" || lines.history !== ONE_SEASON)
       // Nothing is left to come once the season is known to be over (issue #2500).
-      .filter(({ page }) => page !== "weeks" || props.firstTab !== OFF_SEASON),
+      .filter(({ page }) => page !== "weeks" || props.firstTab !== OFF_SEASON)
+      // What is a tab now isn't under More as well (issue #3175).
+      .filter(({ tab }) => props.tabRow?.includes(tab.id) !== true),
   );
+}
+
+/** The ids of the pages this league has under More, tabs or not, and what is known of its
+ * seasons. */
+export function usePageIds(props: Omit<Props, "onPick" | "tabRow">): {
+  readonly pages: readonly string[];
+  readonly seasons: string | null | undefined;
+} {
+  const lines = useLinesNow(props);
+  const items = useItems(props, lines, knownPlay(props) ?? "usual");
+  return { pages: items.map(({ tab }) => tab.id), seasons: lines.history };
 }
 
 /** The League pages "See also" may name: those More lists for this league, and the tabs.
@@ -73,9 +86,13 @@ export function useLeagueLabels(
 ): (id: string) => string | null {
   const lines = useLinesNow(props);
   // A page is never left out on a guess: a league not yet known counts as a usual one.
-  const items = useItems(props, lines, knownPlay(props) ?? "usual");
+  const { tabRow, ...rest } = props;
+  const items = useItems(rest, lines, knownPlay(props) ?? "usual");
   const pages = [
-    ...MAIN_TABS.map((tab) => ({ tab, soon: tab !== MAIN_TABS[0] })),
+    ...MAIN_TABS.filter((tab) => tabRow?.includes(tab.id) !== false).map((tab) => ({
+      tab,
+      soon: tab !== MAIN_TABS[0],
+    })),
     ...items.map(({ tab, page }) => ({ tab, soon: page in WILL_SHOW })),
   ];
   return (id) =>

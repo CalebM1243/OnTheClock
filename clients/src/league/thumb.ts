@@ -10,23 +10,24 @@ import { isMoreTab, MAIN_TABS, TABS, UNDER } from "./tabs";
 type Frame = { readonly current: HTMLElement | null };
 
 /** The tab row's order: the four tabs, then More. */
-const ROW: readonly string[] = [...MAIN_TABS.map((tab) => tab.id), MORE_ID];
+const ROW: readonly string[] = MAIN_TABS.map((tab) => tab.id);
 
 /** Where a page lies in the row: a page opened from More lies after More. -1: not in it. */
-export function placeOf(view: string): number {
-  const at = ROW.indexOf(view);
+export function placeOf(view: string, tabs = ROW): number {
+  const row = [...tabs, MORE_ID];
+  const at = row.indexOf(view);
   if (at >= 0) return at;
-  return isMoreTab(view) && TABS.some((tab) => tab.id === view) ? ROW.length : -1;
+  return isMoreTab(view) && TABS.some((tab) => tab.id === view) ? row.length : -1;
 }
 
 /** The page a drag leads to from `view`: the tab beside it, and from a page under More back
  * to the More list. Null where the row ends. */
-export function besideOf(view: string, step: -1 | 1): string | null {
+export function besideOf(view: string, step: -1 | 1, tabs = ROW): string | null {
   // A page opened from a tab goes back to it, and nowhere further.
   const under = UNDER[view];
-  if (under !== undefined) return step < 0 ? under : null;
-  const at = placeOf(view);
-  return at < 0 ? null : (ROW[at + step] ?? null);
+  if (under !== undefined && tabs.includes(under)) return step < 0 ? under : null;
+  const at = placeOf(view, tabs);
+  return at < 0 ? null : ([...tabs, MORE_ID][at + step] ?? null);
 }
 
 /**
@@ -36,11 +37,12 @@ export function besideOf(view: string, step: -1 | 1): string | null {
 export function useThumb(
   frame: Frame,
   view: string,
+  tabs: readonly string[],
   held: boolean,
   pick: (id: string, frame: HTMLElement | null) => void,
   onAfresh: () => void,
 ): void {
-  const it = { frame, view, held, onPick: (id: string) => pick(id, frame.current), onAfresh };
+  const it = { frame, view, tabs, held, onPick: (id: string) => pick(id, frame.current), onAfresh };
   const latest = useRef(it);
   latest.current = it;
 
@@ -55,7 +57,10 @@ export function useThumb(
       stop = listen(
         el,
         {
-          beside: (step) => (latest.current.held ? null : besideOf(latest.current.view, step)),
+          beside: (step) => {
+            const { held: still, view: at, tabs: row } = latest.current;
+            return still ? null : besideOf(at, step, row);
+          },
           go: (id) => latest.current.onPick(id),
         },
         async () => {
@@ -72,8 +77,8 @@ export function useThumb(
   // The tab that opens comes in from the side it lies on, whatever opened it.
   const last = useRef(it.view);
   useLayoutEffect(() => {
-    const from = placeOf(last.current);
-    const to = placeOf(it.view);
+    const from = placeOf(last.current, tabs);
+    const to = placeOf(it.view, tabs);
     last.current = it.view;
     const dragged = takeEnterFrom();
     const el = it.frame.current;
