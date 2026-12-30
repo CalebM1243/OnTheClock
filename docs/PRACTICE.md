@@ -210,12 +210,14 @@ one left open (`PracticeLimits.active_seconds`, `by_hand_active_seconds`).
   brought inside those limits and a line says so. The budget is sent for an auction only.
   Without `slots` the route starts the usual lineup built from `lineup`, `flex`, `bench` and
   `kicker`.
-- By hand ("I enter every pick") needs the draft spot: with it unknown the page says to set it in
-  "Your league", since by hand it is a fact about the real room.
+- By hand ("I enter every pick") needs the draft spot, a fact about the real room. The same buttons
+  ask for it, without "Random spot"; Start waits and says "Choose your draft spot" until one is
+  chosen, and the choice is saved in "Your league". In a league its own draft order names the spot:
+  that one is shown as chosen and the others can't be pressed (#3096).
 - **The draft spot above Start** (`practice/Spot.tsx`, #1370) is for this draft only: it opens on the
-  spot in "Your league" and never changes it. With none saved it is "Random spot", or in a league's
-  own snake draft the league's spot (no random one there). It is not there in an auction, by hand, or for a
-  Sleeper league only the address names (the page doesn't know whether that one is an auction).
+  spot in "Your league" and, against computer teams, never changes it. With none saved it is
+  "Random spot", or in a league's own snake draft the league's spot (no random one there). It is
+  not there in an auction or for a Sleeper league only the address names (the page doesn't know whether that one is an auction).
   On a computer the drawn board shows the chosen spot, and a click on a column chooses it. The
   choice survives the trip to sign in (`kept-settings.ts`).
 

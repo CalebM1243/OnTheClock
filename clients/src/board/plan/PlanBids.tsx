@@ -17,6 +17,8 @@ export const PLAN_BIDS_CSS = `${PLAN_NOW_CSS}
 .otc-bids .otc-bids-stand { margin: 0; font-size: var(--ot-text-sm); font-weight: 600; }
 /* A window on the plan: the advice above it keeps its room. */
 .otc-bids-list { max-height: min(18vh, 10rem); overflow-y: auto; overscroll-behavior: contain; padding-left: var(--ot-space-2); margin-left: calc(-1 * var(--ot-space-2)); }
+/* On a short screen two spots show: the bid advice above needs the rest. */
+@media (max-height: 800px) { .otc-bids-list { max-height: 3.9rem; } }
 .otc-bids ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15em), 1fr)); gap: 0 var(--ot-space-4); }
 .otc-bids li { display: grid; grid-template-columns: 5.5em 2.75em minmax(0, 1fr); gap: var(--ot-space-2); align-items: baseline; padding: var(--ot-space-1) 0; border-top: 1px solid var(--ot-line); font-size: var(--ot-text-sm); }
 .otc-bids li > b { font-variant-numeric: tabular-nums; }
@@ -37,10 +39,12 @@ export function PlanBids(
   const { server, storage, snapshot, slot, up } = props;
   const key = draftKey(snapshot.context, loadSetup(storage).source);
   const { saved } = useMoney(server, key, storage);
-  const [folded, fold] = useFold(storage);
+  const [folded, fold] = useFold(storage, true);
   const now = snapshot.status === "complete" ? null : bidsNow(saved, snapshot, slot, up);
   if (now === null) return null;
   const { rows, open } = inRows(now.spots);
+  // Folded, the spot of the player up for bids still shows: it is what the plan is for now.
+  const onHim = rows.find((at) => at.players.some((p) => p.up));
   return (
     <section class="otc-card otc-plan otc-bids" aria-label="Your plan">
       <div class="otc-bids-top">
@@ -49,6 +53,11 @@ export function PlanBids(
         </button>
         <p class="otc-bids-stand">{now.stand}</p>
       </div>
+      {folded && onHim !== undefined && (
+        <ul>
+          <Spot at={onHim} />
+        </ul>
+      )}
       {!folded && (
         <div class="otc-bids-list" role="group" aria-label="Your roster spots" tabIndex={0}>
           <ul>

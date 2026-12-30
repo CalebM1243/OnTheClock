@@ -279,8 +279,9 @@ export function placeOf(
   return { kind: "settings" };
 }
 
-/** The draft whose spot can be chosen for this practice, or null when there is no choice: by
- * hand it is a fact about the real room, and an auction has no spots. A Sleeper league named
+/** The draft whose spot can be chosen for this practice, or null when there is no choice: an
+ * auction has no spots (by hand every draft is a snake). By hand a league's own order names
+ * the spot, so it is only shown, and only where "Your league" knows it. A Sleeper league named
  * only by the address has not said which kind it is, so it keeps its own spot. */
 function spotRoom(
   place: Place,
@@ -289,9 +290,14 @@ function spotRoom(
   espn: Found,
   byHand: boolean,
 ): SpotRoom | null {
-  if (byHand) return null;
   if (usesOwnSettings(place, espn)) {
-    return setup.auction ? null : { teams: setup.teams, inLeague: false };
+    return setup.auction && !byHand ? null : { teams: setup.teams, inLeague: false, byHand };
+  }
+  if (byHand) {
+    const room = spotRoom(place, setup, league, espn, false);
+    return room !== null && ownLeague(place, setup).same && setup.slot > 0
+      ? { ...room, byHand, fixed: true }
+      : null;
   }
   if (place.kind === "sleeper") {
     const known = setup.source.kind === "sleeper" && setup.source.id === place.id;
@@ -504,31 +510,13 @@ function usePlace(props: {
   return { place, named, withLeague, inLeague, setInLeague, espn, setEspn };
 }
 
-/** What a practice draft changes about the league's numbers, and the spot still to set. */
-function SettingsNotes(props: {
-  readonly setup: LeagueSetup;
-  /** By hand needs the draft spot, and it is not set. */
-  readonly spotMissing: boolean;
-  /** Start was pressed without it. */
-  readonly pointed: boolean;
-}): JSX.Element {
+/** What a practice draft changes about the league's numbers. */
+function SettingsNotes(props: { readonly setup: LeagueSetup }): JSX.Element | null {
   const notes = fitNotes(props.setup);
-  return (
-    <>
-      {notes.length === 0 ? null : (
-        <p class="otp-note" role="status">
-          Practice uses {notes.join("; ")}.
-        </p>
-      )}
-      {props.spotMissing ? (
-        <p
-          class={props.pointed ? "otd-problem" : "otp-note"}
-          role={props.pointed ? "alert" : "status"}
-        >
-          Tap "Change" above and set your draft spot first.
-        </p>
-      ) : null}
-    </>
+  return notes.length === 0 ? null : (
+    <p class="otp-note" role="status">
+      Practice uses {notes.join("; ")}.
+    </p>
   );
 }
 
@@ -817,8 +805,9 @@ function useStartState(api: Client) {
 
 export interface SetupFormProps {
   readonly api: Client;
-  /** Opens "Your league" at the draft spot, which Start was pressed without. */
-  readonly onNeedSpot?: () => void;
+  /** Saves the spot chosen for a draft entered by hand in "Your league": it is the real
+   * room's. (Against computer teams a spot counts for that draft only.) */
+  readonly onSpotSaved?: (slot: number) => void;
   /** The league as "Your league" has it: the settings practiced with, and the league
    * practiced in. */
   readonly setup: LeagueSetup;
@@ -876,7 +865,46 @@ function roomFor(
   league: () => SpotRoom | null,
 ): SpotRoom | null {
   if (cant === null) return league();
-  return byHand ? null : { teams: cant.teams, inLeague: false };
+  return { teams: cant.teams, inLeague: false, byHand };
+}
+
+/** The draft spot of this practice: what there is to choose from, and what is chosen. */
+function useSpotChoice(
+  props: SetupFormProps,
+  where: {
+    readonly place: Place;
+    readonly espn: Found;
+    readonly sleeper: SleeperRead;
+    readonly league: ChosenSleeper;
+    readonly byHand: boolean;
+    /** What was chosen before a trip to sign in. */
+    readonly back: number | null;
+  },
+) {
+  const { setup } = props;
+  const { place, espn, sleeper, league, byHand } = where;
+  // A league that can't be copied has the spots of the draft offered in its place.
+  const cant = cantCopyHere(place, setup, sleeper, espn);
+  const room = roomFor(cant, byHand, () => spotRoom(place, setup, league, espn, byHand));
+  // "Your league" keeps its own spot: it says nothing of another league a link named.
+  const saved = ownLeague(place, setup).same ? setup.slot : NO_SPOT;
+  const spot = useSpot({
+    room,
+    saved,
+    // Trying a spot against computer teams says nothing of the real room's.
+    where: `${placeKey(place)}${byHand ? " by hand" : ""}`,
+    back: where.back,
+    onOffer: props.onSpot,
+    // A draft offered in the league's place has another size, so not the league's spots.
+    onSave: byHand && cant === null ? props.onSpotSaved : undefined,
+  });
+  return {
+    cant,
+    room,
+    saved,
+    spot,
+    spotMissing: byHand && room !== null && spot.value === NO_SPOT,
+  };
 }
 
 /** Everything chosen on the form, and the start it adds up to. */
@@ -903,29 +931,31 @@ function useChoices(props: SetupFormProps) {
   const [typed, setTyped] = useTypedKept(typedKey(place, espn));
   const kept = keptOf(place, sleeper, espn);
   useFromKeepers(typedKey(place, espn), kept, setTyped);
-  const spotMissing = byHand && settings.slot === null;
-  // A league that can't be copied has the spots of the draft offered in its place.
-  const cant = cantCopyHere(place, props.setup, sleeper, espn);
-  const room = roomFor(cant, byHand, () => spotRoom(place, props.setup, league, espn, byHand));
-  // "Your league" keeps its own spot: it says nothing of another league a link named.
-  const saved = ownLeague(place, props.setup).same ? props.setup.slot : NO_SPOT;
-  const spot = useSpot({
-    room,
-    saved,
-    where: placeKey(place),
+  const { cant, room, saved, spot, spotMissing } = useSpotChoice(props, {
+    place,
+    espn,
+    sleeper,
+    league,
+    byHand,
     back: signing.back?.spot ?? null,
-    onOffer: props.onSpot,
   });
   const asked = spot.value === NO_SPOT ? null : spot.value;
   const body =
     cant === null
       ? withKept(
-          bodyFor(place, settings, league, espn.id, byHand, room ? asked : undefined),
+          bodyFor(
+            place,
+            settings,
+            league,
+            espn.id,
+            byHand,
+            room && !room.fixed ? asked : undefined,
+          ),
           without,
           kept.kept.length,
           typed,
         )
-      : offeredDraft(byHand ? settings : { ...settings, slot: asked }, cant.teams, byHand);
+      : offeredDraft({ ...settings, slot: asked }, cant.teams, byHand);
   const form: KeptForm = { settings, byHand, spot: spot.chosen };
   return {
     ...where,
@@ -945,7 +975,7 @@ function useChoices(props: SetupFormProps) {
     form,
     ownSettings: usesOwnSettings(place, espn),
     spotMissing,
-    ready: cant !== null || canStart(place, league, espn, spotMissing),
+    ready: cant !== null ? !spotMissing : canStart(place, league, espn, spotMissing),
   };
 }
 
@@ -962,6 +992,8 @@ function SpotField(props: {
       value={spot.value}
       grades={gradesBySpot(kindOfSettings(body), props.past)}
       inLeague={room.inLeague}
+      byHand={room.byHand}
+      fixed={room.fixed}
       saved={saved}
       onChange={spot.choose}
     />
@@ -1067,17 +1099,25 @@ function useOnCard(noTeam: boolean): boolean {
 }
 
 /** Goes to what Start was pressed without. */
-function goToMissing(
-  form: HTMLFormElement,
-  choices: ReturnType<typeof useChoices>,
-  onNeedSpot: (() => void) | undefined,
-): void {
+function goToMissing(form: HTMLFormElement, choices: ReturnType<typeof useChoices>): void {
   const team = form.querySelector<HTMLElement>('[data-choose="team"] select');
-  if (team !== null && choices.sleeper.team === null) {
-    team.focus({ preventScroll: true });
-    team.scrollIntoView?.({ block: "center" });
-  } else if (choices.spotMissing) onNeedSpot?.();
+  const missing =
+    team !== null && choices.sleeper.team === null
+      ? team
+      : choices.spotMissing
+        ? form.querySelector<HTMLElement>(".otp-spots input")
+        : null;
+  missing?.focus({ preventScroll: true });
+  missing?.scrollIntoView?.({ block: "center" });
 }
+
+/** What Start says when it isn't the usual words. */
+const startWords = (cant: CantCopy | null, spotMissing: boolean): string | undefined =>
+  spotMissing
+    ? "Choose your draft spot"
+    : cant === null
+      ? undefined
+      : `Practice with your scoring and ${cant.teams} teams`;
 
 /** The Sleeper teams to choose from (null: not a league that lists them). */
 function listedTeams(choices: ReturnType<typeof useChoices>): readonly Team[] | null {
@@ -1169,9 +1209,7 @@ export function SetupForm(props: SetupFormProps): JSX.Element {
     setRefused({ problem: answer.message, handOpen: answer.status === 409 });
   };
   const spot = <SpotField choices={choices} past={props.past ?? []} />;
-  const notes = choices.ownSettings ? (
-    <SettingsNotes setup={props.setup} spotMissing={choices.spotMissing} pointed={pointed} />
-  ) : null;
+  const notes = choices.ownSettings ? <SettingsNotes setup={props.setup} /> : null;
   const footer = (
     <>
       {notes}
@@ -1186,7 +1224,7 @@ export function SetupForm(props: SetupFormProps): JSX.Element {
           waiting: !ready || busy,
           busy,
           signedOut: signing.signedOut,
-          label: cant === null ? undefined : `Practice with your scoring and ${cant.teams} teams`,
+          label: startWords(cant, choices.spotMissing),
         }}
       />
     </>
@@ -1201,7 +1239,7 @@ export function SetupForm(props: SetupFormProps): JSX.Element {
         else if (busy) return;
         else if (!ready) {
           setPointed(true);
-          goToMissing(event.currentTarget, choices, props.onNeedSpot);
+          goToMissing(event.currentTarget, choices);
         } else if (byHand && kept > 0 && !asking) setAsking(true);
         else void start();
       }}
