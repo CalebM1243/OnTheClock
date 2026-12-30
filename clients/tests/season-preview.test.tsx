@@ -11,8 +11,10 @@ import type { TapPlayer } from "../src/player/Tap";
 import { seasonPreviewCard } from "../src/share/season-preview-card";
 
 vi.mock("../src/player/PlayerSheet", () => ({
-  PlayerSheet: ({ player }: { player: TapPlayer }) => (
-    <dialog open>{`${player.playerId} ${String(player.bySleeperId)}`}</dialog>
+  PlayerSheet: ({ player, ...place }: { player: TapPlayer; chosen?: boolean }) => (
+    <dialog open>
+      {`${player.playerId} ${String(place.chosen === true || player.bySleeperId)}`}
+    </dialog>
   ),
 }));
 
