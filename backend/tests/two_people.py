@@ -569,6 +569,11 @@ NOT_TRIED: dict[Route, str] = {
         for path in ("", "/sleeper/drafts", "/{platform}/{draft_id}")
     },
     **{
+        (method, f"{API}/past-year{path}"): "needs a past year's files: test_past_year.py asks it "
+        "as two accounts"
+        for method, path in (("GET", ""), ("POST", "/season"), ("GET", "/drafts"))
+    },
+    **{
         (method, path): "a browser's own sign-in: test_signin.py"
         for method, path in (
             ("GET", "/auth/google/start"),
@@ -610,6 +615,7 @@ NOT_TRIED: dict[Route, str] = {
 
 NOT_FILLED: dict[str, str] = {
     "draft-rewinds": "needs a past season's files: test_rewind_api.py",
+    "past-years": "needs a past year's files: test_past_year.py",
     "week-recaps": "a recap costs money to write, so it is off: test_story_writer.py",
 }
 """Holders of ``account_data.py`` that stay empty here, and where they are tested."""
