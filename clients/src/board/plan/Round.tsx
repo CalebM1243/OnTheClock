@@ -44,6 +44,24 @@ export function Round(props: RoundProps): JSX.Element {
   };
   const title = rowTitle(row);
   const pick = pickWords(row);
+  // An empty round is one line until it is asked for; one that held something stays open.
+  const [open, setOpen] = useState(players.length > 0 || Boolean(mine.note));
+  const unfold = (): void => {
+    setOpen(true);
+    focus(".otbp-chip, .otbp-more, input");
+  };
+  if (!open && players.length === 0 && !mine.note)
+    return (
+      <li class="otbp-round" data-folded="true" ref={card} tabIndex={-1} aria-label={title}>
+        <button type="button" class="otbp-unfold" aria-label={`Fill ${title}`} onClick={unfold}>
+          <b>Round {row.round}</b>
+          {pick !== null && <span class="otbp-pick">{pick}</span>}
+          <span class="otbp-add" aria-hidden="true">
+            Add
+          </span>
+        </button>
+      </li>
+    );
   return (
     <li class="otbp-round" ref={card} tabIndex={-1} aria-label={title}>
       <h3>

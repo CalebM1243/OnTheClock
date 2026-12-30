@@ -5,6 +5,10 @@
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
+import type { BoardFetch } from "../board/load";
+import { FillButton } from "../board/plan/FillButton";
+import { fromRows, type Found } from "../board/plan/fill";
+import { MAX_ROUNDS } from "../board/plan/model";
 import type { FirstRoundsOut, TookOut } from "../core/api.gen";
 import { Tap } from "../player/Tap";
 import { PlayerPic } from "../ui/PlayerPic";
@@ -77,7 +81,7 @@ async function play(
 /** The work of one press, dropped when the card goes. A stop is told to the server only
  * once the ask in flight has ended, so that ask can't start the work again after it; and
  * the next press waits for the stop. */
-function usePlay(client: Client, asked: Asked) {
+export function usePlay(client: Client, asked: Asked) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const gone = useRef<(() => void) | null>(null);
   const turn = useRef<Promise<unknown>>(Promise.resolve());
@@ -195,7 +199,40 @@ const when = (played: string): string =>
     minute: "2-digit",
   });
 
-function Played({ played }: { readonly played: FirstRoundsOut }): JSX.Element {
+/** "Use as my plan": the three of each round, into the league's plan. */
+function UsePlan(props: {
+  readonly plan: PlanFor;
+  readonly found: () => readonly Found[];
+}): JSX.Element {
+  const { client, asked } = props.plan;
+  const server = {
+    fetch: client.fetch as BoardFetch,
+    serverUrl: client.baseUrl,
+    token: client.token,
+  };
+  const league = `${asked.platform}:${asked.leagueId}`;
+  return (
+    <FillButton
+      server={server}
+      label="Use as my plan"
+      fill={() => ({ league, found: props.found(), count: MAX_ROUNDS, spot: asked.spot })}
+    />
+  );
+}
+
+interface PlanFor {
+  readonly client: Client;
+  readonly asked: Asked;
+}
+
+function Played({
+  played,
+  plan,
+}: {
+  readonly played: FirstRoundsOut;
+  /** `null` while more drafts are coming in. */
+  readonly plan: PlanFor | null;
+}): JSX.Element {
   const [chosen, setChosen] = useState<readonly Choice[]>([]);
   return (
     <>
@@ -215,6 +252,12 @@ function Played({ played }: { readonly played: FirstRoundsOut }): JSX.Element {
           />
         ))}
       </ol>
+      {plan === null ? null : (
+        <UsePlan
+          plan={plan}
+          found={() => fromRows(rows(played.runs, played.rounds, chosen), chosen)}
+        />
+      )}
       <p class="otl-note">
         {played.state === "done"
           ? `Played ${played.total} times${played.playedAt ? ` on ${when(played.playedAt)}` : ""}`
@@ -273,7 +316,16 @@ export function FirstRounds(props: {
         </>
       )}
       {phase.kind === "failed" && <p role="alert">{phase.message}</p>}
-      {phase.played !== undefined && <Played played={phase.played} />}
+      {phase.played !== undefined && (
+        <Played
+          played={phase.played}
+          plan={
+            phase.kind === "working"
+              ? null
+              : { client: props.client, asked: { ...props.asked, spot } }
+          }
+        />
+      )}
       {(phase.kind === "idle" || phase.kind === "failed") && (
         <button type="button" class="ot-btn" disabled={spot === 0} onClick={start}>
           {phase.kind === "failed" ? "Try again" : "Play it out"}

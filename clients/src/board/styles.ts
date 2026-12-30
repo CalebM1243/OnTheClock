@@ -28,6 +28,13 @@ export const BOARD_CSS = `
 .otbp-rounds, .otbp-choices, .otbp-found, .otbp-chips { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ot-space-2); }
 .otbp-rounds { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22em), 1fr)); gap: var(--ot-space-3); align-items: start; }
 .otbp-round { display: grid; gap: var(--ot-space-2); align-content: start; min-width: 0; padding: var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); }
+.otbp-round[data-folded] { padding-block: 0; }
+:is(#app, .ots-frame) .otbp-unfold { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ot-space-2); min-height: var(--ot-control); padding: var(--ot-space-2) 0; border: 0; background: none; box-shadow: none; color: var(--ot-text); font: inherit; text-align: start; cursor: pointer; }
+.otbp-unfold .otbp-add { margin-inline-start: auto; color: var(--ot-link); font-weight: 600; }
+.otbp-start { display: grid; gap: var(--ot-space-2); justify-items: start; }
+.otbp-start p, .otbp-fill p { margin: 0; }
+.otbp-fill { display: grid; gap: var(--ot-space-2); justify-items: start; }
+.otbp-filled:empty { margin: 0; }
 .otbp-round h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--ot-space-2); margin: 0; font-size: var(--ot-text-md); }
 .otbp-pick { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
 .otbp-choice { display: flex; align-items: center; gap: var(--ot-space-2); min-width: 0; }

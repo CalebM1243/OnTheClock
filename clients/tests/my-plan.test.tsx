@@ -155,9 +155,16 @@ it("opens the draft spot where the page asks for it", async () => {
   expect(setSpot).toHaveBeenCalledOnce();
 });
 
+/** An empty round is one line until it is asked for. */
+const unfold = async (): Promise<void> => {
+  fireEvent.click(await screen.findByRole("button", { name: /^Fill Round 1\b/ }));
+};
+
 const search = async (): Promise<HTMLElement> => {
   const shut = screen.queryByRole("searchbox", { name: /Add a player to Round 1,/ });
   if (shut !== null) return shut;
+  if (screen.queryByRole("button", { name: /to Round 1,|players for Round 1,/ }) === null)
+    await unfold();
   fireEvent.click(
     await screen.findByRole("button", { name: /^(More players for|Add a player to) Round 1,/ }),
   );
@@ -191,6 +198,7 @@ describe("the page", () => {
   it("offers who is likely there, your list first, and fills nothing in by itself", async () => {
     const s = server();
     draw(s);
+    await unfold();
     const chips = await screen.findByRole("list", { name: "Likely there in Round 1, pick 5" });
     const names = [...chips.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
     expect(names).toEqual([
@@ -206,6 +214,7 @@ describe("the page", () => {
   it("adds a likely player in one press, offers him nowhere else, and keeps the focus", async () => {
     const s = server();
     draw(s);
+    await unfold();
     fireEvent.click(await screen.findByRole("button", { name: /^Add Bo Middle.*to Round 1,/ }));
     await waitFor(() => expect(s.sent).toHaveLength(1));
     expect(screen.queryByRole("button", { name: /^Add Bo Middle/ })).toBeNull();
@@ -228,6 +237,7 @@ describe("the page", () => {
 
   it("offers no one without a spot", async () => {
     draw(server(), { slot: 0 });
+    await unfold();
     await screen.findByRole("button", { name: "Add a player to Round 1" });
     expect(screen.queryByRole("list", { name: /^Likely there/ })).toBeNull();
     expect(screen.getByText(/pick numbers show here once your draft spot is set/)).toBeTruthy();
