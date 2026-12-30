@@ -9,7 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { Readings } from "../site/draft-reading";
 import { inUse, LeftToDo, leftFor, listAsked } from "../site/LeftToDo";
 import { LeadCard } from "./Lobby";
-import { useDetails, type NextLeague } from "./lobby-read";
+import { useDetails, withKind, type NextLeague } from "./lobby-read";
 import { draftWhen, type NextDraft } from "./next-drafts";
 import type { OtherCardsProps } from "./OtherCardsLater";
 
@@ -39,7 +39,7 @@ function Opened(props: One): JSX.Element {
     <>
       <LeadCard
         bare
-        league={league}
+        league={withKind(storage, league)}
         details={details}
         clash={props.clashes.get(draft.leagueId)}
         onSheet={() => props.onSheet(league)}

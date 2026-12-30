@@ -31,11 +31,11 @@ describe("what a practice draft can copy", () => {
 
   it("is kept with the league's real size, and a read that says less takes nothing away", () => {
     const storage = store();
-    rememberShape(storage, "sleeper:1", { kind: "dynasty" });
+    rememberShape(storage, "sleeper:1", { teams: 10 });
     rememberFacts(storage, "sleeper:1", { dateMs: null, readAt: 1, drafted: false, teams: 18 });
     rememberFacts(storage, "sleeper:1", { dateMs: null, readAt: 2, drafted: false });
     rememberShape(storage, "sleeper:2", {});
-    expect(loadReady(storage).shapes).toEqual({ "sleeper:1": { teams: 18, kind: "dynasty" } });
+    expect(loadReady(storage).shapes).toEqual({ "sleeper:1": { teams: 18 } });
     expect(loadReady(storage).facts["sleeper:1"]).not.toHaveProperty("teams");
   });
 

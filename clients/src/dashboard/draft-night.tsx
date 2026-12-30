@@ -43,7 +43,8 @@ import { DraftPrepLater } from "./DraftPrepLater";
 import { OtherCardsLater } from "./OtherCardsLater";
 import { goToLeague, NewSeason } from "../league/NewSeason";
 import { findRenewal, type Renewal } from "../league/renewal";
-import { useDetails, type LoadDay, type NextLeague } from "./lobby-read";
+import { useDetails, withKind, type LoadDay, type NextLeague } from "./lobby-read";
+import { espnKindKey, rememberFormat, rememberRead } from "../site/league-kind";
 import { useLookAgain } from "./look-again";
 import { espnDrafts, nextDrafts, overlapLines, soonest, type NextDraft } from "./next-drafts";
 import { LOBBY_CSS } from "./lobby.styles";
@@ -148,13 +149,15 @@ function failedList(got: Failure): Failed | null {
 
 /** The saved username's leagues this season; null when there is no list. */
 function useLeagueList(props: DraftNightProps, look: number): Answer<readonly SleeperUserLeague[]> {
-  const { leagueUser, loadLeagues, token, ready, onList } = props;
+  const { storage, leagueUser, loadLeagues, token, ready, onList } = props;
   const read =
     leagueUser !== null && loadLeagues !== undefined && ready
       ? () =>
-          loadLeagues(leagueUser, token).then((got) =>
-            got.kind === "ok" ? got.leagues : failedList(got),
-          )
+          loadLeagues(leagueUser, token).then((got) => {
+            if (got.kind !== "ok") return failedList(got);
+            for (const l of got.leagues) rememberFormat(storage, l.leagueId, l.formatName);
+            return got.leagues;
+          })
       : null;
   const list = useAnswer(read, [leagueUser, loadLeagues, token, ready], look);
   useEffect(() => {
@@ -171,7 +174,7 @@ function chosenAnswer(got: Awaited<ReturnType<ReadLeague>>): SleeperLeagueRead |
 
 /** The chosen league's state. */
 function useChosen(props: DraftNightProps, look: number): Answer<SleeperLeagueRead> {
-  const { leagueId, leagueUser, readLeague, token, ready } = props;
+  const { storage, leagueId, leagueUser, readLeague, token, ready } = props;
   const read =
     leagueId !== null && readLeague !== undefined && ready
       ? () => {
@@ -180,9 +183,10 @@ function useChosen(props: DraftNightProps, look: number): Answer<SleeperLeagueRe
             lost = true;
           };
           // With the username, the answer holds the person's own spot too.
-          return readLeague(leagueId, token, leagueUser ?? undefined, onLost).then((got) =>
-            lost && !wasRead(got) ? { failed: LEAGUE_UNREAD } : chosenAnswer(got),
-          );
+          return readLeague(leagueId, token, leagueUser ?? undefined, onLost).then((got) => {
+            if (wasRead(got)) rememberRead(storage, leagueId, got);
+            return lost && !wasRead(got) ? { failed: LEAGUE_UNREAD } : chosenAnswer(got);
+          });
         }
       : null;
   return useAnswer(read, [leagueId, leagueUser, readLeague, token, ready], look);
@@ -202,6 +206,15 @@ interface Finished {
   readonly season?: string;
 }
 
+/** What the list says of each ESPN league's keeping. */
+function rememberEspnRead(storage: TextStore, leagues: readonly ListedEspnLeague[]): void {
+  for (const l of leagues) {
+    // "mock" is no kind a chosen league is kept under.
+    const leagueKind = l.leagueKind === "mock" ? null : l.leagueKind;
+    rememberRead(storage, espnKindKey(l.leagueId), { leagueKind, kept: l.kept?.length });
+  }
+}
+
 /** The account's ESPN leagues. Read on every platform: an ESPN draft to come stands with
  * Sleeper's (#2377). */
 function useEspnLeagues(props: DraftNightProps, look: number): Answer<readonly ListedEspnLeague[]> {
@@ -219,6 +232,7 @@ function useEspnLeagues(props: DraftNightProps, look: number): Answer<readonly L
                 ...(l.name ? { name: l.name } : {}),
               })),
             );
+            rememberEspnRead(storage, got.leagues);
             return got.leagues;
           })
       : null;
@@ -678,7 +692,7 @@ function Next(props: {
   return (
     <>
       <LeadCard
-        league={league}
+        league={withKind(storage, league)}
         details={details}
         live={league.platform === "espn" ? page.live : null}
         onFollow={page.onFollow}

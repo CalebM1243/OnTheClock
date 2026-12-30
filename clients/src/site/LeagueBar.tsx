@@ -29,7 +29,7 @@ import { useComeBack } from "./come-back";
 import { BOARD_READY_HASH, READY_HREF } from "./links-to";
 import { namedLeague } from "./named-league";
 import { useDraftReadings } from "./draft-reading";
-import { leftOf, readyFor, ReadyItems, ReadyLink, ReadyTag } from "./GetReady";
+import { leagueSays, leftOf, readyFor, ReadyItems, ReadyLink, ReadyTag } from "./GetReady";
 import { rememberRead } from "./last-read";
 import { leagueKey, loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
 import {
@@ -522,7 +522,7 @@ function useTodo(
   const chosen = setup.source.kind !== "typed";
   const league = leagueKey(setup.source) ?? undefined;
   const readings = useDraftReadings(fetch, serverUrl, token, chosen, league);
-  const list = readyFor({ setup, ready, readings });
+  const list = readyFor({ setup, ready, readings, ...leagueSays(storage, setup.source) });
   // After the draft (or for typed settings) only what the settings themselves lack is left.
   const items: readonly Item[] =
     list?.items ?? setupItems(setup).filter((item) => item.mark === "todo");

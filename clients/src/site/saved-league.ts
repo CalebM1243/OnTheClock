@@ -57,6 +57,7 @@ export const SAVED_LEAGUE_KEYS: readonly string[] = [
   "ontheclock.league.platform.v1",
   "ontheclock.league.alerts.v1",
   "ontheclock.league.kind.v1",
+  "ontheclock.keepers.done.v1",
   "ontheclock.keepers.anyway.v1",
   "ontheclock.league.drafted.v1",
   // The newest day "This week in your league" has shown (league/LeagueNews.tsx).

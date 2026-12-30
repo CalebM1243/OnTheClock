@@ -10,7 +10,7 @@ import type { TextStore } from "../dashboard/remembered";
 import { useComeBack } from "./come-back";
 import type { Readings } from "./draft-reading";
 import { DraftReminderLater } from "./DraftReminderLater";
-import { awayOffered, readyFor } from "./GetReady";
+import { awayOffered, leagueSays, readyFor } from "./GetReady";
 import { Icon, type IconName } from "./Icon";
 import { cleanSetup, loadSetup, type LeagueSetup } from "./league-setup";
 import { LEFT_CSS, LOOSE_CSS } from "./left-to-do.styles";
@@ -221,7 +221,12 @@ export function leftFor(
 ): number | null {
   const setup = setupNow({ ...props, onBoard: () => undefined });
   if (leagueKey(setup.source) !== props.league) return null;
-  const ready = readyFor({ setup, ready: loadReady(props.storage), readings: props.readings });
+  const ready = readyFor({
+    setup,
+    ready: loadReady(props.storage),
+    readings: props.readings,
+    ...leagueSays(props.storage, setup.source),
+  });
   return ready === null || !ready.checked ? null : ready.items.filter(isOpen).length;
 }
 
@@ -262,6 +267,7 @@ function listNow(props: LeftToDoProps, readings: Readings | undefined) {
     setup,
     ready: loadReady(props.storage),
     readings,
+    ...leagueSays(props.storage, setup.source),
     ...(props.now === undefined ? {} : { now: props.now }),
   };
   const mine = leagueKey(setup.source) === props.league;

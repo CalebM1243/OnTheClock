@@ -512,11 +512,19 @@ function Since(props: {
   readonly of: SetupProps;
   readonly known: boolean;
   readonly signedIn: boolean;
+  readonly onlyNews?: boolean;
 }): JSX.Element | null {
   const { sinceFetch, serverUrl, remembered } = props.of;
   if (!props.known || sinceFetch === undefined) return null;
   const token = props.signedIn ? "" : remembered.token.trim();
-  return <SinceLookedLater serverUrl={serverUrl} token={token} fetch={sinceFetch} />;
+  return (
+    <SinceLookedLater
+      serverUrl={serverUrl}
+      token={token}
+      fetch={sinceFetch}
+      onlyNews={props.onlyNews}
+    />
+  );
 }
 
 function Setup(props: SetupProps): JSX.Element {
@@ -568,7 +576,7 @@ function Setup(props: SetupProps): JSX.Element {
       >
         <SetupIntro lost={signedIn && noLeague(props, night)} auction={auction} />
         <Lead
-          since={<Since of={props} known={known} signedIn={signedIn} />}
+          since={<Since of={props} known={known} signedIn={signedIn} onlyNews />}
           night={night}
           setup={props}
           espn={espn}

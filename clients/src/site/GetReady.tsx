@@ -9,6 +9,7 @@ import type { JSX } from "preact";
 import type { Readings } from "./draft-reading";
 import { Icon } from "./Icon";
 import { READY_HREF } from "./links-to";
+import { keepersDone, kindKeyOf, kindOfSource, type KeepersDone, type Kind } from "./league-kind";
 import type { LeagueSetup } from "./league-setup";
 import {
   isOpen,
@@ -29,6 +30,9 @@ export interface GetReadyProps {
   readonly now?: number;
   /** The reader's time zone; the browser's own by default. */
   readonly timeZone?: string;
+  /** What kind of league it is and what is known of its keepers ({@link leagueSays}). */
+  readonly kind?: Kind | undefined;
+  readonly keepers?: KeepersDone | undefined;
   /** When draft rooms were last read, once the server has answered. */
   readonly readings?: Readings | undefined;
 }
@@ -97,6 +101,16 @@ function marksOf({ ready, readings }: GetReadyProps, key: string) {
   };
 }
 
+/** What this browser was told of a league's kind and keepers, for the list. */
+export function leagueSays(
+  storage: Parameters<typeof keepersDone>[0],
+  source: LeagueSetup["source"],
+): Pick<GetReadyProps, "kind" | "keepers"> {
+  const key = kindKeyOf(source);
+  if (key === null) return {};
+  return { kind: kindOfSource(storage, source), keepers: keepersDone(storage, key) };
+}
+
 /** The list for the league in `setup`, or null when there is none to show: settings that
  * were only typed, or a league that has drafted. */
 export function readyFor(props: GetReadyProps): Ready | null {
@@ -106,7 +120,8 @@ export function readyFor(props: GetReadyProps): Ready | null {
   const list = readyList({
     setup,
     facts: ready.facts[key],
-    shape: ready.shapes[key],
+    shape: { ...ready.shapes[key], kind: props.kind },
+    keepers: props.keepers,
     ...marksOf(props, key),
     now: props.now ?? Date.now(),
     ...saidOf(props),

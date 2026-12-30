@@ -89,7 +89,12 @@ function Before(props: {
         league={league}
         details={details}
         live={
-          <Ways practice={canPractice({ teams: found.league.leagueTeams ?? found.league.teams })} />
+          <Ways
+            practice={canPractice({
+              teams: found.league.leagueTeams ?? found.league.teams,
+              ...(found.league.formatName.includes("dynasty") ? { kind: "dynasty" } : {}),
+            })}
+          />
         }
         onFollow={() => undefined}
       />
