@@ -31,6 +31,7 @@ import { namedLeague } from "./named-league";
 import { useDraftReadings } from "./draft-reading";
 import { leftOf, readyFor, ReadyItems, ReadyLink, ReadyTag } from "./GetReady";
 import { rememberRead } from "./last-read";
+import { OPENS_IN_SUMMER, waitsForSummer } from "./summer-wait";
 import { leagueKey, loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
 import {
   syncWithEspn,
@@ -489,7 +490,12 @@ function UnreadFill(props: PartProps & { readonly open: boolean; readonly onForm
 }
 
 /** The settings, whole for a wide screen and screen readers, short for a phone. */
-function Settings(props: { readonly setup: LeagueSetup }): JSX.Element {
+function Settings(props: {
+  readonly setup: LeagueSetup;
+  readonly waits: boolean;
+}): JSX.Element | null {
+  // Nothing to read before summer: the note under the row says so.
+  if (props.waits && !props.setup.settingsRead) return null;
   const short = describeShort(props.setup);
   // A size nobody read is not shown (#2980).
   const whole = props.setup.settingsRead ? describeSetup(props.setup) : short;
@@ -522,11 +528,13 @@ function useTodo(
   const chosen = setup.source.kind !== "typed";
   const league = leagueKey(setup.source) ?? undefined;
   const readings = useDraftReadings(fetch, serverUrl, token, chosen, league);
-  const list = readyFor({ setup, ready, readings });
+  const waits = waitsForSummer(setup, storage);
+  const list = waits ? null : readyFor({ setup, ready, readings });
   // After the draft (or for typed settings) only what the settings themselves lack is left.
-  const items: readonly Item[] =
-    list?.items ?? setupItems(setup).filter((item) => item.mark === "todo");
-  return { list, items, left: leftOf(items) + (offer === null ? 0 : 1) };
+  const items: readonly Item[] = waits
+    ? []
+    : (list?.items ?? setupItems(setup).filter((item) => item.mark === "todo"));
+  return { waits, list, items, left: leftOf(items) + (offer === null ? 0 : 1) };
 }
 
 /** What opens under the tag when there is no list on the Draft page to lead to. */
@@ -603,9 +611,11 @@ function Notes(props: {
   readonly note: LeagueBarProps["note"];
   readonly defenders: number;
   readonly source: LeagueSetup["source"];
+  readonly waits: boolean;
 }): JSX.Element {
   return (
     <>
+      {props.waits ? <p class="ots-league-note">{OPENS_IN_SUMMER}</p> : null}
       {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
       {props.defenders > 0 ? (
         <p class="ots-league-note" role="note">
@@ -623,6 +633,7 @@ function Line(
   props: LeagueBarProps & {
     readonly row: RefObject<HTMLButtonElement | null>;
     readonly open: boolean;
+    readonly waits: boolean;
     readonly onOpen: () => void;
     readonly tag: JSX.Element | null;
   },
@@ -642,7 +653,7 @@ function Line(
       {chip ? (
         <>
           <strong>{name}</strong>
-          <Settings setup={setup} />
+          <Settings setup={setup} waits={props.waits} />
           <Icon name="chevron-down" />
           <span class="ot-sr">{words}</span>
         </>
@@ -656,7 +667,7 @@ function Line(
       {chip ? null : (
         <div>
           <strong>{name}</strong>
-          <Settings setup={setup} />
+          <Settings setup={setup} waits={props.waits} />
         </div>
       )}
       {chip ? button : props.tag}
@@ -710,6 +721,7 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
         {...props}
         row={row}
         open={open === "form"}
+        waits={todo.waits}
         onOpen={() => toggle("form")}
         tag={
           listed ? (
@@ -723,7 +735,10 @@ export function LeagueBar(props: LeagueBarProps): JSX.Element {
       {(props.chip || props.quiet) && open !== "form" ? null : <LeagueSwitchLater {...part} />}
       {/* The page's own block has said it already (#2980). */}
       <Said message={told && isFailure(said) ? "" : said} />
-      <Notes note={props.note} defenders={setup.defenders} source={setup.source} />
+      <Notes
+        {...{ note: props.note, source: setup.source, waits: todo.waits }}
+        defenders={setup.defenders}
+      />
       {tag && !listed ? (
         <Todo todo={todo} offer={offer} open={open === "todo"} onFix={fix} />
       ) : null}

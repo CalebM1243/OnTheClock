@@ -53,6 +53,12 @@ export function saveMine(league: string, players: readonly KeeperPick[]): void {
   write(league, { players: next, used: false });
 }
 
+/** The advice kept for `league`, filled in or not. */
+export function mineFor(league: string): readonly KeeperPick[] {
+  const players = all()[league]?.players;
+  return Array.isArray(players) ? players.filter(isPick) : [];
+}
+
 /** The advice not yet filled in, which now counts as filled in; else null. */
 export function takeMine(league: string): readonly KeeperPick[] | null {
   const entry = all()[league];

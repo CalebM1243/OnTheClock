@@ -121,7 +121,7 @@ from ontheclock.api import handcuffs as handcuffs_api
 from ontheclock.api.channel import ChannelLimits, LiveChannels, channels_for
 from ontheclock.api.draft_clock import DraftClocks
 from ontheclock.api.espn_count import checks_of
-from ontheclock.api.league_news import read_week
+from ontheclock.api.league_news import read_espn_week, read_week
 from ontheclock.api.lineup import game_clock_of, hrrr_of
 from ontheclock.api.listed import listed_players
 from ontheclock.api.restore import release_league, restore_read
@@ -1196,6 +1196,7 @@ def _alert_loop(app: FastAPI) -> contextlib.AbstractAsyncContextManager[None]:
                 functools.partial(read_week, app),
                 active=active,
                 delivered=delivered,
+                espn=functools.partial(read_espn_week, app),
             ),
         )
     )

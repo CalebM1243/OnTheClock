@@ -806,8 +806,9 @@ A switch on the Account page, **Off-season news in my leagues**, off until you t
 - The title is the first row ("Al Runner: now with the Jets"); the line under it says whose
   he is and how many more there are. A tap opens the card. With more than one league, the
   one with the most of your own players is told. No row says whether a change is good.
-- **Which leagues**: the Sleeper leagues ticked on the Account page (the first five read).
-  ESPN waits for the winter copy of its leagues ([issue #3044](https://github.com/CalebM1243/OnTheClock/issues/3044)).
+- **Which leagues**: the Sleeper and ESPN leagues ticked on the Account page (the first five
+  read). An ESPN league is read from the account's kept copy of its last season, so one with
+  no copy says nothing.
 - The week told is saved before the message is sent, so a restart doesn't send it again.
 
 The code is `backend/src/ontheclock/alerts_push/news_day.py`.

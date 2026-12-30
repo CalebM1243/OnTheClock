@@ -22,6 +22,7 @@ from ontheclock import league_copies
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.accounts import AccountStore
 from ontheclock.api import last_season as api_module
+from ontheclock.api.league_news import read_espn_week
 from ontheclock.league_copies import COPIES_FILE, Kind, LeagueCopies
 from ontheclock.practice.drafts import ESPN_NO_STYLES, LAST_YEARS_TEAMS
 from ontheclock.practice.last_season import LastSeason, final_places
@@ -546,7 +547,7 @@ def test_final_places_follow_the_bracket_then_the_season() -> None:
 
 
 def test_the_copy_tells_its_member_the_leagues_news_and_nobody_else(
-    server: Any, people: dict[str, Headers]
+    server: Any, people: dict[str, Headers], tmp_path: Path
 ) -> None:
     jake, sam = people["jake"], people["sam"]
     asked = {"platform": "espn", "league": LEAGUE}
@@ -554,6 +555,13 @@ def test_the_copy_tells_its_member_the_leagues_news_and_nobody_else(
         send(client, jake, "practice", finished())
         mine = client.get("/api/v1/league-news", params=asked, headers=jake)
         theirs = client.get("/api/v1/league-news", params=asked, headers=sam)
+        # The weekly phone message reads the same copy, by account.
+        app = client.app
+        with AccountStore(tmp_path / "accounts.sqlite3", key=DataKey(DATA_KEY)) as accounts:
+            ids = {a.name: a.id for a in accounts.accounts()}
+        told = client.portal.call(read_espn_week, app, ids["jake"], LEAGUE)
+        other = client.portal.call(read_espn_week, app, ids["sam"], LEAGUE)
+    assert (told.state, other.state) == ("ok", "no_copy")
     assert mine.status_code == 200, mine.text
     assert mine.json()["state"] == "ok"
     assert theirs.json()["state"] == "no_copy"
