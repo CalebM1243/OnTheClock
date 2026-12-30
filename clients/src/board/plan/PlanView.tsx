@@ -24,7 +24,7 @@ import {
   type PlanRow,
 } from "./model";
 import { Round } from "./Round";
-import { firstAsked, lastPractice, Starters } from "./Starters";
+import { canPlay, firstAsked, lastPractice, Starters } from "./Starters";
 import { useOwnPicks } from "./use-own-picks";
 import { usePlan } from "./use-plan";
 
@@ -114,9 +114,11 @@ function Body(
   const { setup, server, storage, rows, rounds } = props;
   const [myself, setMyself] = useState(false);
   const filling = useFill(server);
-  const asked = firstAsked(setup, storage);
+  const [picked, setPicked] = useState(0);
+  const asked = firstAsked(setup, storage, setup.slot || picked);
   const past = useMemo(() => lastPractice(setup, storage), [setup, storage]);
-  const start = rounds.length === 0 && !myself && (asked !== null || past !== null);
+  const offers = asked !== null || past !== null || canPlay(setup);
+  const start = rounds.length === 0 && !myself && offers;
   return (
     <>
       <FillSaid filling={filling} />
@@ -130,6 +132,8 @@ function Body(
           busy={filling.busy}
           onFill={filling.add}
           onMyself={() => setMyself(true)}
+          spot={picked}
+          onSpot={setPicked}
         />
       ) : (
         <Rounds
