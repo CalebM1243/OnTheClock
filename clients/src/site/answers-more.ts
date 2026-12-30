@@ -102,7 +102,8 @@ function healthWords(name: string, view: PlayerView): string {
 }
 
 /** This week's tile of his view, or, with no week ahead of him, why, or his season. */
-function weekOfHis(name: string, view: PlayerView): { value?: string; words: string } {
+function weekOfHis(who: FoundName, view: PlayerView): { value?: string; words: string } {
+  const { name } = who;
   const { ahead } = view;
   const week = ahead?.weeks.find((one) => one.week === ahead.week);
   if (week !== undefined) {
@@ -114,27 +115,28 @@ function weekOfHis(name: string, view: PlayerView): { value?: string; words: str
       ? { value, words: `${name}: ${value} points this week.` }
       : { value, words: `${name}: ${value}.${note}` };
   }
-  return { words: withoutWeek(name, view) };
+  return { words: withoutWeek(who, view) };
 }
 
 /** With no week ahead of him: his season, or why there is none. */
-function withoutWeek(name: string, view: PlayerView): string {
+function withoutWeek({ name, position }: FoundName, view: PlayerView): string {
   const { season } = view;
   const said = view.closed === null ? null : notReady({ detail: view.closed });
   if (season !== null && (said === null || said.mode === "over")) {
-    const spot = `${view.who?.position ?? "No. "}${season.rank}`;
+    const spot = `${view.who?.position ?? position ?? "No. "}${season.rank}`;
     return `${name}: ${spot} this season, ${season.perGame.toFixed(1)} a game.`;
   }
   return said?.message ?? `We have no numbers for ${name} this week.`;
 }
 
-function playerHeadline(name: string, about: About, view: PlayerView): string {
+function playerHeadline(who: FoundName, about: About, view: PlayerView): string {
+  const { name } = who;
   const game = gameOf(view);
   if (about === "bye") return byeWords(name, view);
   if (about === "health" && view.ahead !== null) return healthWords(name, view);
   if (about === "game" && onBye(view)) return byeWords(name, view);
   if (about === "game" && game !== "") return `${name}: ${game}.`;
-  return weekOfHis(name, view).words;
+  return weekOfHis(who, view).words;
 }
 
 /** Under it: the tag, unless the headline has it, and whose he is. */
@@ -157,9 +159,9 @@ export async function player(who: FoundName, about: About, place: AskPlace): Pro
     return failed(got.message, { label, href: whereHeIs(who, place) }, [plainRow(who)]);
   }
   const { view, leagueId } = got;
-  const { value } = weekOfHis(who.name, view);
+  const { value } = weekOfHis(who, view);
   const note = gameOf(view);
-  const headline = playerHeadline(who.name, about, view);
+  const headline = playerHeadline(who, about, view);
   const under = besides(headline, view);
   const league = leagueId === "" ? null : lastLeague(place);
   return {

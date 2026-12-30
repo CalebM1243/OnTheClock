@@ -34,17 +34,20 @@ function Free(props: {
   const open = useOpenPlayer();
   const { free, better, side } = props.row;
   if (free === null) return null;
+  // Said after what is drawn, so a voice command for the words drawn still finds it.
   const words = (
     <>
       Best free {free.side.player.position}:{" "}
       <b data-better={better ? "" : undefined}>{free.points.toFixed(1)}</b>
+      <span class="ot-sr">
+        , {free.side.player.name} beside {side.player.name}
+      </span>
     </>
   );
-  const called = `${free.side.player.name} beside ${side.player.name}`;
   if (props.platform === "sleeper") {
     const ids = [side.player.playerId, free.side.player.playerId];
     return (
-      <a class="otl-bench-free" href={compareMore(ids)} aria-label={`Compare ${called}`}>
+      <a class="otl-bench-free" href={compareMore(ids)}>
         {words}
       </a>
     );
@@ -54,7 +57,6 @@ function Free(props: {
     <button
       type="button"
       class="otl-bench-free"
-      aria-label={`Open ${called}`}
       onClick={(e) => void open(free.side.player, e.currentTarget)}
     >
       {words}

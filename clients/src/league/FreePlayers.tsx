@@ -627,6 +627,30 @@ const answerOf = (read: FreeRead | null): FreePlayersAnswer | null =>
   read?.kind === "ok" ? read.answer : null;
 
 /** Give it the league as its `key`: another league starts again. */
+export interface FreeShown {
+  readonly answer: FreePlayersAnswer;
+  readonly order: FreeOrder;
+}
+
+/** The card's ref; with `wanted`, the card is brought into view once. */
+function useInView(wanted: boolean) {
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (wanted) card.current?.scrollIntoView?.({ block: "start" });
+  }, []);
+  return card;
+}
+
+function useTold(
+  every: FreePlayersAnswer | null,
+  order: FreeOrder,
+  onShown: ((shown: FreeShown) => void) | undefined,
+): void {
+  useEffect(() => {
+    if (every !== null) onShown?.({ answer: every, order });
+  }, [every, order]);
+}
+
 export function FreePlayers(
   props: Asking & {
     /** The players a move or a defense card above already suggests. */
@@ -636,6 +660,8 @@ export function FreePlayers(
     /** At the card's foot: the tab's fold, where no moves card holds it. */
     readonly foot?: ComponentChildren;
     readonly onOpenTab?: ((id: string) => void) | undefined;
+    /** Told the list of every position and the switch's choice, for the bench beside it. */
+    readonly onShown?: (shown: FreeShown) => void;
   },
 ): JSX.Element {
   // Asked for from a spot nobody on the bench fits: that position, still to play.
@@ -644,16 +670,13 @@ export function FreePlayers(
   const [position, setPosition] = useState<FreePosition | null>(asked?.position ?? wished);
   const [still, setStill] = useState(asked !== null);
   const look = useFinding();
-  const card = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (asked !== null || wished !== null) card.current?.scrollIntoView?.({ block: "start" });
-  }, []);
-  // One row is open at a time.
+  const card = useInView(asked !== null || wished !== null);
   const [opened, setOpened] = useState<string | null>(null);
   const { read, first, again } = useFree(props, position);
   const tabs: readonly (FreePosition | null)[] = [null, ...tabsOf(first)];
   // By the list of every position, so another tab never turns the order round by itself.
   const { order, buttons } = useOrder(answerOf(first) ?? answerOf(read), asked !== null);
+  useTold(answerOf(first), order, props.onShown);
   const choose = (tab: FreePosition | null): void => {
     setOpened(null);
     setPosition(tab);

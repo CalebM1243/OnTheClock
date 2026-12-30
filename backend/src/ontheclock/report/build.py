@@ -144,7 +144,7 @@ class MarketPick(DomainModel):
     position: Position | None
     pick_no: int | None = None
     adp: float
-    """The player's place on the platform's draft-position list."""
+    """The player's place on the draft-position list the report was made with."""
     paid: int | None = None
     """Auction only: the price paid."""
     expected_price: float | None = None
@@ -422,6 +422,25 @@ def _market(
             )
         )
     return out, picks
+
+
+def with_market(
+    report: DraftReport,
+    engine: DraftEngine,
+    names: Mapping[str, str],
+    adp: Mapping[str, float],
+) -> DraftReport:
+    """``report`` with its picks held against another list (#2918). No grade, chance or
+    order reads a list, so all of that stays. ``names``: as the projections spell them."""
+    context = engine.context
+    states = [state for state, _slot in _board_teams(engine) if state.entries]
+    markets, picked = _market(context, states, names, adp)
+    steals, reaches = _swings(context, states, picked)
+    market_of = {state.manager_id: at for state, at in zip(states, markets, strict=True)}
+    teams = tuple(
+        team.model_copy(update={"market": market_of[team.manager_id]}) for team in report.teams
+    )
+    return report.model_copy(update={"teams": teams, "steals": steals, "reaches": reaches})
 
 
 def _swings(

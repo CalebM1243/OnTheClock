@@ -14,6 +14,7 @@ import { MoneySheet, MoneyTag } from "./MoneyTag";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
 import { HandPart, useHandOff, type Hand } from "./hand-off";
+import { ClaimsWhose, MyClaims } from "./my-claims";
 import type { Pickup } from "./hand-steps";
 import {
   AllMarked,
@@ -22,6 +23,7 @@ import {
   isMarked,
   MarkNote,
   MarkedLeague,
+  whoseMarks,
   OneDefense,
   MarksContext,
   type MarkedJob,
@@ -34,7 +36,8 @@ import { FindPlayer } from "./FindPlayer";
 import { DropChoices, DropKnown, DropsLeague, type Known } from "./DropChoices";
 import { onHisBye } from "./seat-game";
 import type { Asking } from "./find-player";
-import { FreePlayers } from "./FreePlayers";
+import { FreePlayers, type FreeShown } from "./FreePlayers";
+import { YourBench } from "./YourBench";
 import { Followed } from "./Followed";
 import { CalmMark } from "./calm";
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
@@ -384,7 +387,9 @@ function marked(
   return (
     <OneDefense.Provider value={one}>
       <MarkedLeague {...marks} advice={advice} now={now}>
-        <SpotLineup.Provider value={lineup}>{page}</SpotLineup.Provider>
+        <ClaimsWhose.Provider value={whoseMarks(marks)}>
+          <SpotLineup.Provider value={lineup}>{page}</SpotLineup.Provider>
+        </ClaimsWhose.Provider>
       </MarkedLeague>
     </OneDefense.Provider>
   );
@@ -527,6 +532,7 @@ function QuietMoves(props: {
         <p class="otl-calm-words">
           {noMovesText(advice)} <MoveTags advice={advice} now={props.now} inline />
         </p>
+        <MyClaims advice={advice} now={props.now} />
       </div>
       {props.children}
     </section>
@@ -607,6 +613,7 @@ function MovesSection(props: {
       {marks !== null && all && <AllMarked count={marked.length} />}
       <DoneLines jobs={marked} />
       <GoLink go={props.go} onSet={props.onSet} plain={all} />
+      <MyClaims advice={advice} now={props.now} />
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
       {props.children}
     </section>
@@ -625,6 +632,33 @@ function leagueOf(card: JSX.Element | undefined): Asking | null {
 function FollowedHere(): JSX.Element | null {
   const league = useContext(DropsLeague);
   return league === null ? null : <Followed key={league.leagueId} asking={league} />;
+}
+
+/** "Your bench against the free players", under them and in their league. */
+function BenchHere(props: {
+  readonly advice: WaiverAdvice;
+  readonly shown: FreeShown;
+}): JSX.Element | null {
+  const league = useContext(DropsLeague);
+  if (league === null || league.platform === "yahoo") return null;
+  const { advice, shown } = props;
+  return (
+    <YourBench
+      answer={shown.answer}
+      order={shown.order}
+      starters={advice.starters}
+      played={advice.played}
+      platform={league.platform}
+    />
+  );
+}
+
+/** The bench's card, once the free players have said what yours are worth. */
+function useYourBench(advice: WaiverAdvice) {
+  const [shown, setShown] = useState<FreeShown | null>(null);
+  const mine = shown?.answer.mine?.length ?? 0;
+  const yours = shown === null || mine === 0 ? null : <BenchHere advice={advice} shown={shown} />;
+  return { onShown: setShown, yours };
 }
 
 /** "Drop someone else" under the first move, whose number is the one the list starts from
@@ -883,8 +917,10 @@ function PlayingView(props: {
   // On a phone the defense follows the moves; with a second column it stands beside them.
   const beside = useTwoColumns();
   const defense = !out && !quiet && <StreamSection advice={advice} />;
-  const [rosterBelow, rosterAside] = rosterPlace(advice, beside);
-  const { free, foot, find } = freeCards(props, advice, out, about);
+  const { onShown, yours } = useYourBench(advice);
+  const { free, foot, find } = freeCards(props, advice, out, about, onShown, yours);
+  // With your bench beside the free players, the roster's own card would say it twice.
+  const [rosterBelow, rosterAside] = rosterPlace(advice, beside, yours !== null);
   return (
     <div class="otl-wv">
       <div class="otl-wv-head">
@@ -931,8 +967,8 @@ function PlayingView(props: {
 
 /** The roster's card, under the moves in one column; with a second column it fills the side
  * one, as the moves and free players run long beside it. [below, aside]. */
-function rosterPlace(advice: WaiverAdvice, beside: boolean) {
-  const card = (
+function rosterPlace(advice: WaiverAdvice, beside: boolean, gone: boolean) {
+  const card = gone ? null : (
     <div class="otl-wv-roster">
       <RosterSection advice={advice} />
     </div>
@@ -948,6 +984,8 @@ function freeCards(
   advice: WaiverAdvice,
   out: boolean,
   about: JSX.Element,
+  onShown: (shown: FreeShown) => void,
+  yours: JSX.Element | null,
 ): {
   readonly free: JSX.Element | null;
   readonly foot: boolean;
@@ -956,11 +994,12 @@ function freeCards(
   const card = freeFor(cards, advice, out);
   if (card === null) return { free: null, foot: false, find: findFor(cards.find, advice, out) };
   const foot = nothingToClaim(advice);
-  const list = foot ? cloneElement(card, { foot: about }) : card;
+  const list = cloneElement(card, { onShown, ...(foot ? { foot: about } : {}) });
   return {
     free: (
       <>
         {list}
+        {yours}
         <FollowedHere />
       </>
     ),

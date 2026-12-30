@@ -39,8 +39,14 @@ ${CALM_CSS}
   .otl-row[data-lead] > .otl-job-right { flex: none; flex-direction: column; align-items: flex-end; text-align: right; }
 }
 @media ${WIDE_FROM} { .otl-row[data-lead] .otl-job-pts { font-size: var(--ot-text-display); } }
-.otl-bench-free { display: flex; align-items: center; min-height: 44px; width: fit-content; position: relative; z-index: 1; padding: 0; border: 0; background: transparent; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); }
+.otl-myclaims { margin: var(--ot-space-3) 0 0; }
+/* With nothing to claim it shares the sentence's row, so the free players stay on the first screen. */
+.otl-calm .otl-myclaims { flex: none; margin: 0 0 0 auto; }
+.otl-calm .otl-myclaims button { min-height: 44px; padding: 0 var(--ot-space-2); font-size: var(--ot-text-sm); }
+.otl-calm:has(.otl-myclaims) { margin-block: calc(-1 * var(--ot-space-1)); }
+.ots-card .otl-calm:has(.otl-myclaims) .otl-calm-words { line-height: 1.25; }
+.otl-bench-free { display: flex; align-items: center; column-gap: 0.25em; flex-basis: 100%; min-height: 44px; width: fit-content; position: relative; z-index: 1; padding: 0; border: 0; background: transparent; color: var(--ot-muted); font: inherit; font-size: var(--ot-text-sm); }
 a.otl-bench-free, button.otl-bench-free { text-decoration: underline; cursor: pointer; }
-.otl-bench-free b { margin-inline-start: 0.25em; color: var(--ot-text); font-variant-numeric: tabular-nums; }
+.otl-bench-free b { color: var(--ot-text); font-variant-numeric: tabular-nums; }
 .otl-bench-free b[data-better] { color: var(--ot-good); }
 `;

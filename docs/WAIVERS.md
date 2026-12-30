@@ -2292,3 +2292,23 @@ column sorts, a second press turns it round (`reverse=true`), and players withou
 both ways. Ownership is Sleeper's, for all Sleeper leagues, so it says "On Sleeper" for ESPN too. A
 finished season has no This week, bye or On Sleeper columns. On a phone the Use view's three figures
 stand under the name, and a team that has a player is its disc alone.
+
+## My claims (issue #3123)
+
+"My claims" in the moves card opens the waiver-night list: the suggested claims to start from,
+their order, bids and drops, and "only if I don't get ..." ties. It works out the most that
+could be spent and added from the lines alone, gives the steps to type into ESPN or Sleeper,
+and never makes a claim. The list is kept on the device by account, league and week. The code
+is `clients/src/league/claims-model.ts` and `ClaimsSheet.tsx`.
+
+Neither site's help says what becomes of two claims with the same drop, so the sheet says to
+check the order there. The roster's size and the league's smallest bid aren't sent with the
+waiver answer (its bytes are frozen until January's test), so those two warnings don't show yet.
+
+## Your bench against the free players (issue #3153)
+
+Under "Best free players", in the same switch: your bench, least first, each beside the best
+free player at his position, green where the free one has more. Starters and IR or taxi slots
+are folded. It takes the place of the roster card once the free players are read. The numbers
+come with the `/free` answer (`mine`, `best`), priced as the free list prices anyone, so the
+waiver advice itself is unchanged. It says nothing about whom to drop.

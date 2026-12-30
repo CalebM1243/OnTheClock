@@ -45,6 +45,7 @@ from ontheclock.board.mates import read as read_mates
 from ontheclock.board.notes import Look
 from ontheclock.draft_readings import DraftReadings
 from ontheclock.league_copies import Kind
+from ontheclock.practice.monday import MondayDraft
 from ontheclock.saved_league import SavedLeagues
 from ontheclock.story.shared import SharedStore
 from ontheclock.usage.features import Feature, name_of
@@ -437,10 +438,16 @@ def _imports(app: FastAPI, account_id: int, names: Names) -> Any:
 
 def _monday_mocks(app: FastAPI, account_id: int, names: Names) -> Any:
     kept = monday.get_store_of(app).everything(account_id)
+
+    def shown(draft: MondayDraft) -> Any:
+        changes = monday.changes_for(app, account_id, draft.changes)
+        seen = draft.model_copy(update={"changes": changes})
+        return seen.model_dump(mode="json", by_alias=True)
+
     return [
         {
             "league": follow.model_dump(mode="json", by_alias=True),
-            "drafts": [draft.model_dump(mode="json", by_alias=True) for draft in drafts],
+            "drafts": [shown(draft) for draft in drafts],
         }
         for follow, drafts in kept
     ]

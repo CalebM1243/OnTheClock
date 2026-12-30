@@ -34,19 +34,19 @@ export function worthLine(looks: readonly Look[]): boolean {
 }
 
 /** The looks in runs with nobody away for long inside one. */
-export function runsOf(looks: readonly Look[]): readonly (readonly Look[])[] {
+export function runsOf(looks: readonly Look[], away = AWAY_MS): readonly (readonly Look[])[] {
   const runs: Look[][] = [];
   for (const look of looks) {
     const run = runs.at(-1);
     const last = run?.at(-1);
-    if (run === undefined || last === undefined || look[0] - last[0] >= AWAY_MS) runs.push([look]);
+    if (run === undefined || last === undefined || look[0] - last[0] >= away) runs.push([look]);
     else run.push(look);
   }
   return runs;
 }
 
 /** Where a look stands in the drawing, as "x y": time across, the chance up. */
-function placer(looks: readonly Look[]): (look: Look) => string {
+export function placer(looks: readonly Look[]): (look: Look) => string {
   const first = looks[0]?.[0] ?? 0;
   const span = Math.max(1, (looks.at(-1)?.[0] ?? 0) - first);
   return ([when, value]) => {
@@ -58,18 +58,18 @@ function placer(looks: readonly Look[]): (look: Look) => string {
 
 /** The line's path: a stroke per run. A run of one look is a stroke of no length, which the
  * round line ends draw as a dot. */
-export function linePath(looks: readonly Look[]): string {
+export function linePath(looks: readonly Look[], away = AWAY_MS): string {
   const at = placer(looks);
-  return runsOf(looks)
+  return runsOf(looks, away)
     .map((run) => `M${run.map(at).join("L")}${run.length === 1 ? "h0" : ""}`)
     .join("");
 }
 
 /** The stretches nobody watched, from the last look before to the first after: drawn
  * dotted and faint, to carry the eye across without claiming what happened there. */
-export function awayPath(looks: readonly Look[]): string {
+export function awayPath(looks: readonly Look[], away = AWAY_MS): string {
   const at = placer(looks);
-  const runs = runsOf(looks);
+  const runs = runsOf(looks, away);
   return runs
     .slice(1)
     .map((run, index) => {
@@ -83,11 +83,15 @@ export function awayPath(looks: readonly Look[]): string {
 /** "Started 55% at 11:40 AM · low 31% at 2:15 PM · high 78% at 4:02 PM". The low and the
  * high are left out when they are where it started or where it is now, and the start when
  * the card already says it (`startSaid`: "up from 55% at 11:40 AM"). */
-export function lineWords(looks: readonly Look[], startSaid = false): string {
+export function lineWords(
+  looks: readonly Look[],
+  startSaid = false,
+  when: (at: number) => string = (at) => clock(new Date(at)),
+): string {
   const first = looks[0];
   const last = looks.at(-1);
   if (first === undefined || last === undefined) return "";
-  const said = (look: Look): string => `${chance(look[1])} at ${clock(new Date(look[0]))}`;
+  const said = (look: Look): string => `${chance(look[1])} at ${when(look[0])}`;
   const inner = looks.slice(1, -1);
   const ends = [pct(first[1]), pct(last[1])];
   const low = inner.reduce<Look | null>(
@@ -105,6 +109,37 @@ export function lineWords(looks: readonly Look[], startSaid = false): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** The drawing alone. `away`: a longer stretch than this had nobody looking. `marks`: times
+ * to tick across it. `turn`: the look to ring. */
+export function Drawing(props: {
+  readonly looks: readonly Look[];
+  readonly away?: number;
+  readonly marks?: readonly number[];
+  readonly turn?: Look | null;
+}): JSX.Element | null {
+  const { looks, away, turn } = props;
+  const last = looks.at(-1);
+  if (last === undefined) return null;
+  const at = placer(looks);
+  return (
+    <svg
+      class="otl-trail-line"
+      viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path class="otl-trail-even" d={`M0 ${HEIGHT / 2}H${WIDTH}`} />
+      {props.marks?.map((when) => (
+        <path key={when} class="otl-trail-mark" d={`M${at([when, 0])}v-8`} />
+      ))}
+      <path class="otl-trail-away" d={awayPath(looks, away)} />
+      <path class="otl-trail-path" d={linePath(looks, away)} />
+      {turn ? <path class="otl-trail-turn" d={`M${at(turn)}h0`} /> : null}
+      <path class="otl-trail-now" d={`M${at(last)}h0`} />
+    </svg>
+  );
+}
+
 /** The line and its words, or nothing while the looks aren't worth one. `small`: the Lineup
  * tab's card, which leaves the day's story to This week. */
 export function ChanceLine(props: {
@@ -115,22 +150,10 @@ export function ChanceLine(props: {
 }): JSX.Element | null {
   const { looks } = props;
   if (props.small === true || !worthLine(looks)) return null;
-  const last = looks.at(-1);
-  if (last === undefined) return null;
   const words = lineWords(looks, props.startSaid === true);
   return (
     <div class="otl-trail">
-      <svg
-        class="otl-trail-line"
-        viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-        preserveAspectRatio="none"
-        aria-hidden="true"
-      >
-        <path class="otl-trail-even" d={`M0 ${HEIGHT / 2}H${WIDTH}`} />
-        <path class="otl-trail-away" d={awayPath(looks)} />
-        <path class="otl-trail-path" d={linePath(looks)} />
-        <path class="otl-trail-now" d={`M${placer(looks)(last)}h0`} />
-      </svg>
+      <Drawing looks={looks} />
       {words !== "" && <p class="otl-trail-words">{words}</p>}
     </div>
   );

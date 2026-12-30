@@ -2,7 +2,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
-import { dropAt, moved } from "../src/board/MyListGroup";
+import { moved } from "../src/board/MyListGroup";
+import { dropAt } from "../src/ui/drop-at";
 import { notesFileText, orderToLoad, parseNotesFile } from "../src/board/notes-file";
 import type { BoardFetch } from "../src/board/load";
 import type { BoardOut, BoardPlayer, NoteOut } from "../src/core/api.gen";

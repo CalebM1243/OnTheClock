@@ -94,7 +94,7 @@ describe("the card", () => {
   it("says what the numbers count and links the two to Compare on Sleeper", () => {
     card("ahead", "sleeper");
     expect(screen.getByText("Points expected over the next 4 weeks, least first.")).toBeTruthy();
-    const link = screen.getByRole("link", { name: "Compare Player free beside Player low" });
+    const link = screen.getByRole("link", { name: /Player free beside Player low$/ });
     expect(link.getAttribute("href")).toBe("/app/start/?players=low.free");
   });
 

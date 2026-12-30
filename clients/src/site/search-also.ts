@@ -17,7 +17,7 @@ export const ALSO: Readonly<Record<string, string>> = {
     "set my lineup,start",
   [`${L}waivers`]:
     "faab,budget,waiver wire,free agents,add drop,watch list,watchlist,following,pick up," +
-    "who should i pick up,who should i drop,drop,add a player,waiver money,money left," +
+    "who should i pick up,who should i drop,who can i drop,worst player on my team,drop,add a player,waiver money,money left," +
     "how much money do i have left,when do waivers clear,who is available",
   [`${L}trade`]:
     "trade deadline,who should i trade for,is this trade fair,is this trade good," +

@@ -372,7 +372,7 @@ def _likely(report: dict[str, Any], picks: list[dict[str, int]]) -> list[dict[st
                     {
                         "name": clean(p.get("name", "")),
                         "position": p.get("position"),
-                        "average_pick": round(p["adp"], 1),
+                        "average_pick": round(p["adp"], 1) if p.get("adp") else None,
                         "chance_still_there": round(p[key], 2),
                     }
                     for p in there[:LIKELY]
