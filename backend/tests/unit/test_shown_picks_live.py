@@ -237,6 +237,7 @@ HOLDS_A_PICK = {
     "EarlyPlayer": {"averagePick", "lastAveragePick"},
     "LeaguePick": {"adp"},
     "MarketPick": {"adp"},
+    "Moved": {"fromPlace", "toPlace"},
     "PlayerOdds": {"adp"},
     "PracticePlayer": {"adp"},
     "Rookie": {"adp", "adpChange"},
@@ -251,7 +252,8 @@ def test_no_other_answer_holds_an_average_pick() -> None:
         named = {
             field
             for field in schema.get("properties", {})
-            if field.lower() in {"adp", "adpgap", "adpchange"} or "averagepick" in field.lower()
+            if field.lower() in {"adp", "adpgap", "adpchange", "fromplace", "toplace"}
+            or "averagepick" in field.lower()
         }
         if named:
             found[name] = named
