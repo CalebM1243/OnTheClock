@@ -83,6 +83,174 @@ function analysis(asked) {
     };
 }
 
+const KICKOFF = "2026-12-20T18:00:00Z";
+const waiverMan = (one, points, injury = null) => ({
+    ...one,
+    averaged: false,
+    counted: null,
+    injury,
+    perGame: points,
+    projected: points,
+    statusChanged: false,
+    updatedAt: null,
+});
+
+/** One man's own view: Bijan is hurt, Tuten free, everyone at home to Chicago. */
+function view(one) {
+    const team = TEAMS.find((each) => each.players.some((p) => p.playerId === one.playerId));
+    const status = team === undefined ? "free" : team.mine ? "yours" : "taken";
+    const owner = status === "taken" ? team.label : null;
+    const points = POINTS[one.playerId] ?? 5;
+    const hurt = one === MEN.bijan;
+    return {
+        ahead: {
+            addable: null,
+            inReserve: false,
+            laterWeeksSource: "Sleeper",
+            notes: [],
+            owner,
+            player: waiverMan(one, points, hurt ? "Questionable" : null),
+            projectionsAt: null,
+            status,
+            thisWeekSource: "Sleeper",
+            week: 15,
+            weeks: [{ week: 15, points, projected: true }],
+        },
+        bodyPart: hurt ? "Ankle" : null,
+        byeWeek: 8,
+        closed: null,
+        games: [],
+        matchup: {
+            home: true,
+            kickoff: KICKOFF,
+            opponent: "CHI",
+            over: false,
+            scored: null,
+            scoredAt: null,
+            started: false,
+        },
+        opponents: {},
+        owner,
+        playerId: one.playerId,
+        restPoints: 30,
+        restWeeks: 2,
+        season: null,
+        status,
+    };
+}
+
+function free(position) {
+    const rows = [
+        [MEN.tuten, 8.2, 31.5],
+        [MEN.chaseB, 7.1, 28.4],
+        [man("9999", "Ray Davis", "RB", "BUF"), 6.4, 19.9],
+        [man("9998", "Tyler Badie", "RB", "DEN"), 3.2, 9.1],
+    ];
+    return {
+        inPlay: false,
+        position,
+        positions: ["RB"],
+        projectionsAt: null,
+        week: 15,
+        weeks: 3,
+        players: rows.map(([one, points, ahead]) => ({
+            addable: "now",
+            ahead,
+            clearsFloor: null,
+            drop: null,
+            gain: null,
+            kickoff: KICKOFF,
+            player: waiverMan(one, points),
+            state: "ahead",
+            thisWeek: points,
+            toIr: null,
+        })),
+    };
+}
+
+const seatMan = (one, points) => ({
+    ...one,
+    counted: null,
+    high: points + 6,
+    low: points - 6,
+    injury: null,
+    kickoff: KICKOFF,
+    projected: points,
+});
+
+export const lineup = () => ({
+    around: undefined,
+    autoSubs: [],
+    bench: [seatMan(MEN.pacheco, 9.1), seatMan(MEN.kittle, 12.1)],
+    best: [
+        { slot: "RB", player: seatMan(MEN.gibbs, 19.4) },
+        { slot: "RB", player: seatMan(MEN.chaseB, 9.9) },
+    ],
+    changes: [],
+    closeCalls: [],
+    fine: true,
+    holes: [],
+    noOdds: null,
+    notes: [],
+    oddsBest: 0.58,
+    oddsIfTheyFix: null,
+    oddsSet: 0.58,
+    opponent: "Gridiron Gurus",
+    opponentId: "2",
+    opponentPoints: 104.2,
+    pointsBest: 109.7,
+    pointsSet: 109.7,
+    projectionsAt: null,
+    setSeats: [],
+    startersKnown: true,
+    team: "Your team",
+    teamId: "1",
+    upside: null,
+    week: 15,
+    weeklySource: "Sleeper",
+});
+
+const news = () => ({
+    days: 7,
+    missing: [],
+    today: "2026-12-19",
+    rows: [
+        ["2026-12-16", { kind: "injury", before: null, after: "Out" }],
+        ["2026-12-18", { kind: "injury", before: "Out", after: "Questionable" }],
+    ].map(([day, fact]) => ({
+        ...MEN.bijan,
+        day,
+        espnId: null,
+        facts: [fact],
+        known: true,
+    })),
+});
+
+const board = () => ({
+    adpDays: null,
+    adpSeason: null,
+    historyDays: 0,
+    listField: "adp_ppr",
+    passTd: 4,
+    picksFrom: "sleeper",
+    ppr: 1,
+    replacement: {},
+    researchUsed: false,
+    season: "2027",
+    source: null,
+    standsInFor: null,
+    superflex: false,
+    teams: 12,
+    unread: false,
+    players: [MEN.bijan, MEN.gibbs].map((one, at) => ({
+        ...one,
+        playerId: `sleeper:${one.playerId}`,
+        valueRank: at + 1,
+        value: 90 - at,
+        points: 300,
+    })),
+});
+
 /** What the server says, or null for an address no question needs. */
 export function askAnswer(url, body) {
     const { pathname, searchParams } = new URL(url);
@@ -135,6 +303,13 @@ export function askAnswer(url, body) {
             owner: null,
         };
     }
+    const his = /\/players\/(\d+)$/.exec(pathname)?.[1];
+    const him = Object.values(MEN).find((one) => one.playerId === his);
+    if (him !== undefined) return view(him);
+    if (pathname.endsWith("/free")) return free(searchParams.get("position"));
+    if (pathname.endsWith("/lineup")) return lineup();
+    if (pathname.endsWith("/today")) return news();
+    if (pathname.endsWith("/api/v1/board")) return board();
     if (pathname.endsWith("/owners"))
         return { known: true, readAt: null, players: { 11199: { status: "yours", team: null } } };
     return null;

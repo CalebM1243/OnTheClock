@@ -96,12 +96,16 @@ describe("the words", () => {
 
 describe("the page", () => {
   const titles = (): string[] =>
-    screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent ?? "");
+    screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent ?? "");
 
   it("groups in order, names the opponent, and leads to Lineup", () => {
     let opened = 0;
     render(<HurtView found={FOUND} now={NOW} onLineup={() => (opened += 1)} />);
     expect(titles()).toEqual(["On your team", "This week's opponent: Rex", "Free"]);
+    // The page's title is not said again; focus lands on the part named after it (#3080).
+    expect(screen.queryByRole("heading", { name: "Who is hurt" })).toBeNull();
+    const part = screen.getByRole("region", { name: "Who is hurt" });
+    expect(part.hasAttribute("data-page-heading")).toBe(true);
     expect(screen.getByText("BUF · QB · Knee")).toBeTruthy();
     const report = screen.getByRole("link", { name: /^Practice report/ });
     expect(report.getAttribute("href")).toBe("/app/injuries/");

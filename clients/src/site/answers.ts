@@ -5,9 +5,8 @@
  */
 import type { PlayerAnswer, SwapAnswer, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
 import { unratedWords } from "../core/idp";
-import { loadRemembered } from "../dashboard/remembered";
-import { ESPN_CHOICE_KEY, chosenLeague, loadPlatform, type Platform } from "../league/choice";
-import { findPlayer, type Asking } from "../league/find-player";
+import { timeOf, type TimeOfYear } from "../league/kickoff";
+import { findPlayer } from "../league/find-player";
 import { dayAndTime, howToAdd } from "../league/move-row";
 import { confidenceLine, verdictWords } from "../league/trade-words";
 import { writeKept } from "../league/trade-kept";
@@ -17,45 +16,28 @@ import { askStart, toAddress, type Choice, type StartPlayer } from "../start/loa
 import { expected, gameLine, verdict as startVerdict, WHY } from "../start/words";
 import { leaveTrade } from "../tradecheck/carry";
 import { checkTrade, requestBody, verdict as tradeVerdict } from "../tradecheck/load";
-import type { PicPlayer } from "../ui/PlayerPic";
-import type { Question } from "./ask";
-import type { BrowserStore } from "./browser-store";
+import {
+  bestFree,
+  failed,
+  inLeague,
+  lastLeague,
+  LEAGUE,
+  leaguePage,
+  NO_LEAGUE,
+  notHere,
+  plainRow,
+  SIGN_IN,
+  tokenOf,
+  type AskPlace,
+  type League,
+  type Told,
+  type ToldRow,
+} from "./answer-parts";
+import type { About, FreeSpot } from "./ask";
 import type { FoundName } from "./find-names";
 import { loadSetupWithLeague } from "./league-link";
 import { TRADE_CHECK } from "./links-to";
 import { loadOwners } from "./owners";
-
-/** What the answers need of the page, handed in by Answer.tsx. */
-export interface AskPlace {
-  readonly store: BrowserStore;
-  /** This tab's own store: a trade on its way to Trades. */
-  readonly tab: BrowserStore | Storage;
-  readonly fetch: typeof fetch;
-  readonly serverUrl: string;
-}
-
-/** One man of the answer: his number where the page gives one, and a few words. */
-export interface ToldRow {
-  readonly player: PicPlayer & { readonly name: string };
-  readonly points?: string;
-  readonly note?: string;
-}
-
-export interface Told {
-  readonly headline: string;
-  readonly detail?: string;
-  readonly rows: readonly ToldRow[];
-  /** A read failed: ask again next time. */
-  readonly failed?: true;
-  /** The league it is about. */
-  readonly league?: string;
-  readonly go: {
-    readonly label: string;
-    readonly href: string;
-    /** Fills in the page before it opens. */
-    readonly before?: () => void;
-  };
-}
 
 /** A question with every name settled on one man. */
 export type Settled =
@@ -66,86 +48,11 @@ export type Settled =
       readonly get: readonly FoundName[];
     }
   | { readonly kind: "drop"; readonly drop: FoundName; readonly add: FoundName }
-  | { readonly kind: "owner"; readonly who: FoundName };
-
-/** The kinds this file answers. */
-export type Answerable = Extract<Question, { kind: Settled["kind"] }>;
-
-const LEAGUE = "/app/league/";
-const leaguePage = (tab: string): string => `${LEAGUE}#${tab}`;
-
-interface League extends Asking {
-  readonly name: string | undefined;
-}
-
-const tokenOf = (place: AskPlace): string => loadRemembered(place.store).token;
-
-/** The league opened last; null when none was chosen. */
-function lastLeague(place: AskPlace): League | null {
-  const { store, serverUrl } = place;
-  const platform: Platform = loadPlatform(store);
-  const chosen = chosenLeague(store, platform);
-  const leagueId = platform === "espn" ? store.getItem(ESPN_CHOICE_KEY) : chosen?.leagueId;
-  if (leagueId === null || leagueId === undefined) return null;
-  const { source } = loadSetupWithLeague(store);
-  const named = source.kind !== "typed" && source.id === leagueId ? source.name : undefined;
-  return {
-    fetch: place.fetch,
-    serverUrl,
-    token: tokenOf(place),
-    platform,
-    leagueId,
-    username: chosen?.username ?? null,
-    name: chosen?.name ?? named,
-  };
-}
-
-/** The league an answer is about: with another one opened, the question is a new one. */
-export const leagueAsked = (place: AskPlace): string => {
-  const league = lastLeague(place);
-  return league === null ? "" : `${league.platform}:${league.leagueId}`;
-};
-
-const inLeague = (league: League): { readonly league?: string } =>
-  league.name === undefined ? {} : { league: league.name };
-
-const NO_LEAGUE: Told = {
-  headline: "Choose your league first.",
-  detail: "This answer comes from your league's rosters.",
-  rows: [],
-  go: { label: "Open League", href: LEAGUE },
-};
-
-/** Our server prices pickups in Sleeper and ESPN leagues only. */
-const notHere = (league: League): Told | null =>
-  league.platform !== "yahoo"
-    ? null
-    : {
-        headline: "We can answer this for Sleeper and ESPN leagues only.",
-        rows: [],
-        ...inLeague(league),
-        go: { label: "Open League", href: LEAGUE },
-      };
-
-const SIGN_IN: Told = {
-  headline: "Sign in to see the answer.",
-  rows: [],
-  go: { label: "Sign in", href: LEAGUE },
-};
-
-/** Said when a read fails: the page's own words, and the page to try there. */
-const failed = (
-  message: string | undefined,
-  go: Told["go"],
-  rows: readonly ToldRow[] = [],
-): Told => ({
-  headline: message ?? "We couldn't get the answer just now.",
-  rows,
-  go,
-  failed: true,
-});
-
-const plainRow = (player: FoundName): ToldRow => ({ player });
+  | { readonly kind: "owner"; readonly who: FoundName }
+  | { readonly kind: "player"; readonly who: FoundName; readonly about: About }
+  | { readonly kind: "free"; readonly position: FreeSpot }
+  | { readonly kind: "game" }
+  | { readonly kind: "news"; readonly who: FoundName };
 
 // ---- Who to start -------------------------------------------------------------------
 
@@ -158,6 +65,17 @@ function startRow(one: StartPlayer, known: readonly FoundName[]): ToldRow {
     note: one.why === null ? gameLine(one, dayAndTime) : WHY[one.why],
   };
 }
+
+/** With all of them at one position, who else there is; and what is new about the first. */
+function afterStart(who: readonly FoundName[]): readonly string[] {
+  const [first] = who;
+  if (first === undefined) return [];
+  const same = who.every((one) => one.position === first.position);
+  return [...(same ? bestFree(first.position) : []), `${first.name} news`];
+}
+
+/** The months leagues draft in: who to start is who to draft. */
+const BEFORE_WEEK_ONE: ReadonlySet<TimeOfYear> = new Set(["off", "august"]);
 
 async function start(who: readonly FoundName[], place: AskPlace): Promise<Told> {
   const setup = loadSetupWithLeague(place.store);
@@ -172,12 +90,17 @@ async function start(who: readonly FoundName[], place: AskPlace): Promise<Told> 
   if (got.kind === "needs-key") return SIGN_IN;
   if (got.kind === "problem") return failed(got.message, go, who.map(plainRow));
   const { week, message, players } = got.value;
+  if (week === null && BEFORE_WEEK_ONE.has(timeOf(Date.now()))) {
+    const { draftFirst } = await import("./answers-more");
+    return draftFirst(who, setup, place);
+  }
   if (week === null) return failed(message ?? undefined, go, who.map(plainRow));
   const said = startVerdict(players);
   return {
     headline: said.headline,
     ...(said.detail === "" ? {} : { detail: said.detail }),
     rows: players.map((one) => startRow(one, who)),
+    next: afterStart(who),
     go,
   };
 }
@@ -268,6 +191,7 @@ async function leagueTrade(
   const go = {
     label: "Open in Trades",
     href: leaguePage("trade"),
+    again: true as const,
     before: () =>
       writeKept(place.tab, `${platform}:${leagueId}`, {
         teamA: trade.teamA,
@@ -364,7 +288,8 @@ async function drop(out: FoundName, into: FoundName, place: AskPlace): Promise<T
       ? { label: "Open Waivers", href: leaguePage("waivers") }
       : hisView(got.add.playerId, into.name);
   if (got === null) return { ...failed(undefined, go, rows), ...inLeague(league) };
-  return { ...swapWords(got), rows, ...inLeague(league), go };
+  const next = [...bestFree(into.position), `${into.name} news`];
+  return { ...swapWords(got), rows, next, ...inLeague(league), go };
 }
 
 /** Where he is, in one sentence. */
@@ -400,6 +325,10 @@ async function owner(who: FoundName, place: AskPlace): Promise<Told> {
   return {
     ...whereWords(got.answer),
     rows: [plainRow(who)],
+    next: [
+      `When does ${who.name} play?`,
+      ...(got.answer.status === "free" ? bestFree(who.position) : []),
+    ],
     ...about,
     go: hisView(player.playerId, player.name),
   };
@@ -428,7 +357,12 @@ export async function answerTo(question: Settled, place: AskPlace): Promise<Told
     if (question.kind === "start") return await start(question.who, place);
     if (question.kind === "trade") return await trade(question.give, question.get, place);
     if (question.kind === "drop") return await drop(question.drop, question.add, place);
-    return await owner(question.who, place);
+    if (question.kind === "owner") return await owner(question.who, place);
+    const more = await import("./answers-more");
+    if (question.kind === "player") return await more.player(question.who, question.about, place);
+    if (question.kind === "free") return await more.free(question.position, place);
+    if (question.kind === "news") return await more.news(question.who, place);
+    return await more.game(place);
   } catch {
     return failed(undefined, { label: "Open League", href: LEAGUE });
   }
