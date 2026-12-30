@@ -91,6 +91,16 @@ const DRAWINGS: Record<string, readonly Part[]> = {
     "M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6",
     { tag: "rect", x: "6", y: "14", width: "12", height: "8", rx: "1" },
   ],
+  "arrow-up": ["m5 12 7-7 7 7", "M12 19V5"],
+  "arrow-down": ["M12 5v14", "m19 12-7 7-7-7"],
+  "grip-vertical": [
+    { tag: "circle", cx: "9", cy: "12", r: "1" },
+    { tag: "circle", cx: "9", cy: "5", r: "1" },
+    { tag: "circle", cx: "9", cy: "19", r: "1" },
+    { tag: "circle", cx: "15", cy: "12", r: "1" },
+    { tag: "circle", cx: "15", cy: "5", r: "1" },
+    { tag: "circle", cx: "15", cy: "19", r: "1" },
+  ],
   timer: ["M10 2h4", "m12 14 3-3", { tag: "circle", cx: "12", cy: "14", r: "8" }],
 } as const;
 
@@ -123,6 +133,9 @@ export type IconName =
   | "triangle-alert"
   | "printer"
   | "timer"
+  | "arrow-up"
+  | "arrow-down"
+  | "grip-vertical"
   | "star";
 
 export const ICON_NAMES = Object.keys(DRAWINGS) as readonly IconName[];

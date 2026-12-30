@@ -170,8 +170,11 @@ export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
 .otl-trail-path { stroke: var(--ot-meter); stroke-width: 2; }
 .otl-trail-away { stroke: var(--ot-meter); stroke-width: 2; stroke-dasharray: 0.1 6; opacity: 0.6; }
 .otl-trail-now { stroke: var(--ot-meter); stroke-width: 8; }
+.otl-trail-mark { stroke: var(--ot-muted); stroke-width: 1; }
+.otl-trail-turn { stroke: var(--ot-accent-mark); stroke-width: 12; }
+.otl-kept > summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; font-size: var(--ot-text-sm); cursor: pointer; }
 .otl-match[data-old] .otl-trail-line { filter: grayscale(1); opacity: 0.55; }
-@media (forced-colors: active) { .otl-trail-path, .otl-trail-now { stroke: CanvasText; } .otl-trail-even { stroke: GrayText; } }
+@media (forced-colors: active) { .otl-trail-path, .otl-trail-now, .otl-trail-turn { stroke: CanvasText; } .otl-trail-even { stroke: GrayText; } }
 .otl-match .otl-standing { margin: var(--ot-space-2) 0 0; color: var(--ot-text); font-weight: 600; }
 .otl-match .otl-chance > :first-child { border-radius: var(--ot-radius-sm) 0 0 var(--ot-radius-sm); }
 .ots-card .otl-odds-line strong { display: inline-block; margin-right: var(--ot-space-1); font-family: var(--ot-font-head); font-size: var(--ot-text-title); line-height: 1; color: var(--ot-accent-text); }

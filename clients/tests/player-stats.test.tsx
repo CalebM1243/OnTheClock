@@ -4,9 +4,9 @@
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { PlayerStatsOut, StatRowOut } from "../src/core/api.gen";
+import type { MoreOut, PlayerStatsOut, StatRowOut } from "../src/core/api.gen";
 import { queryOf, START, viewOf } from "../src/playerstats/address";
-import { COLUMNS, csvOf, filtered, groupsFor, sorted } from "../src/playerstats/columns";
+import { COLUMNS, csvOf, filtered, groupsFor, sorted, valueOf } from "../src/playerstats/columns";
 import { statsPath } from "../src/playerstats/load";
 import { questionOf, StatsApp } from "../src/playerstats/StatsApp";
 import { PAGE, tint } from "../src/playerstats/Table";
@@ -117,7 +117,7 @@ describe("sorting and filtering", () => {
   it("sorts every column both ways, the unknown last", () => {
     for (const column of COLUMNS) {
       for (const dir of ["up", "down"] as const) {
-        const values = sorted(rows, column.key, dir).map((r) => r[column.key]);
+        const values = sorted(rows, column.key, dir).map((r) => valueOf(r, column.key));
         const known = values.filter((v) => v !== null);
         expect(values.slice(0, known.length)).toEqual(known);
         expect(known).toEqual([...known].sort((a, b) => (dir === "up" ? a - b : b - a)));
@@ -241,5 +241,83 @@ describe("the page", () => {
     const fetch = () => Promise.resolve({ status: 401, json: () => Promise.resolve({}) });
     render(<StatsApp serverUrl="https://x.test" storage={store()} fetch={fetch} />);
     await screen.findByText("Sign in to see player stats");
+  });
+});
+
+const extra = (given: Partial<MoreOut> = {}): MoreOut => ({
+  recFirstDowns: 4,
+  rushFirstDowns: 8,
+  drops: 1,
+  brokenTackles: 3,
+  afterContact: 90,
+  sacks: null,
+  catchDepth: -1.5,
+  yacCatch: 6,
+  yardsTarget: 7,
+  yardsCarry: 4.3,
+  yardsAttempt: null,
+  completionRate: null,
+  tdRate: null,
+  intRate: null,
+  targetShare: 12.5,
+  carryShare: 55,
+  few: [],
+  ...given,
+});
+
+describe("the More numbers", () => {
+  const withMore = (more: Partial<PlayerStatsOut> = {}): PlayerStatsOut =>
+    stats({
+      players: [
+        row(1, { more: extra({ yardsCarry: 4 }) }),
+        row(2, { more: extra({ yardsCarry: 9, few: ["carries"] }) }),
+        row(3, { more: extra({ yardsCarry: 5 }) }),
+      ],
+      moreFrom: 2022,
+      ...more,
+    });
+
+  it("asks only when it is on, and for the chart", () => {
+    expect(statsPath(questionOf(START, store(), null))).not.toContain("more");
+    expect(statsPath(questionOf({ ...START, more: true }, store(), null))).toContain("more=1");
+    expect(statsPath(questionOf({ ...START, chart: true }, store(), null))).toContain("more=1");
+  });
+
+  it("is kept in the address", () => {
+    expect(queryOf({ ...START, more: true })).toBe("?more=1");
+    expect(viewOf("?more=1&sort=yardsCarry")).toMatchObject({ more: true, sort: "yardsCarry" });
+    expect(queryOf(START)).toBe("");
+  });
+
+  it("puts a rate of few tries after the others, either way", () => {
+    const rows = withMore().players;
+    expect(sorted(rows, "yardsCarry", "down").map((r) => r.playerId)).toEqual(["3", "1", "2"]);
+    expect(sorted(rows, "yardsCarry", "up").map((r) => r.playerId)).toEqual(["1", "3", "2"]);
+  });
+
+  it("saves the columns on show", () => {
+    const [head, first] = csvOf([row(1, { more: extra() })], "WR", true).split("\n");
+    expect(head).toContain("Share of team's throws");
+    expect(head).not.toContain("Receiving touchdowns");
+    expect(first).toContain("12.5");
+    expect(first).toContain("-1.5");
+  });
+
+  it("swaps the columns on a press, and explains the sorted one", async () => {
+    page(withMore(), "?position=RB");
+    await screen.findByRole("table");
+    press("More");
+    fireEvent.click(await screen.findByRole("button", { name: "Rushing Yards a carry" }));
+    expect(screen.getByText("Yards a carry: Rushing yards for each carry.", { exact: false }));
+    expect(names()).toEqual(["Player 3", "Player 1", "Player 2"]);
+    expect(document.querySelectorAll("td[data-few]")).toHaveLength(1);
+    expect(document.body.textContent).toContain("4.0");
+  });
+
+  it("says when an old season has no More numbers", async () => {
+    page(stats({ source: "best", moreFrom: 2022 }), "?more=1&sort=yardsCarry&season=2001");
+    await screen.findByRole("table");
+    expect(document.body.textContent).toContain("More numbers start in 2022.");
+    expect(screen.queryByRole("button", { name: "Rushing Yards a carry" })).toBeNull();
   });
 });

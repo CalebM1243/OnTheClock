@@ -20,6 +20,8 @@ export interface View {
   readonly min: number | null;
   readonly who: Who;
   readonly q: string;
+  /** The "More" numbers in place of the basic ones. */
+  readonly more: boolean;
   /** The chart in place of the table. */
   readonly chart: boolean;
   /** The chart's numbers across and up (chart.ts `MEASURES`). */
@@ -46,6 +48,7 @@ export const START: View = {
   min: null,
   who: "all",
   q: "",
+  more: false,
   chart: false,
   x: "targets",
   y: "points",
@@ -98,6 +101,7 @@ export function viewOf(search: string): View {
     min: number(got.get("min"), -1000, 100_000),
     who: oneOf(["mine", "free"], got.get("who")) ?? START.who,
     q: (got.get("q") ?? "").slice(0, 60),
+    more: got.get("more") === "1",
     ...chartOf(got),
     player: got.get("player")?.slice(0, 60) ?? null,
   };
