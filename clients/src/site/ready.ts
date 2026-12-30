@@ -547,6 +547,16 @@ function listItem(listed: number): Item {
 /** Rounds with a player that make a plan. */
 const PLANNED = 3;
 
+function plannedSoFar(planned: number, auction: boolean): string {
+  if (planned === 0)
+    return auction
+      ? "choose what to spend on each roster spot, and on whom."
+      : "choose who to take in each round.";
+  return auction
+    ? `${planned} roster ${planned === 1 ? "spot has" : "spots have"} a player so far. Choose for at least ${PLANNED}.`
+    : `${planned} ${planned === 1 ? "round" : "rounds"} planned so far. Plan at least ${PLANNED}.`;
+}
+
 /** A plan is one a league. Worth making, not needed. */
 function planItem(planned: number, auction: boolean): Item {
   const href = "/app/board/#my-plan";
@@ -562,11 +572,7 @@ function planItem(planned: number, auction: boolean): Item {
         optional: true,
         task: auction ? "Plan your money" : "Plan your picks",
         // Started and still open: say what is missing, or it looks as if the picks were lost.
-        text: auction
-          ? "Choose what to spend on each roster spot, and on whom."
-          : planned === 0
-            ? "Optional: choose who to take in each round."
-            : `Optional: ${planned} ${planned === 1 ? "round" : "rounds"} planned so far. Plan at least ${PLANNED}.`,
+        text: `Optional: ${plannedSoFar(planned, auction)}`,
         link: { href, label: "Plan" },
       };
 }

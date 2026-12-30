@@ -1393,6 +1393,18 @@ describe("buildView: the player on the block", () => {
       });
     });
 
+    it("says the same after a sale, while the sheet is from before it", () => {
+      const base = auctionState({ onBlock: null });
+      const live = structuredClone(base.live!);
+      Object.assign(live.snapshot, { version: live.snapshot.version + 1 });
+      expect(onBlock(up({ playerId: "zz", bid: 1 }, { ...base, live }))).toMatchObject({
+        ...none,
+        stranger: "Next player up",
+        headline: "Working out his price…",
+        detail: "",
+      });
+    });
+
     it("says a league with defenders doesn't rate him, and what is still needed", () => {
       expect(card(null, false, spots, { DB: 1, IDP_FLEX: 1 })).toMatchObject({
         ...none,

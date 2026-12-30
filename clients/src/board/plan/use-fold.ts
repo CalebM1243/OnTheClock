@@ -5,8 +5,12 @@ import type { TextStore } from "../../dashboard/remembered";
 
 const FOLDED = "ot:plan-folded";
 
-export function useFold(storage: TextStore): readonly [boolean, () => void] {
-  const [folded, setFolded] = useState(() => storage.getItem(FOLDED) === "1");
+/** `short`: how it starts on a short screen, until the person folds or opens it. */
+export function useFold(storage: TextStore, short = false): readonly [boolean, () => void] {
+  const [folded, setFolded] = useState(() => {
+    const kept = storage.getItem(FOLDED);
+    return kept === null ? short && isShort() : kept === "1";
+  });
   const fold = (): void => {
     setFolded(!folded);
     try {
@@ -17,3 +21,7 @@ export function useFold(storage: TextStore): readonly [boolean, () => void] {
   };
   return [folded, fold];
 }
+
+/** A phone with the browser's own bars showing. */
+const isShort = (): boolean =>
+  typeof window.matchMedia === "function" && window.matchMedia("(max-height: 700px)").matches;

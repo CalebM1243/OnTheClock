@@ -269,6 +269,8 @@ function usePick(
     const amount = dollars(most, auction.maxBid);
     if (amount === null || amount < 1) {
       setProblem(`First say the most you'll pay: $1 to $${auction.maxBid}.`);
+      // From down in the long list, the message and the box are out of sight.
+      document.querySelector<HTMLElement>(".otp-putup input")?.focus();
       return;
     }
     send(() => nominate(api, draft.draftId, player.playerId, amount));

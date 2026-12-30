@@ -107,6 +107,9 @@ function Advice(props: AdviceProps): JSX.Element {
         saveTag={props.save}
         onChooseSlot={() => undefined}
         onRetry={() => client?.retry()}
+        underAdvice={(view, state) =>
+          planCard({ serverUrl, token: props.token }, state, view, slot)
+        }
         below={(view, state) => {
           const same = {
             api: props.api,
@@ -118,7 +121,6 @@ function Advice(props: AdviceProps): JSX.Element {
           const { auto, alone } = props.session;
           return (
             <>
-              {planCard({ serverUrl, token: props.token }, state, view, slot)}
               <Tell view={view} state={state} draft={props.draft} onTell={props.session.tell} />
               <Autopilot
                 {...same}
