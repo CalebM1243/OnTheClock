@@ -99,6 +99,7 @@ function forgetLines(store: Store): void {
   keep("ontheclock.league.rivalry-team.v1", byId);
   keep("ontheclock.league.chance.v1", (name) => !name.startsWith("yahoo|"));
   keep("ontheclock.league.done.v1", () => true);
+  keep("ontheclock.league.claims.v1", () => true);
 }
 
 /** What the last read of a Yahoo league gave the draft prep pages (site/last-read.ts). */
