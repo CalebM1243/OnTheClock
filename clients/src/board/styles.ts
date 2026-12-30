@@ -149,6 +149,7 @@ ${PLAN_TO_CSS}
 .otb-link { background: none; border: 0; padding: 0 var(--ot-space-2); min-height: 44px; min-width: 44px; color: var(--ot-link); text-decoration: underline; cursor: pointer; font: inherit; }
 .otb-call { color: var(--ot-accent-text); font-variant-numeric: tabular-nums; }
 .otb-calls .otb-link { margin: -12px 0; }
+@media (max-width: 700px) { .otb-callword { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 .otb-callmark { flex: none; color: var(--ot-accent-text); font-size: var(--ot-text-xs); }
 .otb-tag-target { color: var(--ot-accent-text); background: var(--ot-accent-bg); }
 .otb-tag-avoid { color: var(--ot-bad); background: var(--ot-bad-bg); }

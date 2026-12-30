@@ -9,7 +9,9 @@ export function CallBadge({ player }: { readonly player: Called }): JSX.Element 
   if (player.call === undefined) return null;
   return (
     <span class="otb-badge otb-call" title={callWords(player.call)}>
-      <span aria-hidden="true">◆ </span>Yours: {bothPoints(player)}
+      <span aria-hidden="true">◆ </span>
+      <span class="otb-callword">Yours: </span>
+      {bothPoints(player)}
       <span class="otb-sr"> points</span>
     </span>
   );
