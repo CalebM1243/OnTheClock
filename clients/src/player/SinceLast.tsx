@@ -11,6 +11,7 @@ import { LOAD_TIMEOUT_MS, request } from "../league/load";
 import { loadSetup } from "../site/league-setup";
 import { clubOf } from "../teams/clubs";
 import { loadSeasons, type PastPlace } from "./EarlierSeasons";
+import { keepSince } from "./since-season";
 
 // Here, not with the sheet's styles: it comes with this script.
 const CSS = `
@@ -144,6 +145,10 @@ export function SinceLast(props: {
     // It adds to the view: without it, the rest is all there.
     void loadSince(props.at, props.playerId).then(
       (got) => {
+        if (got !== null && props.at.leagueId === "") {
+          const words = got.lines.map((line) => SAY[line.kind](line).words);
+          keepSince(props.playerId, words);
+        }
         if (live) setHeld(got);
       },
       () => undefined,

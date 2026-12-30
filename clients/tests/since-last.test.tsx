@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SinceLine } from "../src/core/api.gen";
 import { loadSince, SinceLast } from "../src/player/SinceLast";
-import { offSeason } from "../src/player/since-season";
+import { heldSince, offSeason } from "../src/player/since-season";
 
 afterEach(cleanup);
 
@@ -112,6 +112,17 @@ describe("Since last season", () => {
     await vi.waitFor(() => expect(asked).toHaveLength(1));
     expect(asked[0]).toContain("/players/7/since-last-season?scoring=");
     expect(screen.queryByText("Since last season")).toBeNull();
+  });
+
+  it("keeps its first two lines for the card under a mouse", async () => {
+    const { at } = place("", [LAST, line("age", { age: 31 }), line("missed", { games: 6 })]);
+    render(<SinceLast at={at} playerId="42" />);
+    await screen.findByText(/WR12 in 15 games/);
+    expect(heldSince("sleeper:42")).toEqual([
+      "WR12 in 15 games, 14.2 points a game",
+      "31 when the season starts",
+    ]);
+    expect(heldSince("43")).toEqual([]);
   });
 
   it("is off while a season is played", () => {
