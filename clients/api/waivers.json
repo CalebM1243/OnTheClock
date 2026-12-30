@@ -1796,6 +1796,105 @@
     ]
    }
   },
+  "/api/v1/players/{player_id}/since-last-season": {
+   "get": {
+    "description": "``platform``: whose number ``player_id`` is.",
+    "operationId": "since_last_season_api_v1_players__player_id__since_last_season_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "platform",
+      "required": false,
+      "schema": {
+       "default": "sleeper",
+       "enum": [
+        "sleeper",
+        "espn"
+       ],
+       "title": "Platform",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "half",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "passTd",
+      "required": false,
+      "schema": {
+       "default": 4,
+       "enum": [
+        4,
+        6
+       ],
+       "title": "Passtd",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tePremium",
+      "required": false,
+      "schema": {
+       "default": 0.0,
+       "maximum": 2.0,
+       "minimum": 0.0,
+       "title": "Tepremium",
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SinceLastSeason"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Since Last Season",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/rankings": {
    "get": {
     "description": "Who is expected to score most, in the scoring asked for.",
@@ -7874,6 +7973,258 @@
     "player"
    ],
    "title": "SeatOut",
+   "type": "object"
+  },
+  "SinceLastSeason": {
+   "additionalProperties": false,
+   "properties": {
+    "lines": {
+     "items": {
+      "$ref": "#/components/schemas/SinceLine"
+     },
+     "title": "Lines",
+     "type": "array"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "season": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Season"
+    }
+   },
+   "required": [
+    "playerId"
+   ],
+   "title": "SinceLastSeason",
+   "type": "object"
+  },
+  "SinceLine": {
+   "additionalProperties": false,
+   "description": "One fact. ``kind`` says which of the other fields it has.",
+   "properties": {
+    "age": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Age"
+    },
+    "before": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Before"
+    },
+    "beforeTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Beforeteam"
+    },
+    "college": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "College"
+    },
+    "days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Days"
+    },
+    "games": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Games"
+    },
+    "injury": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Injury"
+    },
+    "kind": {
+     "enum": [
+      "last_season",
+      "rookie",
+      "no_club",
+      "new_club",
+      "new_quarterback",
+      "ending",
+      "average_pick",
+      "work_left",
+      "added",
+      "missed",
+      "age"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Name"
+    },
+    "now": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Now"
+    },
+    "perGame": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pergame"
+    },
+    "pick": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pick"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "rank": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Rank"
+    },
+    "round": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Round"
+    },
+    "share": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Share"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    },
+    "what": {
+     "anyOf": [
+      {
+       "enum": [
+        "targets",
+        "carries",
+        "throws"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "What"
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "title": "SinceLine",
    "type": "object"
   },
   "SleeperLeagueFormat": {
