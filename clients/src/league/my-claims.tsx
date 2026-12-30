@@ -9,6 +9,7 @@ import type { WaiverAdvice } from "../core/api.gen";
 import type { KeepersFetch } from "../keepers/ask";
 import { part } from "../site/later";
 import { DropsLeague } from "./DropChoices";
+import { OnlyPages } from "./limit";
 import type { Asking } from "./find-player";
 import { ageText } from "./load";
 import type { Whose } from "./marked-done";
@@ -79,6 +80,9 @@ export function MyClaims(props: {
   const whose = useContext(ClaimsWhose);
   const league = useContext(DropsLeague);
   const [open, setOpen] = useState(false);
+  // The sample league asks the server nothing, and the sheet would.
+  const sample = useContext(OnlyPages) !== null;
+  if (sample) return null;
   if (whose === null || whose.who === null || league === null) return null;
   if (league.platform === "yahoo" || !claimable(props.advice)) return null;
   return (

@@ -531,8 +531,8 @@ function QuietMoves(props: {
         <p class="otl-calm-words">
           {noMovesText(advice)} <MoveTags advice={advice} now={props.now} inline />
         </p>
+        <MyClaims advice={advice} now={props.now} />
       </div>
-      <MyClaims advice={advice} now={props.now} />
       {props.children}
     </section>
   );
