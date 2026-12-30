@@ -13,7 +13,7 @@ export function SeasonCardsLink(props: {
   if (you === null || you === undefined || !isOver(input)) return null;
   if (storyCards(input, you).length === 0) return null;
   return (
-    <a class="ot-btn" href="../season/">
+    <a class="ot-btn" data-kind="primary" href="../season/">
       See your season in cards
     </a>
   );

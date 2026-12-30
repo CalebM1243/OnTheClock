@@ -1,6 +1,6 @@
 {
-  "label": "Dynasty trades",
-  "report": "Dynasty trades",
+  "label": "Dynasty values",
+  "report": "Dynasty values",
   "related": ["/app/keepers/", "/app/trade-chart/", "/app/trade-check/"],
   "menu": {
     "section": null,
@@ -12,7 +12,7 @@
   "search": {
     "order": 120,
     "icon": "arrow-left-right",
-    "words": "trade chart values"
+    "words": "dynasty trade chart values"
   },
   "everything": {
     "group": "Players",

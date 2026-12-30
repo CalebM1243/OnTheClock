@@ -12,7 +12,8 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 import { DESKTOP, PHONE, WAIT, check, serve } from "./audit.mjs";
-import { answerAll, remember } from "./league-answers.mjs";
+import { answerAll, json, remember } from "./league-answers.mjs";
+import { playoffOddsOver } from "./league-fixture.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const SHOTS = process.env.OTC_SHOTS ?? null;
@@ -32,13 +33,75 @@ async function open(browser, base, settings) {
     return page;
 }
 
+/** How far the middle of each part of the cover is from the middle of the cover. */
+const offCenter = (page) =>
+    page.evaluate(() => {
+        const middle = (box) => (box.left + box.right) / 2;
+        const cover = document.querySelector(".oty-cover");
+        const at = middle(cover.getBoundingClientRect());
+        // The words themselves: a paragraph can be narrower than the cover, and to one side.
+        const shown = [...cover.children].filter((part) => part.getBoundingClientRect().width > 0);
+        const words = shown.map((part) => {
+            const range = document.createRange();
+            range.selectNodeContents(part);
+            const box = range.getBoundingClientRect();
+            return Math.abs(middle(box.width > 0 ? box : part.getBoundingClientRect()) - at);
+        });
+        return words.length < 4 ? Infinity : Math.max(...words);
+    });
+
+/** The Season recap of a finished league: one Share, level with the title, the way to every
+ * other page of the season, and the way back from each (issue #3178). */
+async function recap(browser, base, name, settings) {
+    const page = await browser.newPage(settings);
+    page.setDefaultTimeout(WAIT);
+    await answerAll(page, false);
+    await page.route("**/playoff-odds*", (route) => json(route, playoffOddsOver()));
+    await page.goto(`${base}/yearbook/`);
+    await remember(page);
+    await page.locator(".oty-cover strong").waitFor();
+    const cover = await offCenter(page);
+    check(cover <= 1, `${name}: the cover is centered as a whole (${cover} px off)`);
+    await page.emulateMedia({ media: "print" });
+    const printed = await offCenter(page);
+    check(printed <= 1, `${name}: and on paper (${printed} px off)`);
+    await page.emulateMedia({ media: null });
+
+    await page.goto(`${base}/league/#recap`);
+    const more = page.getByRole("region", { name: "More of this season" });
+    await more.waitFor();
+    const wide = await page.evaluate(
+        () => document.documentElement.scrollWidth - globalThis.innerWidth,
+    );
+    check(wide <= 0, `${name}: the finished recap fits the screen's width`);
+    const [title, share] = await Promise.all([
+        page.locator("#otr-title").boundingBox(),
+        page.getByRole("button", { name: "Share", exact: true }).boundingBox(),
+    ]);
+    const off = Math.abs(title.y + title.height / 2 - (share.y + share.height / 2));
+    check(off <= 2 && share.x > title.x + title.width, `${name}: Share is top right (${off} px)`);
+    if (SHOTS !== null)
+        await page.screenshot({
+            path: join(SHOTS, `recap-${name}-${settings.colorScheme}.png`),
+            fullPage: true,
+        });
+    await more.getByRole("button", { name: /Left on your bench/ }).click();
+    await page.getByRole("button", { name: /^Back to Season recap/ }).click();
+    await more.getByRole("link", { name: /yearbook/ }).click();
+    await page.locator(".oty-cover strong").waitFor();
+    await page.getByRole("link", { name: "Back to Season recap" }).click();
+    await more.waitFor();
+    check(true, `${name}: both ways back lead to the recap`);
+    await page.close();
+}
+
 /** Pages in a PDF: each is an object of type Page. */
 const pagesIn = (pdf) => pdf.toString("latin1").match(/\/Type\s*\/Page\b/g)?.length ?? 0;
 
 async function main() {
     if (SHOTS !== null) mkdirSync(SHOTS, { recursive: true });
-    const server = await serve(join(root, "dist/dashboard"));
-    const base = `http://127.0.0.1:${server.address().port}`;
+    const server = await serve(join(root, "dist/dashboard"), "/app");
+    const base = `http://127.0.0.1:${server.address().port}/app`;
     const executablePath = process.env.OTC_CHROMIUM;
     const browser = await chromium.launch({ ...(executablePath ? { executablePath } : {}) });
     try {
@@ -47,6 +110,7 @@ async function main() {
             ["phone", PHONE],
         ]) {
             for (const colorScheme of ["dark", "light"]) {
+                await recap(browser, base, name, { ...device, colorScheme });
                 const page = await open(browser, base, { ...device, colorScheme });
                 const wide = await page.evaluate(
                     () => document.documentElement.scrollWidth - globalThis.innerWidth,

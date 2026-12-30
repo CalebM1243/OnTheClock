@@ -109,4 +109,6 @@ li:has(> .otdy-movedrow) { container-type: inline-size; }
   .otdy-short { display: inline; }
   .ots-card table th, .ots-card table td { padding-left: 6px; padding-right: 6px; }
 }
-${PLAYER_PIC_CSS}`;
+${PLAYER_PIC_CSS}.otdy-mine { display: inline-block; white-space: nowrap; margin-left: var(--ot-space-2); font-size: var(--ot-text-xs); font-weight: 700; color: var(--ot-text-2); text-transform: uppercase; }
+.otdy-back { justify-self: center; text-align: center; }
+`;

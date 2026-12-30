@@ -2181,14 +2181,20 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   did in scoring period 1 (before the season), else null (an empty read in season says nothing).
   Only `false` shows the card, without a follow link.
 - The state read has a 3 second limit; if it fails or is slow the tab loads as before.
-- Before the draft (`league/BeforeDraft.tsx`, its own chunk): "Your draft is in 13 days" with the
-  date, the person's pick, who usually goes around it, "Practice in this league"
-  (`/app/practice/?league=<id>`) and "Follow this league's draft" (`/app/?draft=<id>`, left out
-  with no draft id; the one amber button on the day). It reads the league's settings once and keeps
-  them as "Your league", so the Board, Practice and the cheat sheet open filled in. When they
-  can't be read within 3 seconds: "Your draft hasn't happened yet", with the same links. While
-  drafting: "Your draft is on now", follow only. After the
+- Before the draft (`league/BeforeDraft.tsx`, its own chunk; #3152): the Draft page (`/app/`)
+  owns the person's own draft. The first tab, "Your league", is one row, "Draft in 13 days, you
+  pick 3rd", which opens it, with a small practice link; then scouting, league rules, keepers
+  (when the league keeps players) and last season, and "Who picks where in round 1"
+  (`league/RoundOne.tsx`, from the scouting report) once the order is set. On the day the one
+  amber button is "Follow this league's draft"; from an hour before the draft (and while
+  drafting) it is "Go to your draft" (`/app/`, by `isNear` in `dashboard/countdown.ts`, the
+  Draft page's own rule), and the heading says "Starting now" or "Not started yet" once the time
+  has come. It reads the league's settings once and keeps them as "Your league", so the Board,
+  Practice and the cheat sheet open filled in. While drafting: "Draft on now". After the
   season (`complete`): "This season is over" and a button to the season recap.
+  Until the morning after the Super Bowl a second card, "Still on: the NFL playoffs"
+  (`league/StillOn.tsx`, #3175), lists the round's games from `GET /api/v1/nfl/playoffs`, the
+  bracket page's own read; before the last regular Sunday it only says when the clubs are known.
 - A 409 shows the server's own words (season ended, an ESPN read a week behind) with a way to look
   again; only the server's before-the-season words ("... is for the regular season", "not playing
   this season") become the calm "Your season starts with week 1. This page opens then.", no button.
@@ -2304,3 +2310,11 @@ is `clients/src/league/claims-model.ts` and `ClaimsSheet.tsx`.
 Neither site's help says what becomes of two claims with the same drop, so the sheet says to
 check the order there. The roster's size and the league's smallest bid aren't sent with the
 waiver answer (its bytes are frozen until January's test), so those two warnings don't show yet.
+
+## Your bench against the free players (issue #3153)
+
+Under "Best free players", in the same switch: your bench, least first, each beside the best
+free player at his position, green where the free one has more. Starters and IR or taxi slots
+are folded. It takes the place of the roster card once the free players are read. The numbers
+come with the `/free` answer (`mine`, `best`), priced as the free list prices anyone, so the
+waiver advice itself is unchanged. It says nothing about whom to drop.

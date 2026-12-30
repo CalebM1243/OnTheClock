@@ -132,15 +132,17 @@ export function ChanceSheet(props: {
   return data === null ? null : <Titled data={data} onClose={props.onClose} />;
 }
 
-/** Your season. What doesn't flatter is off until it is ticked, each time the sheet opens. */
+/** Your season. What doesn't flatter is off until it is ticked, each time the sheet opens.
+ * With `text`, the league's awards in words too: also where there is no picture. */
 export function SeasonSheet(props: {
-  readonly result: SeasonResult;
+  readonly result: SeasonResult | null;
+  readonly text?: string;
   readonly onClose: () => void;
 }): JSX.Element {
-  const { result } = props;
+  const { result, text } = props;
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const card = useMemo(
-    () => seasonCard(seasonData(result, ticked)),
+    () => (result === null ? null : seasonCard(seasonData(result, ticked))),
     [JSON.stringify(result), ticked],
   );
   const tick = (id: string, on: boolean): void => {
@@ -150,8 +152,13 @@ export function SeasonSheet(props: {
     setTicked(next);
   };
   return (
-    <ShareSheet card={card} onClose={props.onClose}>
-      {result.awards
+    <ShareSheet
+      card={card}
+      nothing="There is no picture for this season. The text has every award."
+      onClose={props.onClose}
+      {...(text === undefined ? {} : { text })}
+    >
+      {(result?.awards ?? [])
         .filter((a) => UNFLATTERING.has(a.id))
         .map((a) => (
           <label key={a.id}>

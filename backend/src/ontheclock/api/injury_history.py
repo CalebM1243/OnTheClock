@@ -6,8 +6,6 @@ reported; it scores nothing and advises nothing.
 
 from __future__ import annotations
 
-from functools import lru_cache
-from pathlib import Path
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -21,7 +19,8 @@ from ontheclock.time_out import history
 from ontheclock.usage.features import ON_THE_WAY, not_counted
 from ontheclock.waivers.past_seasons import PastSeasons
 
-FILE = Path(__file__).parents[1] / "time_out" / "history.json.gz"
+FILE = history.FILE
+held_history = history.held
 
 router = APIRouter(
     prefix="/api/v1",
@@ -55,11 +54,6 @@ class InjuryHistory(DomainModel):
     """Newest first. Empty with ``new_player`` false: nothing is known, so nothing is shown."""
     new_player: bool = False
     """He came into the league after the last season counted."""
-
-
-@lru_cache(maxsize=1)
-def held_history(path: Path) -> history.History | None:
-    return history.read(path)
 
 
 def _season(year: int, found: history.Season) -> InjurySeason:

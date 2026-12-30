@@ -52,10 +52,12 @@ export function ValueList(props: {
   readonly values: DynastyTradeValues;
   /** The format choice, placed in the filter row. */
   readonly choice: ComponentChildren;
+  /** The person's own players' ids. */
+  readonly mine?: ReadonlySet<string>;
 }): JSX.Element {
   return (
     <div class="ots-beside">
-      <PlayerTable players={props.values.players} choice={props.choice} />
+      <PlayerTable players={props.values.players} choice={props.choice} mine={props.mine} />
       <section class="ots-card" aria-labelledby="otdy-curve">
         <header class="ots-head">
           <h2 id="otdy-curve">Value by place on the list</h2>
@@ -74,8 +76,9 @@ function PlayerRows(props: {
   readonly shown: readonly DynastyValuedPlayer[];
   readonly all: readonly DynastyValuedPlayer[];
   readonly topValue: number;
+  readonly mine: ReadonlySet<string> | undefined;
 }): JSX.Element {
-  const { shown, all, topValue } = props;
+  const { shown, all, topValue, mine } = props;
   return (
     <table class="otdy-list" aria-label="Player values">
       <thead class="ot-sr">
@@ -109,7 +112,9 @@ function PlayerRows(props: {
                     pic={<PlayerPic source="sleeper" player={{ ...p, team: p.team ?? "FA" }} />}
                   />
                 }
-              />
+              >
+                {mine?.has(p.playerId) === true && <span class="otdy-mine">Yours</span>}
+              </PlayerCell>
             </td>
             <td class="otdy-valcell">
               <div class="otdy-worth">
@@ -129,6 +134,7 @@ function PlayerRows(props: {
 function PlayerTable(props: {
   readonly players: readonly DynastyValuedPlayer[];
   readonly choice: ComponentChildren;
+  readonly mine: ReadonlySet<string> | undefined;
 }): JSX.Element {
   const [text, setText] = useState("");
   const [position, setPosition] = useKept<string>("dynasty.position", shortText, "All");
@@ -171,7 +177,7 @@ function PlayerTable(props: {
         </label>
         {props.choice}
       </div>
-      <PlayerRows shown={shown} all={props.players} topValue={topValue} />
+      <PlayerRows shown={shown} all={props.players} topValue={topValue} mine={props.mine} />
       {shown.length === 0 ? (
         <p class="ots-meaning">
           {position === "Rookies" && !props.players.some((p) => p.rookie === true)

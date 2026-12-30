@@ -11,7 +11,8 @@ export const YEARBOOK_CSS = `
 .oty-book { display: grid; gap: var(--ot-space-5); min-width: 0; }
 .oty-part { min-width: 0; scroll-margin-top: var(--ot-space-5); }
 .oty-do { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); }
-.oty-cover { text-align: center; }
+.oty-frame .ots-page { padding-top: 2px; }
+.oty-cover { display: grid; justify-items: center; text-align: center; }
 .oty-cover h2 { font-size: var(--ot-text-big); }
 .oty-team { display: inline-flex; align-items: center; gap: var(--ot-space-2); min-width: 0; }
 .oty-scroll { overflow-x: auto; }

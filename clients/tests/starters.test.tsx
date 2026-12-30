@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut, LineupSwapOut } from "../src/core/api.gen";
 import { faceScore, setStarters, Starters, startersLine } from "../src/league/Starters";
+import { WEEK_CSS } from "../src/league/week.styles";
 import { PlayerMeta } from "../src/ui/PlayerMeta";
 
 afterEach(cleanup);
@@ -300,6 +301,24 @@ describe("points under the faces on game day", () => {
     cleanup();
     render(<Starters lineup={lineup({})} kept={false} onOpen={() => undefined} />);
     expect(document.querySelector(".otl-face-score")).toBeNull();
+  });
+
+  it("puts the last name under each face with points, a defense's club", () => {
+    const best = [
+      { slot: "WR", player: { ...playing("A"), name: "Amon-Ra St. Brown" } },
+      { slot: "RB", player: { ...starting(), playerId: "B", name: "Bijan" } },
+      {
+        slot: "DEF",
+        player: { ...playing("C"), name: "Seahawks D/ST", position: "DEF", team: "SEA" },
+      },
+    ];
+    render(<Starters lineup={lineup({ best })} kept={false} onOpen={() => undefined} />);
+    const names = [...document.querySelectorAll(".otl-face-name")];
+    expect(names.map((one) => one.textContent)).toEqual(["St. Brown", "Bijan", "SEA"]);
+    // The face's own button already says his whole name.
+    expect(names.every((one) => one.getAttribute("aria-hidden") === "true")).toBe(true);
+    const css = WEEK_CSS.match(/\.otl-face-name \{[^}]*\}/)?.[0] ?? "";
+    expect(css).toContain("text-overflow: ellipsis");
   });
 
   it("draws no score under an empty slot", () => {

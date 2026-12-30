@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { DynastyTradeOut, DynastyTradeValues } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
+import { carriedSides, carryHref, keepNames } from "../src/core/trade-carry";
 import { DynastyApp } from "../src/dynasty/DynastyApp";
+import { googleStartHref } from "../src/site/account-probe";
 import {
   CHECK_PATH,
   checkTrade,
@@ -559,5 +561,114 @@ describe("the league's own quarterback setting", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("a trade brought from this season's check (#3200)", () => {
+  afterEach(() => sessionStorage.clear());
+
+  /** Sleeper's ids are numbers: the made-up list's players, numbered from 1. */
+  const numbered =
+    (fetch: DynastyFetch): DynastyFetch =>
+    (url, init) => {
+      if (!url.includes(VALUES_PATH)) return fetch(url, init);
+      const list = values(url.endsWith("format=sf") ? "sf" : "1qb");
+      const players = list.players.map((p, at) => ({ ...p, playerId: String(at + 1) }));
+      return Promise.resolve(answer(200, { ...list, players }));
+    };
+
+  function open(search: string, store = new Store()) {
+    history.replaceState(null, "", `${location.pathname}${search}`);
+    const { calls, fetch } = server(true);
+    render(
+      <DynastyApp
+        serverUrl="https://x.test"
+        storage={store}
+        fetch={numbered(fetch)}
+        thisYear={2027}
+      />,
+    );
+    return calls;
+  }
+  const checks = (calls: Call[]) => calls.filter((c) => c.url.includes(CHECK_PATH));
+  const back = () => screen.queryByRole("link", { name: "Back to this season's check" });
+
+  it("fills both sides and checks once by itself, on the check's own view", async () => {
+    const calls = open("?give=1.2&get=3");
+    await screen.findByText(/^You give more|^You get more|^About even/);
+    expect(checks(calls)).toHaveLength(1);
+    expect((checks(calls)[0]!.body as { sides: unknown }).sides).toEqual([
+      { players: ["1", "2"], picks: [] },
+      { players: ["3"], picks: [] },
+    ]);
+    expect(back()?.getAttribute("href")).toBe("/app/league/#trade");
+  });
+
+  it("names a player the values lack, leaves him out and waits", async () => {
+    keepNames(
+      () => sessionStorage,
+      [
+        { playerId: "1", name: "Josh Allen" },
+        { playerId: "99999", name: "Jo Li" },
+      ],
+    );
+    const calls = open("?give=1.99999&get=3.88888");
+    expect(await screen.findByText("No value for Jo Li and 1 player.")).toBeTruthy();
+    expect(checks(calls)).toHaveLength(0);
+    expect(back()).toBeTruthy();
+  });
+
+  it("starts over when the format is picked by hand", async () => {
+    const calls = open("?give=1&get=3");
+    await screen.findByText(/^You give more|^You get more|^About even/);
+    fireEvent.click(screen.getByRole("button", { name: "Superflex" }));
+    await screen.findByText(/Your trade was cleared/);
+    await waitFor(() => expect(back()).toBeNull());
+    expect(checks(calls)).toHaveLength(1);
+  });
+
+  it("opens on the values, with no way back, when the address names nobody", async () => {
+    open("?give=abc");
+    await screen.findByRole("heading", { name: "Value by place on the list" });
+    expect(screen.getByRole("button", { name: "Player values", pressed: true })).toBeTruthy();
+    expect(back()).toBeNull();
+  });
+
+  it("marks your own players in a Sleeper dynasty league", async () => {
+    const store = new Store();
+    rememberSleeper(store, { leagueId: "123456789", username: "me_user", name: "Forever" });
+    history.replaceState(null, "", location.pathname);
+    const { fetch } = server(true);
+    const roster: DynastyFetch = (url, init) =>
+      url.includes("/dynasty-roster")
+        ? Promise.resolve(answer(200, { players: [{ playerId: "3" }] }))
+        : numbered(fetch)(url, init);
+    render(
+      <DynastyApp serverUrl="https://x.test" storage={store} fetch={roster} thisYear={2027} />,
+    );
+    const marks = await screen.findAllByText("Yours");
+    expect(marks).toHaveLength(1);
+    expect(marks[0]!.closest("tr")?.textContent).toContain("Josh Allen");
+  });
+});
+
+describe("the address of a carried trade (#3200)", () => {
+  it("takes digits only, twelve a side, and no player twice", () => {
+    expect(carriedSides("?give=1.2&get=3")).toEqual({ give: ["1", "2"], get: ["3"] });
+    expect(carriedSides("?give=1,2,abc,<b>,2&get=1,3")).toEqual({ give: ["1", "2"], get: ["3"] });
+    const many = Array.from({ length: 20 }, (_, i) => i + 1).join(".");
+    expect(carriedSides(`?give=${many}`)?.give).toHaveLength(12);
+    expect(carriedSides("?give=abc&get=")).toBeNull();
+    expect(carriedSides("")).toBeNull();
+  });
+
+  it("builds a link that a sign-in with Google brings back whole", () => {
+    const who = (playerId: string) => ({ playerId, name: playerId });
+    const href = carryHref([who("1"), who("2")], [who("3"), who("KC")]);
+    expect(href).toBe("/app/dynasty/?give=1.2&get=3#trade");
+    expect(googleStartHref(href.replace("#trade", ""))).toContain(
+      encodeURIComponent("/app/dynasty/?give=1.2&get=3"),
+    );
+    expect(carryHref([], [])).toBe("/app/dynasty/#trade");
   });
 });
