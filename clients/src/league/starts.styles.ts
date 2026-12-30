@@ -3,7 +3,7 @@ import { PLAYER_SEARCH_CSS } from "../board/plan/search.styles";
 /** "Compare ways to start" (WaysToStart.tsx). */
 export const WAYS_CSS = `${PLAYER_SEARCH_CSS}
 .otl-first-views { display: flex; align-self: stretch; }
-.otl-first-views button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 var(--ot-space-2); }
+.otl-first-views button { flex: 1 1 0; min-width: 0; min-height: 44px; padding: var(--ot-space-1) var(--ot-space-2); white-space: normal; }
 .otl-first .otl-ways { display: block; }
 .otl-first .otl-ways > li { display: block; border-top: 1px solid var(--ot-line); }
 .otl-first .otl-ways > li:first-child { border-top: 0; }
