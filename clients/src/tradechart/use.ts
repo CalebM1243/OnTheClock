@@ -1,12 +1,13 @@
-/** The page's two asks: the chart, and the trade check's answer for uneven sides. */
+/** The page's own asks: the chart, whose players are yours, and the answer for uneven sides. */
 import { useEffect, useState } from "preact/hooks";
 
-import type { ChartPlayer, TradeCheckOut } from "../core/api.gen";
+import type { ChartPlayer, TradeCheckIn, TradeCheckOut } from "../core/api.gen";
 import type { KeepersFetch } from "../keepers/ask";
 import type { LeagueChoice } from "../league/choice";
 import type { LeagueSetup } from "../site/league-setup";
 import { loadOwners } from "../site/owners";
-import { checkTrade, requestBody } from "../tradecheck/load";
+import { checkTrade } from "../tradecheck/load";
+import type { Finder } from "../tradecheck/Picker";
 import { chartPath, loadChart, type ChartLoaded } from "./load";
 
 interface From {
@@ -67,17 +68,13 @@ export function useMarked(
   return players.map((p) => (got.yours.has(p.playerId) ? { ...p, mine: true } : p));
 }
 
-/** The trade check's answer for these sides, asked only when `wanted`; `null` until then. */
-export function useCheck(
-  from: From,
-  token: string,
-  setup: LeagueSetup,
-  give: readonly string[],
-  get: readonly string[],
+/** The trade check's answer for uneven sides, asked by itself; `null` until it is here. */
+export function useUneven(
+  finder: Finder,
+  body: TradeCheckIn,
   wanted: boolean,
 ): TradeCheckOut | null {
-  const { fetch, serverUrl } = from;
-  const body = requestBody(setup, give, get, []);
+  const { fetch, serverUrl, token } = finder;
   const asked = wanted ? JSON.stringify(body) : "";
   const [got, setGot] = useState<{ asked: string; answer: TradeCheckOut }>();
   useEffect(() => {

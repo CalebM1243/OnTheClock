@@ -14,7 +14,7 @@ import {
   useKept,
 } from "../src/site/keep-choice";
 import { CHOICES_KEY, clearSavedLeague, FORGOTTEN_KEY } from "../src/site/saved-league";
-import { sidesIn } from "../src/tradechart/TradeChartApp";
+import { sidesIn } from "../src/tradechart/trade";
 
 afterEach(() => {
   cleanup();

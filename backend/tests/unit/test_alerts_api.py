@@ -527,6 +527,21 @@ def test_the_near_pick_message_is_switched_on_and_off(
     assert api.post(f"{ALERTS}/near", json={"on": True}).status_code == 401
 
 
+def test_the_league_news_message_is_switched_on_and_off(
+    api: TestClient, keys: dict[str, Any]
+) -> None:
+    jake = keys["jake"]
+    assert "leagueNews" not in api.get(ALERTS, headers=jake).json()
+    body = {"on": True, "username": "jo", "timeZone": "America/Chicago"}
+    answer = api.post(f"{ALERTS}/league-news", json=body, headers=jake)
+    assert answer.json() == {"leagueNews": True}
+    assert api.get(ALERTS, headers=jake).json()["leagueNews"] is True
+    assert "leagueNews" not in api.get(ALERTS, headers=keys["sam"]).json()
+    off = api.post(f"{ALERTS}/league-news", json={"on": False}, headers=jake)
+    assert off.json() == {"leagueNews": False}
+    assert api.post(f"{ALERTS}/league-news", json=body).status_code == 401
+
+
 @pytest.mark.parametrize(
     ("address", "origin"),
     [("https://handcuff.example", "https://handcuff.example"), (None, None)],
