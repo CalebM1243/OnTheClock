@@ -18,7 +18,7 @@ import { BothContext, hasBoth } from "./both";
 import { ownName } from "./names";
 import { playoffWords } from "./playoff-week";
 import { ChanceContext, type Look, looksToday, type Moved, movedSince } from "./chance-seen";
-import { ChanceDay } from "./KeptLine";
+import { ChanceLine } from "./ChanceLine";
 import { standingLine, type Site } from "./guillotine-week";
 import { chance } from "./lineup-words";
 import {
@@ -462,13 +462,7 @@ export function MatchupCard(props: {
         held={held}
       />
       {stage !== "final" && <ChanceBar bar={bar} solo={Boolean(lineup.survive)} moved={shown} />}
-      <ChanceDay
-        lineup={lineup}
-        looks={looks}
-        small={props.small}
-        startSaid={shown !== null}
-        started={stage !== "before"}
-      />
+      <ChanceLine looks={looks} small={props.small} startSaid={shown !== null} />
       {standing !== null && <p class="otl-standing">{standing}</p>}
       <Left lineup={lineup} moved={moved !== null} />
       {gap !== "" && <p class="otl-note">{gap}</p>}
