@@ -142,9 +142,10 @@ function WhoButton(props: {
  * panel may sit in a shadow root beside a draft room's own fields). */
 function refocus(button: HTMLElement | null, group: Element | null): void {
   if (button === null) return;
+  const page = button.ownerDocument;
   const active = (button.getRootNode() as Document | ShadowRoot).activeElement;
   const inHere = active !== null && (group?.contains(active) === true || active === button);
-  if (inHere || document.activeElement === document.body) button.focus({ preventScroll: true });
+  if (inHere || page.activeElement === page.body) button.focus({ preventScroll: true });
 }
 
 interface RowProps {

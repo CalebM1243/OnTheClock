@@ -50,6 +50,12 @@ describe("what waiting costs", () => {
   it("says the position that stands out, on the person's turn only", () => {
     expect(waitLine(odds(TABLE))).toBe("Running back falls off most by your next turn: 40 points.");
     expect(waitLine(odds(TABLE, true))).toBeNull();
+    // Too small to be worth saying.
+    expect(waitLine(odds([row("QB", 300, 299)]))).toBeNull();
+    expect(waitLine(odds([row("QB", 300, 291)]))).toBeNull();
+    expect(waitLine(odds([row("QB", 300, 290)]))).toBe(
+      "Quarterback falls off most by your next turn: 10 points.",
+    );
     // Not twice the second.
     expect(waitLine(odds([row("QB", 300, 279), row("RB", 291, 251)]))).toBeNull();
   });

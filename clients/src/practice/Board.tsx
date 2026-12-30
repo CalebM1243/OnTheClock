@@ -10,6 +10,7 @@ import { About } from "../site/About";
 import { PutUpFirst } from "./Auction";
 import { Cells, ColumnHead, useBye, type Columns } from "./Wide";
 import { DraftBoard } from "./DraftBoard";
+import { browserStore } from "../site/browser-store";
 import { pickedAt } from "./past-list";
 import { Position } from "./Position";
 import type { Sender } from "./sender";
@@ -669,7 +670,15 @@ export function Board(props: {
         />
       )}
       {whole || draft.complete ? (
-        <DraftBoard draft={draft} snapshot={snapshot} />
+        <DraftBoard
+          draft={draft}
+          snapshot={snapshot}
+          guessing={{
+            report: session.told.odds ?? null,
+            server: { serverUrl: api.baseUrl, token: api.token, fetch: api.fetch },
+            storage: browserStore(),
+          }}
+        />
       ) : (
         <PlayersLeft
           draft={draft}

@@ -43,6 +43,7 @@ import {
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
 import { listChance, mostAtRisk, myList, type MyList } from "../core/my-list";
+import { panelWindow } from "../core/panel-window";
 import { goingBy, goingHead } from "../core/going";
 import { shortName } from "../core/short-name";
 import {
@@ -142,6 +143,8 @@ export interface PanelProps {
   readonly onRetry: () => void;
   /** Put beside the clock (the "Tell me when I'm up" menu). */
   readonly clockExtra?: ComponentChildren;
+  /** Drawn in the header, before the way out (the website's "Keep on top"). */
+  readonly headExtra?: ComponentChildren;
   /** Copies the text for a bug report; true if it worked. Left out: no button. */
   readonly onCopyDiagnostics?: () => Promise<boolean>;
   readonly onCollapse?: () => void;
@@ -2089,7 +2092,8 @@ function useTab(view: PanelView, initial: TabId | undefined): [TabId, (tab: TabI
 
 /** A phone-width screen. */
 function isNarrowScreen(): boolean {
-  return typeof matchMedia === "function" && matchMedia("(max-width: 600px)").matches;
+  const at = panelWindow();
+  return typeof at.matchMedia === "function" && at.matchMedia("(max-width: 600px)").matches;
 }
 
 /** The finder's state, kept here (not in a tab) so it survives the advice changing under
@@ -2265,6 +2269,7 @@ function PanelFrame(props: PanelProps): JSX.Element {
             onCollapse={props.onCollapse}
             ownPage={props.ownPage}
             leagueName={props.leagueName}
+            extra={props.headExtra}
           />
 
           <PanelClock panel={props} now={now.line} />
@@ -2554,30 +2559,39 @@ function bodyFor(
   );
 }
 
+/** The head's name: the league's, on the page that says it, else ours. */
+function Brand({ league }: { readonly league: string | undefined }): JSX.Element {
+  return (
+    <div class="otc-brand display" data-league={league === undefined ? undefined : ""}>
+      <Logo />
+      {league === undefined ? (
+        <span>Handcuff</span>
+      ) : (
+        <span class="otc-league" dir="auto" title={league}>
+          {league}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function Header(props: {
   readonly connection: ConnectionView;
   readonly onOpenSettings: (() => void) | undefined;
   readonly onCollapse: (() => void) | undefined;
   readonly ownPage?: boolean | undefined;
   readonly leagueName?: string | undefined;
+  readonly extra?: ComponentChildren;
 }) {
   return (
     <header class="otc-head">
-      <div class="otc-brand display" data-league={props.leagueName === undefined ? undefined : ""}>
-        <Logo />
-        {props.leagueName === undefined ? (
-          <span>Handcuff</span>
-        ) : (
-          <span class="otc-league" dir="auto" title={props.leagueName}>
-            {props.leagueName}
-          </span>
-        )}
-      </div>
+      <Brand league={props.leagueName} />
       <div class="otc-head-right">
         <span class="otc-status" role="status" data-label={props.connection.label}>
           <span class="otc-dot" data-tone={props.connection.tone} aria-hidden="true" />
           <span class="otc-status-word">{props.connection.label}</span>
         </span>
+        {props.extra}
         {props.onOpenSettings ? (
           <button
             type="button"

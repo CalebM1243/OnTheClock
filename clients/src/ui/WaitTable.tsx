@@ -43,7 +43,8 @@ export function WaitTable(props: {
       <p class="otc-wait-head">
         <b>What waiting costs</b>
         <span>
-          {from} → {to}, the best one's points
+          {from} → {to}
+          <i class="otc-wait-most">, the best one's points</i>
         </span>
       </p>
       <ul>

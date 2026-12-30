@@ -18,6 +18,7 @@ import { CalledLater } from "../report/CalledLater";
 import { LivePanel, type LivePanelProps } from "../ui/LivePanel";
 import { ReportExtraContext } from "../ui/ReportTab";
 import { planCard } from "../board/plan-now-later";
+import { browserStore } from "../site/browser-store";
 import type { SaveTag } from "../ui/useStars";
 import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
@@ -30,12 +31,13 @@ import type { BoardFetch } from "../board/load";
 import { BEFORE_YOU_CSS, MatesBeforeYou } from "../mates/BeforeYou";
 import { useSaid } from "../mates/use-said";
 import { MateSaidContext, WithAdvice } from "../ui/mate-said";
+import { KEEP_ON_TOP_CSS, useOnTop } from "./KeepOnTop";
 import { OPPONENTS_CSS, WithFaces } from "./OpponentsPhone";
 
 export { draftRecordOf } from "./draft-record";
 export { noteMyPicks } from "./pick-note-taker";
 /** The panel's styles, with the live page's own. */
-export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}${BEFORE_YOU_CSS}${OPPONENTS_CSS}${FIND_ROW_CSS}${NEXT_PICKS_CSS}`;
+export const PANEL_CSS = `${PAGE_PANEL_CSS}${PICK_STRIP_CSS}${BEFORE_YOU_CSS}${OPPONENTS_CSS}${FIND_ROW_CSS}${NEXT_PICKS_CSS}${KEEP_ON_TOP_CSS}`;
 
 /** What the page itself was given and the panel asks with. */
 export interface LiveApp {
@@ -116,11 +118,19 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
   const save = useSaveTag(app, token);
   const big = useBigScreen();
   const openBig = big.open;
+  const onTop = useOnTop(ESPN_FEED_ID.test(draftId));
   const ask = (app.fetch ?? window.fetch.bind(window)) as unknown as BoardFetch;
   const said = useSaid({ serverUrl: app.serverUrl, fetch: ask, token }, panel.store);
+  const server = { serverUrl: app.serverUrl, token, fetch: ask };
   const board = useCallback<NonNullable<LivePanelProps["board"]>>(
-    (snapshot, slot, usual) => liveBoard(snapshot, slot, usual, openBig),
-    [openBig],
+    // The panel draws again on each report, so the store has the one for this board.
+    (snapshot, slot, usual) =>
+      liveBoard(snapshot, slot, usual, openBig, {
+        report: panel.store.state.report,
+        server,
+        storage: browserStore(),
+      }),
+    [openBig, panel.store, app.serverUrl, token],
   );
   const called = <CalledLater from={{ ...app, token }} store={panel.store} />;
   return (
@@ -137,6 +147,8 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
                     waitCosts
                     {...panel}
                     {...SITE_PAGES}
+                    notice={onTop.problem ?? panel.notice ?? null}
+                    headExtra={onTop.button}
                     board={board}
                     saveTag={save}
                     underAdvice={(view, state) =>

@@ -77,6 +77,8 @@ export interface LivePanelProps {
   readonly ownPage?: boolean;
   /** Passed to the panel: what waiting costs at each position. */
   readonly waitCosts?: boolean;
+  /** Drawn in the panel's header (the website's "Keep on top"). */
+  readonly headExtra?: ComponentChildren;
   /** Drawn right under the panel, from the view it shows (the practice page's button
    * that takes the advised player). */
   readonly below?: (view: PanelView, state: DraftState) => ComponentChildren;
@@ -201,6 +203,7 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
               {...(fold ? { onCollapse: fold } : {})}
               {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
               clockExtra={tellMe}
+              headExtra={props.headExtra}
               {...ownPageProps(props, league, time)}
               {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
               {...boardProps(props, state, usual)}

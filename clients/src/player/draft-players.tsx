@@ -10,6 +10,7 @@ import type { RecentPickOut } from "../core/api.gen";
 import { loadByes, type ByeList } from "../core/byes";
 import { checkServerUrl } from "../core/server-url";
 import type { TagsFetch } from "../core/tags";
+import { panelWindow } from "../core/panel-window";
 import type { LikelyView, OnBlockView } from "../core/view";
 import { browserTabHistory } from "../league/tab-history";
 import { OverContext } from "../ui/back-closes";
@@ -75,7 +76,7 @@ function DraftTap(props: {
  * moment, so it wins over the view handing focus back to what opened it. */
 function toBestPick(): void {
   setTimeout(() => {
-    const best = document.querySelector<HTMLElement>(".otc-lead");
+    const best = panelWindow().document.querySelector<HTMLElement>(".otc-lead");
     if (best === null) return;
     best.tabIndex = -1;
     best.focus({ preventScroll: true });

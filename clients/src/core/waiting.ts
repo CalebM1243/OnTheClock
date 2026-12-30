@@ -51,15 +51,18 @@ export function waitRows(odds: OddsView): readonly WaitRow[] | null {
     .sort((a, b) => Number(a.full !== null) - Number(b.full !== null) || b.drop - a.drop);
 }
 
+/** Under this many points a drop isn't worth a sentence. */
+const WORTH_SAYING = 10;
+
 /** The line under the best pick's reasons, on the person's own turn, when one position
- * stands out: its drop is at least twice the next one's. Else null. */
+ * stands out: its drop is worth saying and at least twice the next one's. Else null. */
 export function waitLine(odds: OddsView): string | null {
   // `showNext` is false on the person's own turn.
   if (odds.showNext) return null;
   const open = waitRows(odds)?.filter((row) => row.full === null) ?? [];
   const [first, second] = open;
-  if (first === undefined || first.drop < 1 || first.drop < 2 * (second?.drop ?? 0)) return null;
+  if (first === undefined || first.drop < WORTH_SAYING || first.drop < 2 * (second?.drop ?? 0))
+    return null;
   const word = WORDS[first.position] ?? first.position;
-  const points = first.drop === 1 ? "point" : "points";
-  return `${word} falls off most by your next turn: ${first.drop} ${points}.`;
+  return `${word} falls off most by your next turn: ${first.drop} points.`;
 }

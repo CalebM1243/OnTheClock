@@ -465,6 +465,7 @@ ${STAR_CSS}
 .otc-wait { margin: 10px 4px 2px; font-size: calc(13 * var(--otc-u)); line-height: 1.4; }
 .otc-wait-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; margin: 0; color: var(--muted); }
 .otc-wait-head b { color: var(--text); }
+.otc-wait-most { font-style: normal; }
 .otc-wait ul { list-style: none; margin: 4px 0 0; padding: 0; }
 .otc-wait-row { display: grid; grid-template-columns: 2.6em minmax(0, 1fr) auto 3em; align-items: center; gap: 0 8px; width: 100%; min-height: 44px; padding: 4px 6px; border: 0; border-radius: var(--ot-radius-sm); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .otc-wait-row[aria-pressed="true"] { background: var(--ot-raised); }
@@ -480,6 +481,16 @@ ${STAR_CSS}
 .otc-wait-row small:empty { display: none; }
 .otc-wait-note, .otc-waitline { margin: 4px 0 0; color: var(--muted); }
 .otc-waitline { padding: 0 var(--ot-space-3) var(--ot-space-2); font-size: calc(13 * var(--otc-u)); }
+/* A phone: one row of positions that scrolls sideways, so the players below stay on screen. */
+@media (max-width: 600px) {
+.otc-wait { margin-top: 0; }
+.otc-wait ul { display: flex; gap: 4px; margin-top: 0; overflow-x: auto; scrollbar-width: none; }
+.otc-wait li { flex: 1 0 auto; }
+.otc-wait-row { grid-template-columns: auto auto; justify-content: space-between; align-content: start; height: 100%; line-height: 1.25; }
+.otc-wait-drop { grid-area: 1 / 2; }
+.otc-wait-num, .otc-wait-row small { grid-column: 1 / -1; }
+.otc-wait-bars, .otc-wait-note, .otc-wait-most { display: none; }
+}
 .otc-find-mine { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-right: 6px; }
 .otc-find-mine[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .otc-find-mine svg { width: 14px; height: 14px; fill: none; }

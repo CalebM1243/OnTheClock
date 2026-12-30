@@ -125,6 +125,20 @@ function live(made, status) {
 function earlierReport() {
     const message = JSON.parse(JSON.stringify(recorded.find((one) => one.type === "availability")));
     const [player] = message.report.players;
+    // The picks before the person's next one (spot 9 has 81), for the board's open squares.
+    message.report.managerId = "m9";
+    message.report.upcomingPicks = [77, 78, 79, 80].map((pickNo) => ({
+        pickNo,
+        managerId: `m${columnOf(pickNo).slot}`,
+        teamSlot: columnOf(pickNo).slot,
+        likely: [0.42, 0.22, 0.11].map((probability, n) => ({
+            playerId: `${6000 + pickNo * 3 + n}`,
+            name: `Likely Player-Name ${pickNo}${n}`,
+            position: n === 0 ? "RB" : "WR",
+            nflTeam: "KC",
+            probability: pickNo === 80 ? probability / 4 : probability,
+        })),
+    }));
     message.report.players = [
         { ...player, playerId: "4070", adp: 30.2 },
         { ...player, playerId: "4074", adp: 120 },
@@ -252,6 +266,23 @@ async function boardProblems(page, settings) {
     if (seen.next !== 1) problems.push(`${seen.next} cells marked as the next pick`);
     if (seen.high < 200) problems.push(`the board is only ${seen.high} px high`);
     if (!settings.isMobile && seen.over > 0) problems.push(`the board runs ${seen.over} px over`);
+    return problems;
+}
+
+/** The open squares before the person's turn name who is likely to go, their own carry
+ * the plan, and a tap opens the three likeliest. */
+async function guessProblems(page, settings, shot) {
+    const box = page.getByRole("region", { name: "Draft board" });
+    await box.locator('td[data-guess="plan"]').first().waitFor();
+    const likely = box.locator('td[data-guess="likely"] button');
+    const count = await likely.count();
+    if (count !== 4) return [`${count} squares say a likely pick, not 4`];
+    await likely.first().click();
+    const card = page.getByRole("region", { name: "Likely pick" });
+    await card.waitFor();
+    const problems = await pageProblems(page, null, settings);
+    await shot("likely");
+    await card.getByRole("button", { name: "Close" }).click();
     return problems;
 }
 
@@ -384,6 +415,7 @@ async function tour(browser, base, device, settings, scheme) {
         await page.getByRole("radio", { name: "Whole board" }).click();
         problems.push(...(await boardProblems(page, settings)));
         await shot("board");
+        problems.push(...(await guessProblems(page, settings, shot)));
         const tell = (made, status) => socket.send(JSON.stringify(live(made, status)));
         problems.push(...(await bigProblems(page, settings, tell, shot)));
         tell(MADE, "drafting");
