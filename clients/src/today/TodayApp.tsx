@@ -1,5 +1,6 @@
 /** Player news (#2875): what happened to players in the last days, day by day, your own
- * first. Only changes the lists show; no text from anywhere else. */
+ * first: the changes our lists show, and under them headlines (#3107), each a stranger's
+ * title drawn as plain text that opens the story on its own site. */
 import type { JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
@@ -19,6 +20,15 @@ import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { ClubLogo } from "../teams/ClubLogo";
 import { PlayerPic } from "../ui/PlayerPic";
 import { SiteFooter } from "../ui/SiteNav";
+import {
+  DayHeadlines,
+  HeadlinesFoot,
+  toldOf,
+  useHeadlines,
+  type Headlines,
+  type Read,
+  type Told,
+} from "./HeadlineRows";
 import { loadNews, type LoadedNews } from "./load";
 import { loadFollowed, NOBODY, standing, type Followed, type Standing } from "./mine";
 import { dayTitle, missingWords, nothingSince } from "./words";
@@ -47,7 +57,10 @@ const VIEWS: readonly (readonly [NewsView, string, string])[] = [
 /** A report from a view is named for what is on screen. */
 const FROM = { all: "today", moves: "moves", depth: "depth-watch" } as const;
 
-const KINDS: readonly (readonly [Change["kind"], string])[] = [
+type Kind = Change["kind"] | "headlines";
+
+const KINDS: readonly (readonly [Kind, string])[] = [
+  ["headlines", "Headlines"],
   ["injury", "Injuries"],
   ["club", "Moves"],
   ["depth", "Depth"],
@@ -87,7 +100,7 @@ interface Line {
 }
 
 export interface Picked {
-  readonly off: ReadonlySet<Change["kind"]>;
+  readonly off: ReadonlySet<Kind>;
   readonly mine: boolean;
 }
 
@@ -107,6 +120,12 @@ export function shownLines(
     .sort((a, b) => b.row.day.localeCompare(a.row.day) || a.at.rank - b.at.rank);
 }
 
+function yoursWords(at: Standing, several: boolean): string {
+  const last = at.yoursLast;
+  const words = last === undefined ? "Yours" : "Yours last season";
+  return several ? `${words} in ${(last ?? at.yours).join(", ")}` : words;
+}
+
 function Row(props: { readonly line: Line; readonly several: boolean }): JSX.Element {
   const { row, facts, at } = props.line;
   const team = row.team ?? "";
@@ -117,11 +136,7 @@ function Row(props: { readonly line: Line; readonly several: boolean }): JSX.Ele
       <span class="ot-news-words">
         <strong>{row.name}</strong>
         <span>{facts.map((f) => changeWords(f, row.position)).join(" ")}</span>
-        {at.rank === 0 && (
-          <span class="ot-news-yours">
-            {props.several ? `Yours in ${at.yours.join(", ")}` : "Yours"}
-          </span>
-        )}
+        {at.rank === 0 && <span class="ot-news-yours">{yoursWords(at, props.several)}</span>}
         {at.rank === 1 && <span class="ot-news-meta">On your list</span>}
       </span>
       {team !== "" && (
@@ -135,10 +150,12 @@ function Row(props: { readonly line: Line; readonly several: boolean }): JSX.Ele
 
 function Picks(props: {
   readonly picked: Picked;
+  /** Headlines are switched off: no button for them. */
+  readonly noHeadlines: boolean;
   readonly onPick: (picked: Picked) => void;
 }): JSX.Element {
   const { picked, onPick } = props;
-  const toggle = (kind: Change["kind"]): void => {
+  const toggle = (kind: Kind): void => {
     const off = new Set(picked.off);
     if (!off.delete(kind)) off.add(kind);
     onPick({ ...picked, off });
@@ -146,16 +163,18 @@ function Picks(props: {
   return (
     <div class="ot-news-picks">
       <div class="ot-chips" data-many role="group" aria-label="Kinds of news">
-        {KINDS.map(([kind, label]) => (
-          <button
-            type="button"
-            key={kind}
-            aria-pressed={!picked.off.has(kind)}
-            onClick={() => toggle(kind)}
-          >
-            {label}
-          </button>
-        ))}
+        {KINDS.filter(([kind]) => kind !== "headlines" || !props.noHeadlines).map(
+          ([kind, label]) => (
+            <button
+              type="button"
+              key={kind}
+              aria-pressed={!picked.off.has(kind)}
+              onClick={() => toggle(kind)}
+            >
+              {label}
+            </button>
+          ),
+        )}
       </div>
       <label class="ot-news-mine">
         <input
@@ -169,43 +188,88 @@ function Picks(props: {
   );
 }
 
+/** One day: what changed, and under it the headlines. */
+function Day(props: {
+  readonly day: string;
+  readonly today: string;
+  readonly lines: readonly Line[];
+  readonly told: readonly Told[];
+  readonly several: boolean;
+  readonly now: number;
+}): JSX.Element {
+  const { day, lines } = props;
+  return (
+    <section class="ots-card ot-news" aria-labelledby={`ot-news-${day}`}>
+      <h2 id={`ot-news-${day}`}>{dayTitle(day, props.today)}</h2>
+      {lines.length > 0 && (
+        <ul>
+          {lines.map((line) => (
+            <Row key={line.row.playerId} line={line} several={props.several} />
+          ))}
+        </ul>
+      )}
+      <DayHeadlines told={props.told} now={props.now} />
+    </section>
+  );
+}
+
+function Nothing(props: { readonly news: TodayOut; readonly headlines: number }): JSX.Element {
+  const { news } = props;
+  return (
+    <p class="ots-card" role="status">
+      {news.rows.length === 0 && props.headlines === 0
+        ? nothingSince(news.today, news.days)
+        : "Nothing matches what you chose."}
+    </p>
+  );
+}
+
 function News(props: {
   readonly news: TodayOut;
   readonly followed: Followed;
   readonly onlyMine: boolean;
+  readonly headlines: Exclude<Headlines, null>;
+  readonly busy: boolean;
+  readonly onEarlier: (read: Read) => void;
 }): JSX.Element {
-  const { news, followed } = props;
+  const { news, followed, headlines } = props;
   const [picked, setPicked] = useState<Picked>({ off: new Set(), mine: props.onlyMine });
   const lines = shownLines(news.rows, followed, picked);
-  const days = [...new Set(lines.map((l) => l.row.day))];
-  const several = followed.leagues.length > 1;
+  const read = typeof headlines === "object" ? headlines : null;
+  const wanted = read !== null && !picked.off.has("headlines") ? read : null;
+  const told = toldOf(wanted?.headlines ?? [], followed, picked.mine);
+  const days = [...new Set([...lines.map((l) => l.row.day), ...told.map((t) => t.day)])];
+  days.sort((a, b) => b.localeCompare(a));
+  const missing = headlines === "failed" ? [...news.missing, "headlines"] : news.missing;
+  const now = Date.now();
   return (
     <>
-      <Picks picked={picked} onPick={setPicked} />
-      {news.missing.length > 0 && (
+      <Picks picked={picked} noHeadlines={headlines === "off"} onPick={setPicked} />
+      {missing.length > 0 && (
         <p class="otl-note" role="status">
-          {missingWords(news.missing)}
+          {missingWords(missing)}
         </p>
       )}
-      {lines.length === 0 && (
-        <p class="ots-card" role="status">
-          {news.rows.length === 0
-            ? nothingSince(news.today, news.days)
-            : "Nothing matches what you chose."}
-        </p>
-      )}
+      {days.length === 0 && <Nothing news={news} headlines={read?.headlines.length ?? 0} />}
       {days.map((day) => (
-        <section class="ots-card ot-news" key={day} aria-labelledby={`ot-news-${day}`}>
-          <h2 id={`ot-news-${day}`}>{dayTitle(day, news.today)}</h2>
-          <ul>
-            {lines
-              .filter((l) => l.row.day === day)
-              .map((line) => (
-                <Row key={line.row.playerId} line={line} several={several} />
-              ))}
-          </ul>
-        </section>
+        <Day
+          key={day}
+          day={day}
+          today={news.today}
+          lines={lines.filter((l) => l.row.day === day)}
+          told={told.filter((t) => t.day === day)}
+          several={followed.leagues.length > 1}
+          now={now}
+        />
       ))}
+      {wanted !== null && (
+        <HeadlinesFoot
+          read={wanted}
+          now={now}
+          busy={props.busy}
+          onEarlier={wanted.next === null || picked.mine ? null : () => props.onEarlier(wanted)}
+        />
+      )}
     </>
   );
 }
@@ -219,15 +283,25 @@ interface ViewProps extends TodayProps {
 function AllNews(props: ViewProps): JSX.Element {
   const { onNeedsKey } = props;
   const { news, followed, retry } = useNews(props, props.token);
+  const { held, busy, earlier } = useHeadlines(props, props.token, followed);
   useEffect(() => {
     if (news?.kind === "needs-key") onNeedsKey();
   }, [news]);
-  if (news === null || (news.kind === "ok" && followed === null))
+  if (news === null || (news.kind === "ok" && (followed === null || held === null)))
     return <Loading shape="rows">Reading the news…</Loading>;
   if (news.kind === "problem")
     return <Problem page what="the news" message={news.message} onRetry={retry} />;
   if (news.kind !== "ok") return <></>;
-  return <News news={news.news} followed={followed ?? NOBODY} onlyMine={props.onlyMine === true} />;
+  return (
+    <News
+      news={news.news}
+      followed={followed ?? NOBODY}
+      onlyMine={props.onlyMine === true}
+      headlines={held ?? "off"}
+      busy={busy}
+      onEarlier={(read) => void earlier(read)}
+    />
+  );
 }
 
 const NOT_LOADED = "It didn't load. Check your signal and try again.";

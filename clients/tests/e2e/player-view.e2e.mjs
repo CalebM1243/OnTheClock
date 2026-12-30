@@ -22,6 +22,8 @@ import {
     waiverAdvice,
 } from "./league-fixture.mjs";
 
+import { headline } from "./newer-answers.mjs";
+
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const SHOTS = process.env.OTC_SHOTS ?? null;
 const LEAGUE = "1180208371531350016";
@@ -75,6 +77,22 @@ const injuries = () => ({
     })),
 });
 
+/** Five made-up headlines about him, the first a long one. */
+const written = () => ({
+    lastRead: new Date().toISOString(),
+    next: null,
+    headlines: Array.from({ length: 5 }, (_, n) =>
+        headline(
+            n,
+            n === 0
+                ? "He is out for the season after a knee injury in the fourth quarter on Sunday, the club's head coach says before practice on Monday morning"
+                : `Headline number ${n + 1} about him`,
+            [{ playerId: "1", espnId: 1, name: "Him", position: "RB", team: "KC" }],
+            2 + n * 9,
+        ),
+    ),
+});
+
 async function openLeague(browser, base, settings, colorScheme, free = false, at = "/league/") {
     const context = await browser.newContext({ ...settings, colorScheme });
     const page = await context.newPage();
@@ -84,6 +102,7 @@ async function openLeague(browser, base, settings, colorScheme, free = false, at
         const path = new URL(route.request().url()).pathname;
         if (path.endsWith("/points")) return json(route, parts());
         if (path.endsWith("/injury-history")) return json(route, injuries());
+        if (path.endsWith("/headlines")) return json(route, written());
         if (path.endsWith("/players/4")) return json(route, otherPlayer());
         if (path.includes("/players/")) return json(route, free ? freePlayer().view : playerView());
         if (free && path.endsWith("/swap")) return json(route, freePlayer().swap);
@@ -204,6 +223,18 @@ async function tour(browser, base, device, settings, scheme) {
         if (long > 1) problems.push(`the injuries are ${long}px wider than the sheet`);
         if (SHOTS !== null)
             await page.screenshot({ path: join(SHOTS, `hurt-${device}-${scheme}.png`) });
+        // In the news: it comes with the scroll, three first, then the rest.
+        const news = sheet.locator(".otv-news");
+        await news.getByRole("button", { name: "Show more" }).scrollIntoViewIfNeeded();
+        const first = await news.locator("li").count();
+        if (SHOTS !== null)
+            await page.screenshot({ path: join(SHOTS, `news-${device}-${scheme}.png`) });
+        await news.getByRole("button", { name: "Show more" }).click();
+        const all = await news.locator("li").count();
+        if (first !== 3 || all !== 5) problems.push(`headlines: ${first}, then ${all}`);
+        await news.locator("p").scrollIntoViewIfNeeded();
+        await page.waitForTimeout(200);
+        problems.push(...(await pageProblems(page, "dialog.otv", settings)));
         await page.goBack();
         await sheet.waitFor({ state: "detached" });
         if ((await page.locator(".otl-job").count()) === 0) problems.push("Back left the page");

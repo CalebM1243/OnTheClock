@@ -3,7 +3,7 @@
  * page passes its own `fetch`.
  */
 import { ask, noAnswerProblem, unanswered } from "../core/ask";
-import type { ChartPlayer, TradeChartOut } from "../core/api.gen";
+import type { TradeChartOut } from "../core/api.gen";
 import { BAD_ANSWER, NEEDS_HTTPS, errorText } from "../core/words";
 import { LOAD_TIMEOUT_MS, type KeepersFetch, type Loaded } from "../keepers/ask";
 import type { LeagueChoice } from "../league/choice";
@@ -72,8 +72,28 @@ export async function loadChart(
   return unanswered(got) ? noAnswerProblem(got) : got;
 }
 
-export const total = (players: readonly ChartPlayer[]): number =>
-  players.reduce((sum, p) => sum + p.value, 0);
+/** A side's sum, and how many of its players have no value to add: never counted as 0
+ * without saying so. */
+export function total(values: readonly (number | null)[]): { sum: number; missing: number } {
+  const known = values.filter((v) => v !== null);
+  return { sum: known.reduce((a, b) => a + b, 0), missing: values.length - known.length };
+}
+
+/** ", and 1 player not on the chart", or nothing. */
+export function missingWords(missing: number): string {
+  if (missing === 0) return "";
+  return `, and ${missing} ${missing === 1 ? "player" : "players"} not on the chart`;
+}
+
+/** Said by the values when the league scores differently from the chart; else `null`. */
+export function rulesWords(setup: LeagueSetup): string | null {
+  const counts = [
+    ...(setup.passTd === 4 ? [] : ["4 points for a passing touchdown"]),
+    ...(setup.tePremium > 0 ? ["no tight end bonus"] : []),
+  ];
+  if (counts.length === 0) return null;
+  return `The values count ${counts.join(" and ")}. The check uses your league's rules.`;
+}
 
 /** "+3", "−2" or "0" since last week. */
 export const signed = (change: number): string =>

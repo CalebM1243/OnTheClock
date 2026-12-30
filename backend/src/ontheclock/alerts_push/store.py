@@ -190,6 +190,10 @@ class Setting:
     """When the drafts' dates were last looked up."""
     near: bool = False
     """"When my pick is near" (:mod:`.pick_near`)."""
+    news: bool = False
+    """The weekly message about the off-season news in the leagues (:mod:`.news_day`)."""
+    news_told: int = 0
+    """The week (year * 100 + week) it was last told."""
     near_told: tuple[str, ...] = ()
     """The turns already told of, ``<draft tag>:<pick>``, newest last."""
     kickoff: bool = True
@@ -1005,6 +1009,8 @@ class PushStore:
                 drafts=bool(told.get("drafts", False)),
                 drafts_looked=float(told.get("draftsLooked", 0.0)),
                 near=bool(told.get("near", False)),
+                news=bool(told.get("news", False)),
+                news_told=int(told.get("newsTold", 0)),
                 near_told=tuple(str(x) for x in told.get("nearTold", [])),
                 kickoff=bool(told.get("kickoff", True)),
                 recap=bool(told.get("recap", False)),
@@ -1038,6 +1044,8 @@ class PushStore:
                 "drafts": setting.drafts,
                 "draftsLooked": setting.drafts_looked,
                 "near": setting.near,
+                "news": setting.news,
+                "newsTold": setting.news_told,
                 "nearTold": list(setting.near_told),
                 "kickoff": setting.kickoff,
                 "recap": setting.recap,
@@ -1228,6 +1236,15 @@ class PushStore:
                 "(SELECT account FROM devices) ORDER BY account"
             ).fetchall()
         return [int(a) for a, data in rows if self._opened_setting(int(a), data).near]
+
+    def news_accounts(self) -> list[int]:
+        """Accounts with a phone and the league news switched on."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT account, data FROM account_alerts WHERE account IN "
+                "(SELECT account FROM devices) ORDER BY account"
+            ).fetchall()
+        return [int(a) for a, data in rows if self._opened_setting(int(a), data).news]
 
     def draft_notes(self, account: int) -> list[DraftNote]:
         with self._lock:

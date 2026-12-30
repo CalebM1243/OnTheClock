@@ -133,6 +133,8 @@ class AlertsOut(DomainModel):
     """"Remind me before my drafts"."""
     near_pick: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
     """"When my pick is near"."""
+    league_news: bool = Field(default=False, exclude_if=_off, json_schema_extra=_OMITTED)
+    """The weekly off-season message about the leagues."""
     all_kickoff: bool = True
     """With :attr:`all_waivers` and :attr:`all_recap`: what a league added later starts
     with."""
@@ -185,6 +187,10 @@ class NearIn(DomainModel):
     on: bool
     username: Annotated[str, Field(pattern=r"^[A-Za-z0-9_]{0,40}$")] = ""
     time_zone: Annotated[str, Field(pattern=r"^[A-Za-z0-9_+/-]{0,64}$")] = ""
+
+
+class LeagueNewsSwitch(DomainModel):
+    league_news: bool
 
 
 class NearOut(DomainModel):
@@ -273,6 +279,7 @@ MessageKind = Literal[
     "status",
     "final",
     "touchdown",
+    "news",
 ]
 
 
@@ -412,6 +419,7 @@ async def alerts_status(request: Request) -> AlertsOut:
         left_out=_left_out(setting),
         draft_reminders=setting.drafts,
         near_pick=setting.near,
+        league_news=setting.news,
         all_kickoff=setting.kickoff,
         all_recap=setting.recap,
         all_status=setting.status,
@@ -478,6 +486,27 @@ async def alert_near_pick(request: Request, body: NearIn) -> NearOut:
     if await forget_if_deleted(request.app, account):
         raise HTTPException(status_code=401, detail="That account was deleted.")
     return NearOut(near_pick=setting.near)
+
+
+@router.post("/league-news", response_model=LeagueNewsSwitch)
+@not_counted(ACCOUNT)
+async def alert_league_news(request: Request, body: NearIn) -> LeagueNewsSwitch:
+    alerts, account = _ready(request)
+
+    def change(now: Setting) -> Setting:
+        return replace(
+            now,
+            news=body.on,
+            username=body.username or now.username,
+            zone=body.time_zone or now.zone,
+        )
+
+    setting = await asyncio.to_thread(
+        partial(alerts.store.update_setting, account.id, change, create=True)
+    )
+    if await forget_if_deleted(request.app, account):
+        raise HTTPException(status_code=401, detail="That account was deleted.")
+    return LeagueNewsSwitch(league_news=setting.news)
 
 
 @router.post("/all", response_model=AllOut)

@@ -1,0 +1,226 @@
+{
+ "paths": {
+  "/api/v1/headlines": {
+   "get": {
+    "description": "``platform``: whose numbers ``players`` are.",
+    "operationId": "headlines_api_v1_headlines_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "players",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 1000,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Players"
+      }
+     },
+     {
+      "in": "query",
+      "name": "days",
+      "required": false,
+      "schema": {
+       "default": 7,
+       "maximum": 14,
+       "minimum": 1,
+       "title": "Days",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "before",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maxLength": 40,
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Before"
+      }
+     },
+     {
+      "in": "query",
+      "name": "platform",
+      "required": false,
+      "schema": {
+       "default": "sleeper",
+       "enum": [
+        "sleeper",
+        "espn"
+       ],
+       "title": "Platform",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HeadlinesOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Headlines",
+    "tags": [
+     "headlines"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "HeadlineOut": {
+   "additionalProperties": false,
+   "properties": {
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/HeadlinePlayerOut"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "site": {
+     "title": "Site",
+     "type": "string"
+    },
+    "time": {
+     "title": "Time",
+     "type": "string"
+    },
+    "title": {
+     "title": "Title",
+     "type": "string"
+    },
+    "url": {
+     "title": "Url",
+     "type": "string"
+    }
+   },
+   "required": [
+    "time",
+    "site",
+    "title",
+    "url",
+    "players"
+   ],
+   "title": "HeadlineOut",
+   "type": "object"
+  },
+  "HeadlinePlayerOut": {
+   "additionalProperties": false,
+   "properties": {
+    "espnId": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Espnid"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "playerId",
+    "espnId",
+    "name",
+    "position",
+    "team"
+   ],
+   "title": "HeadlinePlayerOut",
+   "type": "object"
+  },
+  "HeadlinesOut": {
+   "additionalProperties": false,
+   "properties": {
+    "headlines": {
+     "items": {
+      "$ref": "#/components/schemas/HeadlineOut"
+     },
+     "title": "Headlines",
+     "type": "array"
+    },
+    "lastRead": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Lastread"
+    },
+    "next": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Next"
+    }
+   },
+   "required": [
+    "lastRead",
+    "headlines",
+    "next"
+   ],
+   "title": "HeadlinesOut",
+   "type": "object"
+  }
+ }
+}
