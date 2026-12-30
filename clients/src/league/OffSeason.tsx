@@ -11,7 +11,7 @@ import type { IconName } from "../site/Icon";
 import { LaterRoad } from "../site/road-later";
 import { Skeleton } from "../site/Skeleton";
 import { TeamDisc } from "../site/TeamDisc";
-import { useGuillotine } from "./kind";
+import { dynastyLeague, useGuillotine } from "./kind";
 import { LeagueNews } from "./LeagueNews";
 import { toKickoff } from "./kickoff";
 import { moveGoals } from "./goals";
@@ -31,7 +31,7 @@ import {
   type Champion,
   type ChopEnd,
   mySeason,
-  NEXT_THINGS,
+  nextThings,
   type MySeason,
 } from "./off-season-facts";
 import { OFF_SEASON_CSS } from "./off-season.styles";
@@ -40,6 +40,7 @@ import { SeasonGap } from "./SeasonGap";
 import { StillOn } from "./StillOn";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import type { TabProps } from "./types";
+import { WinterCard } from "./WinterCard";
 
 export interface OffSeasonProps extends TabProps {
   readonly leagueId: string | null;
@@ -375,12 +376,12 @@ function LookBack(props: {
   );
 }
 
-function UntilKickoff({ now }: { readonly now: number }): JSX.Element {
+function UntilKickoff(props: { readonly now: number; readonly dynasty: boolean }): JSX.Element {
   return (
     <section class="ots-card otl-menu" aria-labelledby="otl-next-title">
-      <h2 id="otl-next-title">{toKickoff(now)}</h2>
+      <h2 id="otl-next-title">{toKickoff(props.now)}</h2>
       <ul>
-        {NEXT_THINGS.map((thing) => (
+        {nextThings(props.dynasty).map((thing) => (
           <PageRow
             key={thing.href}
             icon={thing.icon}
@@ -407,6 +408,7 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
       <style>{OFF_SEASON_CSS}</style>
       <div class="otl-page otl-off">
         <Ended {...props} answers={{ ...answers, reading }} chop={chop} />
+        <WinterCard {...props} wait={reading} />
         <StillOn {...props} />
         {!reading && guillotine !== true && (
           <SeasonGap
@@ -433,7 +435,7 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
                 onOpen={onOpenTab}
               />
             ))}
-          <UntilKickoff now={props.now()} />
+          <UntilKickoff now={props.now()} dynasty={dynastyLeague(props)} />
         </div>
       </div>
     </>

@@ -35,6 +35,31 @@ async function offSeasonRows(page) {
 }
 
 /** A finished league: its first tab, its recap, and its card among all your leagues. */
+/** A dynasty team's players with their values, made up. */
+function dynastyRoster(extremes) {
+    const long = extremes ? " Longname-Hyphenated" : "";
+    const man = (n, name, position, value) => ({
+        playerId: `${n}`,
+        name: `${name}${long}`,
+        position,
+        team: "NYJ",
+        age: 24,
+        value,
+    });
+    return {
+        format: "1qb",
+        players: [
+            man(1, "Ada Example", "RB", 7120),
+            man(2, "Bo Sample", "WR", 5400),
+            man(3, "Cy Madeup", "TE", 3210),
+            man(4, "Di Fiction", "QB", 1200),
+        ],
+        rank: 3,
+        teams: 12,
+        total: extremes ? 116_930 : 16_930,
+    };
+}
+
 function finishedScreens(extremes) {
     const more = extremes ? "-extremes" : "";
     const shared = {
@@ -108,6 +133,42 @@ function finishedScreens(extremes) {
                 await page.getByText("Waivers open again with week 1").waitFor();
                 await page.getByRole("button", { name: "Go to Off-season" }).waitFor();
             },
+        },
+        {
+            // What a dynasty roster is worth (#3196); nothing moves when its answer comes.
+            ...shared,
+            name: `league-off-season-dynasty${more}`,
+            state: { ...shared.state, leagueKind: "dynasty" },
+            act: async (page) => {
+                let answer;
+                const held = new Promise((done) => (answer = done));
+                await page.route("**/dynasty-roster**", async (route) => {
+                    await held;
+                    await json(route, dynastyRoster(extremes));
+                });
+                await first(page);
+                await page.getByText("Adding up your roster").waitFor();
+                const below = page.locator("#otl-still-title");
+                const top = () =>
+                    below.evaluate((one) => one.getBoundingClientRect().top + scrollY);
+                await page.getByRole("heading", { name: /to kickoff/ }).waitFor();
+                const before = await top();
+                answer();
+                await page.getByRole("button", { name: "See the whole roster" }).waitFor();
+                const moved = Math.abs((await top()) - before);
+                if (!extremes && moved > 1) throw new Error(`the page moved by ${moved} px`);
+            },
+            verify: offSeasonRows,
+        },
+        {
+            ...shared,
+            name: `league-off-season-keeper${more}`,
+            state: { ...shared.state, leagueKind: "keeper" },
+            act: async (page) => {
+                await first(page);
+                await page.getByRole("link", { name: "Choose my keepers" }).waitFor();
+            },
+            verify: offSeasonRows,
         },
         {
             // In March the road to the draft stands under how the season ended (#2706).

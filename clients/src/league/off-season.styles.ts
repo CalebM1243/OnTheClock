@@ -35,6 +35,15 @@ export const OFF_SEASON_CSS = `${CLUB_LINK_CSS}
 .otl-gap-points[data-tone="good"] { color: var(--ot-good); }
 .otl-gap-points[data-tone="bad"] { color: var(--ot-bad); }
 .otl-gap-note { grid-column: 1 / -1; color: var(--ot-text-2); font-size: var(--ot-text-sm); overflow-wrap: anywhere; }
+.otl-winter { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-winter :is(h2, p) { margin: 0; }
+.otl-winter > p { color: var(--ot-text-2); }
+.otl-winter-worth { min-height: 360px; box-sizing: border-box; }
+.otl-winter .otl-winter-sum { display: flex; gap: var(--ot-space-5); }
+.otl-winter-sum .otl-fig { align-items: flex-start; }
+.otl-winter ul { list-style: none; margin: 0; padding: 0; }
+.otl-winter li + li { border-top: 1px solid var(--ot-line); }
+.otl-winter .otl-gap-links { margin-top: auto; }
 .otl-still { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-still :is(h2, h3, p) { margin: 0; }
 .otl-still h3 { font-size: var(--ot-text-sm); color: var(--ot-muted); }

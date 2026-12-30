@@ -2195,6 +2195,11 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   Until the morning after the Super Bowl a second card, "Still on: the NFL playoffs"
   (`league/StillOn.tsx`, #3175), lists the round's games from `GET /api/v1/nfl/playoffs`, the
   bracket page's own read; before the last regular Sunday it only says when the clubs are known.
+  Right under how it ended (`league/WinterCard.tsx`, #3196): "Who to keep" in a keeper league,
+  with the Keepers page's last answer when this browser has it; "Your dynasty roster" in a
+  Sleeper dynasty league, from the roster page's own read (a failed one shows no card). A league
+  whose kind isn't known gets neither. In a dynasty league the rows until kickoff have Rookies
+  and Draft class in place of Practice draft.
   From the next visit on, the row of tabs is Off-season, Recap, Standings, History, More
   (`league/after-tabs.ts`, #3175), without a page the league hasn't got; a dynasty league that
   trades keeps Trades in place of History. What the device was last told decides
