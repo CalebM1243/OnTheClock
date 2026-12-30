@@ -2191,6 +2191,9 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   by `isNear` in `dashboard/countdown.ts`, the Draft page's own rule), practice is a small link,
   and the heading says "Starting now" or "Not started yet" once the time has come. After the
   season (`complete`): "This season is over" and a button to the season recap.
+  Until the morning after the Super Bowl a second card, "Still on: the NFL playoffs"
+  (`league/StillOn.tsx`, #3175), lists the round's games from `GET /api/v1/nfl/playoffs`, the
+  bracket page's own read; before the last regular Sunday it only says when the clubs are known.
 - A 409 shows the server's own words (season ended, an ESPN read a week behind) with a way to look
   again; only the server's before-the-season words ("... is for the regular season", "not playing
   this season") become the calm "Your season starts with week 1. This page opens then.", no button.

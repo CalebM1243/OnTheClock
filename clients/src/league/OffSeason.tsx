@@ -37,6 +37,7 @@ import {
 import { OFF_SEASON_CSS } from "./off-season.styles";
 import { checkRenewal, type Renewal } from "./renewal";
 import { SeasonGap } from "./SeasonGap";
+import { StillOn } from "./StillOn";
 import { Figure, toneOf, type Tone } from "./TeamRow";
 import type { TabProps } from "./types";
 
@@ -406,6 +407,7 @@ export function OffSeason(props: OffSeasonProps): JSX.Element {
       <style>{OFF_SEASON_CSS}</style>
       <div class="otl-page otl-off">
         <Ended {...props} answers={{ ...answers, reading }} chop={chop} />
+        <StillOn {...props} />
         {!reading && guillotine !== true && (
           <SeasonGap
             {...props}

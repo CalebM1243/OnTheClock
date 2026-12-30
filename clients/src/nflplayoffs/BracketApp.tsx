@@ -3,7 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import type { JSX } from "preact";
 
-import type { NflPlayoffsOut, PlayoffMyPlayersOut } from "../core/api.gen";
+import type { PlayoffMyPlayersOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { myUsername } from "../league/league-count";
 import { Loading } from "../league/Loading";
@@ -14,27 +14,12 @@ import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
 import { BracketView } from "./BracketView";
 import { loadBracket, loadMine, type BracketFetch, type LoadedBracket } from "./load";
-import { WAITING } from "./words";
+import { askAgainIn, QUIET_MS, WAITING } from "./words";
 
 export interface BracketProps {
   readonly serverUrl: string;
   readonly storage: TextStore;
   readonly fetch: BracketFetch;
-}
-
-export const LIVE_MS = 30_000;
-const QUIET_MS = 10 * 60_000;
-
-/** How long until the page asks again: half a minute while a game is on or due. */
-export function askAgainIn(playoffs: NflPlayoffsOut, now: number): number {
-  const live = playoffs.rounds
-    .flatMap((r) => r.games)
-    .some(
-      (g) =>
-        g.state === "on" ||
-        (g.state === "before" && g.kickoff !== null && Date.parse(g.kickoff) - now < LIVE_MS),
-    );
-  return live ? LIVE_MS : QUIET_MS;
 }
 
 export function BracketApp({ serverUrl, storage, fetch }: BracketProps): JSX.Element {
