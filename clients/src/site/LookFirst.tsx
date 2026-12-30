@@ -14,17 +14,15 @@ import {
   PEEK_LABEL,
   PEEK_PROMISE,
 } from "../dashboard/front/peek-words";
-import { isStranger, peekHash, peekHref } from "../dashboard/front/stranger";
+import { peekHref } from "../dashboard/front/stranger";
 import { TYPED_USER_KEY } from "../league/load";
 import { browserStore } from "./browser-store";
 
-export function LookFirst(props: { readonly go?: (href: string) => void }): JSX.Element | null {
+export function LookFirst(props: { readonly go?: (href: string) => void }): JSX.Element {
   const { go = (href: string) => window.location.assign(href) } = props;
   const store = browserStore();
   const [typed, setTyped] = useState(() => store.getItem(TYPED_USER_KEY) || keptName(store));
   const [problem, setProblem] = useState<string | null>(null);
-  // Someone the front page would send on to the Draft page can't be shown it there.
-  if (!isStranger(store, "", peekHash("someone"))) return null;
   return (
     <form
       class="ots-look"

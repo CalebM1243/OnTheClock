@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { SIGNED_IN_HINT } from "../src/dashboard/front/stranger";
+import { LookLater } from "../src/league/LookLater";
 import { TYPED_USER_KEY } from "../src/league/load";
 import { FRONT_PEEK_KEY } from "../src/site/saved-league";
 import { LookFirst } from "../src/site/LookFirst";
@@ -55,9 +56,12 @@ describe("the box on the sign-in card", () => {
     expect(go).not.toHaveBeenCalled();
   });
 
-  it("isn't there for someone the front page would send on to the Draft page", () => {
+  it("isn't there for someone the front page would send on to the Draft page", async () => {
+    const { container, unmount } = render(<LookLater />);
+    expect(await screen.findByRole("button", { name: "See my league" })).toBeTruthy();
+    unmount();
     localStorage.setItem(SIGNED_IN_HINT, "1");
-    draw();
-    expect(screen.queryByRole("button", { name: "See my league" })).toBeNull();
+    render(<LookLater />, { container });
+    expect(container.childElementCount).toBe(0);
   });
 });
