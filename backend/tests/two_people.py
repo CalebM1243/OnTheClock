@@ -310,6 +310,11 @@ TRIED: dict[Route, Ask] = {
     ("PUT", f"{API}/goals/{{league}}"): Ask(
         body={"season": 2026, "goals": []}, ids={"league": "{plan}"}
     ),
+    ("GET", f"{API}/own-calls"): NOTHING,
+    ("DELETE", f"{API}/own-calls/earlier"): NOTHING,
+    ("PUT", f"{API}/own-calls/{{player_id}}"): Ask(
+        body={"misses": 4, "better": "same"}, ids={"player_id": "sleeper:4046"}
+    ),
     ("GET", f"{API}/prep-done/{{league}}"): Ask(ids={"league": "{plan}"}),
     ("PUT", f"{API}/prep-done/{{league}}"): Ask(
         body={"practicedAt": None, "printed": None}, ids={"league": "{plan}"}
@@ -787,6 +792,7 @@ class World:
         self.send(who, "PUT", f"/mate-notes/{plan}/teams/2", note)
         goals = [{"id": "drafted", "text": f"{who.marker} goal"}]
         self.send(who, "PUT", f"/goals/{plan}", {"season": 2026, "goals": goals})
+        self.send(who, "PUT", f"/own-calls/sleeper:40{who.team}", {"misses": who.team})
         self.send(who, "PUT", f"/prep-done/{plan}", {"practicedAt": 1_790_000_000_000})
         self.send(
             who,

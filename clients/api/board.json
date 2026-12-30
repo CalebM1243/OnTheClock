@@ -119,6 +119,18 @@
        "description": "The lineup and bench, spot by spot: QB,RB,RB,BN",
        "title": "Slots"
       }
+     },
+     {
+      "description": "Count the caller's own calls on players.",
+      "in": "query",
+      "name": "own_calls",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Count the caller's own calls on players.",
+       "title": "Own Calls",
+       "type": "boolean"
+      }
      }
     ],
     "responses": {
@@ -770,6 +782,17 @@
      ],
      "title": "Bye"
     },
+    "call": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Call"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "injury": {
      "anyOf": [
       {
@@ -795,6 +818,18 @@
       }
      ],
      "title": "Label"
+    },
+    "listedPoints": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Listedpoints",
+     "x-omitted": true
     },
     "name": {
      "title": "Name",

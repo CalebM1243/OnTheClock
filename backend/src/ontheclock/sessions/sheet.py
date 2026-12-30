@@ -18,13 +18,14 @@ import hashlib
 import math
 import time
 from collections import OrderedDict
-from collections.abc import AsyncIterator, Collection, Mapping, Sequence
+from collections.abc import AsyncIterator, Collection, Iterable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from typing import Annotated, Literal, Self
 
 from pydantic import Field, model_validator
 
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.board.own_calls import Call, with_calls, without_called
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.events import ContextLoaded, DraftEvent
 from ontheclock.domain.models import DomainModel, DraftContext, DraftPick, RosterRequirements
@@ -36,12 +37,15 @@ from ontheclock.recommend.auction import (
     AuctionOption,
     AuctionUnavailableError,
     advise_auction,
+    open_levels,
 )
 from ontheclock.recommend.live import LIVE_TEAM
 from ontheclock.sanity.leagues import AUCTION_BUDGET, MAX_BENCH, MAX_TEAMS, League
 from ontheclock.sessions.advice import AdviceService, ServedAdvice, auction_list, format_list
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.sessions.predictions import PredictionService
+from ontheclock.valuation.findings import Finding
+from ontheclock.valuation.replacement import ReplacementLevels
 from ontheclock.valuation.value import Baseline
 
 SHEET_SLOTS = frozenset(
@@ -312,6 +316,15 @@ class SheetPlayer(DomainModel):
     """In an auction: what the room is likely to pay for him, in dollars."""
     bid_up_to: int | None = None
     """In an auction: the most to bid for him (his worth to the team, within its means)."""
+    call: Call | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra={"x-omitted": True}
+    )
+    """The person's own call on him, counted in his numbers here. ``advice`` and
+    ``availability`` don't have it."""
+    listed_points: float | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra={"x-omitted": True}
+    )
+    """With ``call``: his projected points without it."""
 
 
 class Sheet(DomainModel):
@@ -334,8 +347,12 @@ def sheet_board(
     replacement: Mapping[Position, float],
     taken: Collection[str],
     limit: int = MAX_BOARD,
+    calls: Mapping[str, Call] | None = None,
 ) -> list[SheetPlayer]:
-    """The players still on the board (not in ``taken``), most value first."""
+    """The players still on the board (not in ``taken``), most value first. ``baselines``
+    are the listed ones; ``calls`` are the person's own, who are always listed."""
+    calls = calls or {}
+    points_of = {b.player_id: b.points for b in baselines}
     players = [
         SheetPlayer(
             player_id=b.player_id,
@@ -346,12 +363,14 @@ def sheet_board(
             value=round(b.points - replacement.get(b.position, 0.0), 1),
             adp=places.get(b.player_id),
             injury=b.injury,
+            call=calls.get(b.player_id),
+            listed_points=round(points_of[b.player_id], 1) if b.player_id in calls else None,
         )
-        for b in baselines
+        for b in with_calls(baselines, calls)
         if b.player_id not in taken and b.position in POSITIONS_SHOWN
     ]
     players.sort(key=lambda p: (-p.value, p.adp if p.adp is not None else math.inf))
-    return players[:limit]
+    return players[:limit] + [p for p in players[limit:] if p.call is not None]
 
 
 def with_prices(players: Sequence[SheetPlayer], *sheets: AuctionAdvice | None) -> list[SheetPlayer]:
@@ -375,6 +394,7 @@ async def _every_price(
     manager_id: str,
     baselines: Sequence[Baseline],
     rows: Sequence[SleeperStatRow],
+    findings: Iterable[Finding] = (),
 ) -> AuctionAdvice | None:
     """An auction's prices for every player on the board, not only the advice's best
     options (worked out like them, without research), off the event loop."""
@@ -389,6 +409,7 @@ async def _every_price(
             engine,
             manager_id,
             baselines,
+            findings,
             adp=adp,
             team=LIVE_TEAM,
             options=MAX_BOARD,
@@ -407,10 +428,12 @@ async def make_sheet(
     *,
     owner: bool = False,
     rookies: bool = False,
+    calls: Mapping[str, Call] | None = None,
 ) -> Sheet:
     """The sheet for ``manager_id`` in the session's draft as it stands. Raises what the
     advice raises; missing predictions only leave the odds out (``PredictionBusyError``
-    is raised: ask again)."""
+    is raised: ask again). ``calls``: the person's own calls on players, which count in
+    ``board`` alone."""
     report: AvailabilityReport | None = None
     no_odds: str | None = None
     try:
@@ -424,6 +447,14 @@ async def make_sheet(
     board = inputs.store.board(inputs.payload, context.scoring)
     snapshot = engine.snapshot()
     taken = engine.taken_player_keys()  # picks, and keepers with no pick on the board yet
+    calls = calls or {}
+    everyone = with_calls(board.baselines, calls)
+    findings: Sequence[Finding] = ()
+    levels: ReplacementLevels | None = None
+    if calls:
+        researched = inputs.researched.findings if inputs.researched is not None else ()
+        findings = without_called(researched, calls)
+        levels = await asyncio.to_thread(open_levels, engine.copy(), everyone, findings)
     listed = board.baselines
     if rookies:
         only = rookie_keys(inputs.payload.rows, int(context.season))
@@ -431,14 +462,17 @@ async def make_sheet(
     players = sheet_board(
         listed,
         format_list(context, inputs.payload.rows),
-        served.advice.replacement,
+        served.advice.replacement if levels is None else levels.points,
         taken,
+        calls=calls,
     )
     if served.advice.auction is not None:
         every = await _every_price(
-            advice, session, manager_id, board.baselines, inputs.payload.rows
+            advice, session, manager_id, everyone, inputs.payload.rows, findings
         )
-        players = with_prices(players, served.advice.auction, every)
+        # With a call the most to bid changes for others too: the served advice has none.
+        served_prices = () if calls else (served.advice.auction,)
+        players = with_prices(players, *served_prices, every)
     if report is not None and len(report.players) > SHEET_ODDS:
         report = report.model_copy(update={"players": report.players[:SHEET_ODDS]})
     return Sheet(

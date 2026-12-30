@@ -984,6 +984,32 @@
    "title": "BracketTeamOut",
    "type": "object"
   },
+  "Call": {
+   "additionalProperties": false,
+   "properties": {
+    "better": {
+     "default": "same",
+     "enum": [
+      "much_worse",
+      "worse",
+      "same",
+      "better",
+      "much_better"
+     ],
+     "title": "Better",
+     "type": "string"
+    },
+    "misses": {
+     "default": 0,
+     "maximum": 17.0,
+     "minimum": 0.0,
+     "title": "Misses",
+     "type": "integer"
+    }
+   },
+   "title": "Call",
+   "type": "object"
+  },
   "CardMoveOut": {
    "additionalProperties": false,
    "properties": {

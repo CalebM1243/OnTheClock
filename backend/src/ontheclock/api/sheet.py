@@ -16,6 +16,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS
+from ontheclock.api.board import own_calls_for
 from ontheclock.api.security import client_address, limit_client, require_token
 from ontheclock.api.shown_picks import picks_source, shown_picks
 from ontheclock.api.sleeper import Advice, Hub, Predictions, SleeperIdPath, followed
@@ -63,6 +64,9 @@ def get_sheet_sessions(request: Request) -> SheetSessions:
 
 
 Sessions = Annotated[SheetSessions, Depends(get_sheet_sessions)]
+
+
+OwnCalls = Annotated[bool, Query(description="Count the caller's own calls on players.")]
 
 
 RESPONSES: dict[int | str, dict[str, object]] = {
@@ -119,7 +123,11 @@ async def _sheet(
     manager_id: str,
     *,
     rookies: bool = False,
+    own_calls: bool = False,
 ) -> Sheet:
+    calls = {}
+    if own_calls:
+        calls = await own_calls_for(request, session.engine.context.season)
     try:
         sheet = await make_sheet(
             advice,
@@ -129,6 +137,7 @@ async def _sheet(
             client_address(request),
             owner=feature_on(request, EXPERT_MIX),
             rookies=rookies,
+            calls=calls,
         )
         return await _with_shown_picks(request, await _with_byes(request, sheet), session)
     except AdviceNotSetUpError as exc:
@@ -155,6 +164,7 @@ async def sheet_from_settings(
     sessions: Sessions,
     advice: Advice,
     predictions: Predictions,
+    own_calls: OwnCalls = False,
 ) -> Sheet:
     """The cheat sheet for a league described by its settings."""
     season = draft_season(advice.today())
@@ -166,7 +176,13 @@ async def sheet_from_settings(
     try:
         async with sessions.use(context) as session:
             return await _sheet(
-                request, advice, predictions, session, manager_id, rookies=body.pool == "rookies"
+                request,
+                advice,
+                predictions,
+                session,
+                manager_id,
+                rookies=body.pool == "rookies",
+                own_calls=own_calls,
             )
     except SessionNotReadyError as exc:
         raise HTTPException(status_code=503, detail=str(exc), headers={"Retry-After": "2"}) from exc
@@ -185,10 +201,11 @@ async def sleeper_sheet(
     advice: Advice,
     predictions: Predictions,
     slot: Annotated[int, Query(ge=1, le=64, description="The team's column on the board.")],
+    own_calls: OwnCalls = False,
 ) -> Sheet:
     """The cheat sheet for the team in ``slot`` of a Sleeper draft, as it stands."""
     session, engine = await followed(request, hub, draft_id)
     manager_id = engine.context.slot_to_manager_id.get(slot)
     if manager_id is None:
         raise HTTPException(status_code=404, detail=f"no team in slot {slot} of this draft")
-    return await _sheet(request, advice, predictions, session, manager_id)
+    return await _sheet(request, advice, predictions, session, manager_id, own_calls=own_calls)
