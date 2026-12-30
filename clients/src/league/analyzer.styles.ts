@@ -34,13 +34,13 @@ export const ANALYZER_CSS = `
 /* With a check mark at the row's outer edge: yours left, theirs right. */
 .otl-posn-list[data-side] li { grid-template-columns: var(--ot-space-6) auto minmax(0, 1fr); grid-template-areas: "pick pic who" "pick pic pts"; align-content: center; column-gap: var(--ot-space-2); row-gap: 0; padding: var(--ot-space-1) 0; }
 .otl-posn-list[data-side="theirs"] li { grid-template-columns: auto minmax(0, 1fr) var(--ot-space-6); grid-template-areas: "pic who pick" "pic pts pick"; }
-.otl-posn-list[data-side] .otl-pick { grid-area: pick; }
+.otl-posn-list[data-side] .otl-tt-tick { grid-area: pick; }
 .otl-posn-list[data-side] li > .ot-tap { grid-area: pic; }
 .otl-posn-list[data-side] .otl-posn-who { grid-area: who; align-self: end; }
 .otl-posn-list[data-side] .otl-posn-pts { grid-area: pts; align-self: start; }
-.otl-pick { order: 1; }
-.otl-pick { position: relative; z-index: 3; display: grid; place-items: center; min-height: var(--ot-control); cursor: pointer; }
-.otl-pick input { width: var(--ot-space-6); height: var(--ot-space-6); margin: 0; accent-color: var(--ot-accent-mark); }
+.otl-tt-tick { order: 1; }
+.otl-tt-tick { position: relative; z-index: 3; display: grid; place-items: center; min-height: var(--ot-control); cursor: pointer; }
+.otl-tt-tick input { width: var(--ot-space-6); height: var(--ot-space-6); margin: 0; accent-color: var(--ot-accent-mark); }
 .otl-opened { container-type: inline-size; }
 @container (max-width: 18em) { .otl-posn-sides[data-two] { grid-template-columns: minmax(0, 1fr); } }
 .otl-tt-bar { display: flex; flex-direction: column; gap: var(--ot-space-2); margin: 0; background: var(--ot-surface); }

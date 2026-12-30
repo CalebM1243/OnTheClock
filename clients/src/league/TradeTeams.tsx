@@ -258,7 +258,7 @@ function Opened(
   /** The keyboard goes on to the first check mark, the button being gone. */
   function startPicking(): void {
     props.picks.start();
-    card.current?.querySelector<HTMLInputElement>(".otl-pick input")?.focus();
+    card.current?.querySelector<HTMLInputElement>(".otl-tt-tick input")?.focus();
   }
 }
 
@@ -406,7 +406,7 @@ function Pick(props: {
   const position = A_POSITION[player.position ?? ""] ?? player.position;
   const whose = side === "mine" ? "your team" : "their team";
   return (
-    <label class="otl-pick">
+    <label class="otl-tt-tick">
       <input
         type="checkbox"
         checked={picking.picks[side].has(player.playerId)}
