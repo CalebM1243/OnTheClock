@@ -38,6 +38,7 @@ import { DraftRecordCard } from "./DraftRecordCard";
 import { LEAGUE_UNREAD, type ReadLeague } from "./league-draft";
 import type { LoadYahoo, YahooNight } from "./yahoo-night";
 import { LeadCard } from "./Lobby";
+import { DraftPrepLater } from "./DraftPrepLater";
 import { OtherCardsLater } from "./OtherCardsLater";
 import { goToLeague, NewSeason } from "../league/NewSeason";
 import { findRenewal, type Renewal } from "../league/renewal";
@@ -629,6 +630,26 @@ function openSheet(props: DraftNightProps, league: NextLeague): void {
   });
 }
 
+/** The chosen league's first rounds, pick neighbours and plan, until its draft is on. */
+function Prep(props: {
+  readonly page: DraftNightProps;
+  readonly league: NextLeague;
+}): JSX.Element | null {
+  const { league } = props;
+  const { loadDay, leagueUser, storage, token } = props.page;
+  if (league.onNow || !league.chosen || loadDay === undefined) return null;
+  return (
+    <DraftPrepLater
+      key={league.leagueId}
+      league={league}
+      leagueUser={leagueUser}
+      loadDay={loadDay}
+      storage={storage}
+      token={token}
+    />
+  );
+}
+
 function Next(props: {
   readonly page: DraftNightProps;
   readonly league: NextLeague;
@@ -683,6 +704,7 @@ function Next(props: {
           onBoard={() => openBoard(page, league)}
         />
       )}
+      <Prep page={page} league={league} />
       {props.others.length === 0 ? null : (
         <OtherCardsLater
           page={page}
