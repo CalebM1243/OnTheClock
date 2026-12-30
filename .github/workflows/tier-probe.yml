@@ -1,0 +1,42 @@
+name: tier probe
+on:
+  push:
+    branches: [claude/tier-jump-probe]
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: clients
+jobs:
+  # The same page checks that need no extension, in WebKit: every browser on an iPhone uses
+  # Safari's engine, and Chromium alone cannot see a fault that only it has (#1219 is one).
+  # Not here: extension checks (WebKit has no extensions), Firefox (it showed no fault of
+  # its own), and boot-guard, which joins when #1219 is fixed. Run one on your own machine:
+  # `npx playwright-core install webkit && OTC_ENGINE=webkit node tests/e2e/dashboard.e2e.mjs`.
+  e2e-webkit:
+    name: the dashboard pages in WebKit (Safari's engine)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: clients/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Install WebKit
+        timeout-minutes: 6
+        run: ../.github/scripts/install-browser.sh webkit
+      - name: Build the extension, the dashboard and the demo
+        timeout-minutes: 3
+        run: npm run build:dashboard
+      - name: Run them in WebKit
+        timeout-minutes: 9
+        run: |
+          for n in 1 2 3; do OTC_ENGINE=webkit node tests/e2e/zz-probe.e2e.mjs > /tmp/p$n.log 2>&1 & done; wait
+          cat /tmp/p1.log /tmp/p2.log /tmp/p3.log
+
