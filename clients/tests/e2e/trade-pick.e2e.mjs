@@ -1,5 +1,5 @@
 // Picking a trade on "Teams" (#3176), with a made-up league: names open players, check marks
-// pick, the bar stays in reach, and "Check it" fills the check.
+// pick, the bar stays in reach, "Check it" fills the check, and under it is how to send it.
 //
 //   npm run build:dashboard && node tests/e2e/trade-pick.e2e.mjs [screenshot-dir]
 import { mkdirSync } from "node:fs";
@@ -54,6 +54,16 @@ async function pick(browser, name, device, colorScheme, base) {
     await go.click();
     await page.getByRole("button", { name: /^Back to .*'s players$/ }).waitFor();
     check(true, `${name}: the check opens filled, with the way back`);
+    // How to send it (#3177): the names and three steps fit, and can be read.
+    const send = page.locator(".otl-send");
+    await send.locator(".otl-send-steps li").nth(2).waitFor();
+    await send.scrollIntoViewIfNeeded();
+    await still(page);
+    const sendProblems = await pageProblems(page, ".otl-send", device);
+    check(sendProblems.length === 0, `${name}: ${sendProblems.join("; ") || "steps: no problems"}`);
+    const after = await page.evaluate(() => globalThis.document.documentElement.scrollWidth);
+    check(after <= device.viewport.width, `${name}: the steps fit (${after})`);
+    if (shots) await send.screenshot({ path: join(shots, `send-${name}.png`) });
     await context.close();
 }
 

@@ -150,6 +150,11 @@ export const ANALYZER_CSS = `
 .otl-send { display: flex; flex-direction: column; gap: var(--ot-space-2); padding-top: var(--ot-space-3); border-top: 1px solid var(--ot-line); }
 .ots-card .otl-send h3, .ots-card .otl-send p { margin: 0; }
 .otl-send h3 { font-size: var(--ot-text-md); }
+.otl-send-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14em), 1fr)); gap: var(--ot-space-3); }
+.otl-send-lists h4 { margin: 0 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-send-steps { margin: 0; padding-left: var(--ot-space-4); }
+.otl-send-steps li + li { margin-top: var(--ot-space-1); }
+.otl-answer-theirs > summary { min-height: var(--ot-control); display: flex; align-items: center; color: var(--ot-link); font-weight: 600; cursor: pointer; }
 .otl-send-row { display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .otl-send-row .otl-go { margin: 0; display: flex; flex-direction: column; }
 .otl-send-row .ot-btn { min-height: 48px; justify-content: center; }

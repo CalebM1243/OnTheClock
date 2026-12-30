@@ -301,6 +301,7 @@ function Answer(props: {
   readonly league: TradeLeagueOut;
   readonly go: Go;
   readonly onFind: ((player: NamedPlayer) => void) | null;
+  readonly idea: TradeIdeaOut | null;
 }): JSX.Element {
   const { a, answer } = props;
   const { result, fresh } = answer;
@@ -318,6 +319,8 @@ function Answer(props: {
           go={props.go}
           onFind={props.onFind}
           closer={props.closer}
+          closed={closedWhy(props.league) !== null}
+          idea={props.idea}
         />
       )}
     </AnswerBox>
@@ -467,13 +470,17 @@ function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut 
   /** The players of the answer on the page. */
   const asked = answer.result?.trade ?? null;
   /** One tap on an idea: its two sides are filled in and checked. */
+  /** The idea last tapped, to say why its check differs. */
+  const [from, setFrom] = useState<TradeIdeaOut | null>(null);
   const openSides = (teamId: string, gives: string[], gets: string[]): void => {
+    setFrom(null);
     answer.hurry();
     picks.fill(teamId, gives, gets);
   };
   const open = (idea: TradeIdeaOut): void => {
     const ids = (players: readonly TradePlayerOut[]) => players.map((p) => p.playerId);
     openSides(idea.teamId, ids(idea.gives), ids(idea.gets));
+    setFrom(idea);
   };
   /** Empties both sides; Undo puts them back. */
   const startOver = (): void => {
@@ -499,6 +506,7 @@ function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut 
   };
   const over = { cleared: cleared !== null, startOver, undo };
   return {
+    idea: from !== null && isIdea(from, asked) ? from : null,
     picks,
     answer,
     setPaused,
@@ -511,6 +519,18 @@ function useCheck(props: TradeAnalyzerProps & { readonly league: TradeLeagueOut 
     over,
     answered,
   };
+}
+
+/** Whether the checked trade is still the idea's own. */
+function isIdea(idea: TradeIdeaOut, asked: TradeAsked | null): boolean {
+  const same = (players: readonly TradePlayerOut[], given: readonly string[]): boolean =>
+    players.length === given.length && players.every((p) => given.includes(p.playerId));
+  return (
+    asked !== null &&
+    asked.teamB === idea.teamId &&
+    same(idea.gives, asked.aGives) &&
+    same(idea.gets, asked.bGives)
+  );
 }
 
 interface Sides {
@@ -704,6 +724,7 @@ function CheckView(
             go={{ platform: props.platform, leagueId: props.leagueId }}
             onFind={findFor}
             closer={closerFor(props, checking)}
+            idea={checking.idea}
           />
           {answer.result === null && <HowValued three={third.open !== null} />}
         </>
