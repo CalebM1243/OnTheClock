@@ -36,6 +36,7 @@ import {
 } from "./off-season-facts";
 import { OFF_SEASON_CSS } from "./off-season.styles";
 import { checkRenewal, type Renewal } from "./renewal";
+import { gapOf, luckLine } from "./season-gap";
 import { SeasonGap } from "./SeasonGap";
 import { StillOn } from "./StillOn";
 import { Figure, toneOf, type Tone } from "./TeamRow";
@@ -341,6 +342,26 @@ export function looksBack(mine: MySeason | null, versus: boolean, whoLeft = true
   ];
 }
 
+/** The rows left when "in one minute" stands above and has told the rest: its rows open
+ * those pages. Luck stays where that card doesn't speak of it. */
+export function looksLeft(all: readonly Look[], luckSaid: boolean): readonly Look[] {
+  const told: readonly MoreId[] = [
+    "regret",
+    "moves",
+    "draft",
+    ...(luckSaid ? ["luck" as const] : []),
+  ];
+  return [
+    ...all.filter((look) => !told.includes(look.id)),
+    {
+      id: "built",
+      icon: "users",
+      name: "How teams were built",
+      about: "Where each team's points came from",
+    },
+  ];
+}
+
 function LookBack(props: {
   readonly answers: Answers;
   readonly guillotine: boolean;
@@ -349,11 +370,14 @@ function LookBack(props: {
   readonly onOpen: (id: string) => void;
 }): JSX.Element {
   const { odds, card } = props.answers;
+  const all = looksBack(mySeason(odds, card), !props.guillotine, props.whoLeft);
+  const gap = props.guillotine ? null : gapOf(odds, card, championOf(odds)?.team ?? null);
+  const looks = gap === null ? all : looksLeft(all, luckLine(gap) !== null);
   return (
     <section class="ots-card otl-menu" aria-labelledby="otl-back-title">
-      <h2 id="otl-back-title">Your season in numbers</h2>
+      <h2 id="otl-back-title">{gap === null ? "Your season in numbers" : "Your league"}</h2>
       <ul>
-        {looksBack(mySeason(odds, card), !props.guillotine, props.whoLeft).map((look) => (
+        {looks.map((look) => (
           <PageRow
             key={look.id}
             icon={look.icon}

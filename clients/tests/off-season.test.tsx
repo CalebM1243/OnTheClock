@@ -11,7 +11,7 @@ import { KIND_KEY, NO_MOVES_KEY } from "../src/league/kind";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, saveChoice, savePlatform, type LeagueFetch } from "../src/league/load";
 import { ClosedTab } from "../src/league/ClosedTab";
-import { looksBack } from "../src/league/OffSeason";
+import { looksBack, looksLeft } from "../src/league/OffSeason";
 import { championOf, mySeason } from "../src/league/off-season-facts";
 import { startOn } from "./more-tabs";
 
@@ -219,6 +219,35 @@ describe("a league whose season is over", () => {
     expect(past.getAttribute("href")).toBe("/app/past-year/");
     expect(past.textContent).toContain(`Any season since ${FIRST_YEAR}`);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("tells the season once: with the minute's card, the list is the league's own", async () => {
+    const team = (id: number, started: number) => ({
+      team: id,
+      started,
+      could: { drafted: started - 100, added: 150, traded: 50 },
+      best: {},
+    });
+    const card = { ...CARD, season: 2026, gap: [team(3, 1300), team(10, 1480)] };
+    open({ format: over, odds: ODDS, card: card }, "2027-01-20");
+    const list = await screen.findByRole("region", { name: "Your league" });
+    expect([...list.querySelectorAll("strong:first-child")].map((s) => s.textContent)).toEqual([
+      "Luck", // The champion scored more, so the card above has no word on the schedule.
+      "Rivalries",
+      "League history",
+      "Record book",
+      "How teams were built",
+    ]);
+    expect(screen.queryByRole("heading", { name: "Your season in numbers" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Lineups/ }));
+    await waitFor(() => expect(screen.queryByText("Missed the playoffs")).toBeNull());
+  });
+
+  it("leaves Luck to the card when it speaks of the schedule", () => {
+    const ids = (said: boolean) =>
+      looksLeft(looksBack(mySeason(ODDS, CARD), true), said).map((look) => look.id);
+    expect(ids(true)).toEqual(["rivalries", "history", "records", "built"]);
+    expect(ids(false)[0]).toBe("luck");
   });
 
   it("says you won when you did, once", async () => {

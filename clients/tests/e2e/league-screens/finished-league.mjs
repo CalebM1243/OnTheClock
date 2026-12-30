@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { playoffOddsOver } from "../league-fixture.mjs";
+import { playoffOddsOver, transactionsCard } from "../league-fixture.mjs";
 import { json, userLeagues } from "../league-answers.mjs";
 
 const LAST = JSON.parse(
@@ -35,6 +35,23 @@ async function offSeasonRows(page) {
 }
 
 /** A finished league: its first tab, its recap, and its card among all your leagues. */
+const QUIET_WEEK = { state: "ok", start: "2026-12-29", end: "2027-01-04", weeks: 40, rows: [] };
+
+/** The season's card with every team's points by how each player came, made up. */
+function minuteCard(extremes) {
+    const card = transactionsCard(extremes);
+    const gap = card.teams.map(({ team }, i) => ({
+        team,
+        started: 1500 - 17 * i,
+        could: { drafted: 1000 - 9 * i, added: 420 - 31 * ((i * 5) % 7), traded: 60 * (i % 3) },
+        best: {
+            drafted: { name: "Ada Example", points: 260 },
+            added: { name: "Bo Sample", points: 141 },
+        },
+    }));
+    return { ...card, season: 2026, gap };
+}
+
 /** A dynasty team's players with their values, made up. */
 function dynastyRoster(extremes) {
     const long = extremes ? " Longname-Hyphenated" : "";
@@ -133,6 +150,21 @@ function finishedScreens(extremes) {
                 await page.getByText("Waivers open again with week 1").waitFor();
                 await page.getByRole("button", { name: "Go to Off-season" }).waitFor();
             },
+        },
+        {
+            // "In one minute" opens its pages, and the list under it says nothing twice (#3199).
+            ...shared,
+            name: `league-off-season-minute${more}`,
+            act: async (page) => {
+                const card = minuteCard(extremes);
+                await page.route("**/transactions**", (route) => json(route, card));
+                await page.route("**/league-news**", (route) => json(route, QUIET_WEEK));
+                await first(page);
+                await page.getByRole("button", { name: /^Lineups/ }).waitFor();
+                await page.getByText("Nothing happened to your league").waitFor();
+                await page.getByRole("heading", { name: "Your league", exact: true }).waitFor();
+            },
+            verify: offSeasonRows,
         },
         {
             // What a dynasty roster is worth (#3196); nothing moves when its answer comes.
