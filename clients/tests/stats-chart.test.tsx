@@ -40,7 +40,6 @@ const row = (n: number, targets: number | null, points: number): StatRowOut => (
   carries: null,
   rushYards: null,
   rushTouchdowns: null,
-  more: null,
   targets,
   catches: 1,
   recYards: 10,

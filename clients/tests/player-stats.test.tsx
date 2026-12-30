@@ -38,7 +38,6 @@ const row = (n: number, more: Partial<StatRowOut> = {}): StatRowOut => ({
   recTouchdowns: 0,
   snaps: null,
   nearGoal: null,
-  more: null,
   ...more,
 });
 
@@ -53,7 +52,6 @@ const stats = (more: Partial<PlayerStatsOut> = {}): PlayerStatsOut => ({
   per: "total",
   hidden: 0,
   closed: null,
-  moreFrom: null,
   players: [row(1), row(2), row(3, { carries: null })],
   ...more,
 });

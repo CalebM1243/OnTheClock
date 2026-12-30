@@ -124,7 +124,9 @@ class StatRowOut(DomainModel):
     """His share of his teams' offensive snaps, 0 to 100."""
     near_goal: float | None
     """Targets and carries inside the 20."""
-    more: MoreOut | None = Field(default=None, exclude_if=_unasked)
+    more: MoreOut | None = Field(
+        default=None, exclude_if=_unasked, json_schema_extra={"x-omitted": True}
+    )
 
 
 class PlayerStatsOut(DomainModel):
@@ -143,7 +145,9 @@ class PlayerStatsOut(DomainModel):
     players: list[StatRowOut]
     closed: str | None = Field(default=None)
     """Why there is nothing to show."""
-    more_from: int | None = Field(default=None, exclude_if=_unasked)
+    more_from: int | None = Field(
+        default=None, exclude_if=_unasked, json_schema_extra={"x-omitted": True}
+    )
     """With ``more=1``: the oldest season that has those numbers."""
 
 
