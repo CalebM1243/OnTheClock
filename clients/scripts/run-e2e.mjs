@@ -86,6 +86,8 @@ export const OWN_PARTS = {
         "first-row.e2e.mjs",
         "draft-players.e2e.mjs",
         "failed-pages.e2e.mjs",
+        // Every page at 1366 and 1920 px; about 95 s on four cores (12-30).
+        "laptop-walk.e2e.mjs",
     ],
     // The longest of what was "rest", so that each half takes about 200 s (12-30: 294 to 426 s
     // as one). More files at a time does not help: the browsers keep four processors 89% busy.

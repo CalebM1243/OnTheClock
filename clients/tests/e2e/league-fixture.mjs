@@ -722,6 +722,7 @@ export function keeperLeague() {
             draftType: "snake",
             reversalRound: 0,
             slot: 4,
+            passTd: 4,
             budget: 200,
             maxKeepers: 2,
         },
