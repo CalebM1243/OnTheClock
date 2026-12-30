@@ -54,21 +54,45 @@ async function walk(page, settings, shot) {
     return problems;
 }
 
+/** A free player's row, opened: its button puts him in the list. */
+async function fromFree(page, shot) {
+    const add = page.getByRole("button", { name: /^Add to my claims/ });
+    const rows = page.locator(".otl-free .otl-slim-open");
+    await rows.first().waitFor();
+    for (let i = 0; i < (await rows.count()) && (await add.count()) === 0; i++)
+        await rows.nth(i).click();
+    if ((await add.count()) === 0) return ["no free player could be added to the list"];
+    await add.scrollIntoViewIfNeeded();
+    await shot("free");
+    const name = (await add.innerText()) && (await add.locator(".ot-sr").textContent());
+    await add.click();
+    await page.getByText("In My claims.").waitFor();
+    await page.getByRole("button", { name: "My claims", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "My claims" });
+    await sheet.locator(".otl-claim .op-name").first().waitFor();
+    const listed = await sheet.locator(".otl-claim .op-name").allInnerTexts();
+    await page.goBack();
+    await sheet.waitFor({ state: "detached" });
+    const wanted = name.replace(/^: /, "").trim();
+    return listed.some((one) => one.includes(wanted)) ? [] : [`${wanted} isn't in the sheet`];
+}
+
 async function run(browser, base, device, settings, scheme) {
     const context = await browser.newContext({ ...settings, colorScheme: scheme });
     const page = await context.newPage();
     page.setDefaultTimeout(WAIT);
     const problems = [];
     page.on("pageerror", (error) => problems.push(`page error: ${error.message}`));
-    const shot = async () => {
+    const shot = async (what = "claims") => {
         if (SHOTS !== null)
-            await page.screenshot({ path: join(SHOTS, `claims-${device}-${scheme}.png`) });
+            await page.screenshot({ path: join(SHOTS, `${what}-${device}-${scheme}.png`) });
     };
     try {
         await answerAll(page, false);
         await rememberFirst(page);
         await page.goto(`${base}/app/league/#waivers`);
         problems.push(...(await walk(page, settings, shot)));
+        problems.push(...(await fromFree(page, shot)));
     } catch (error) {
         problems.push(error.message.split("\n").slice(0, 4).join(" | "));
     } finally {

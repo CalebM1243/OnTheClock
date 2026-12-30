@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import type { WaiverAdvice } from "../src/core/api.gen";
+import type { FreePlayerOut, WaiverAdvice } from "../src/core/api.gen";
 import { ClaimsSheet } from "../src/league/ClaimsSheet";
 import { keepClaims, keptClaims } from "../src/league/claims-keep";
 import {
@@ -20,7 +20,13 @@ import {
 } from "../src/league/claims-model";
 import { suggestedLines } from "../src/league/claims-start";
 import { DropsLeague } from "../src/league/DropChoices";
-import { ClaimsWhose, loadClaimsSheet, MyClaims } from "../src/league/my-claims";
+import {
+  AddClaim,
+  ClaimsFrom,
+  ClaimsWhose,
+  loadClaimsSheet,
+  MyClaims,
+} from "../src/league/my-claims";
 import type { Whose } from "../src/league/marked-done";
 
 afterEach(cleanup);
@@ -277,5 +283,50 @@ describe("the button in the moves card", () => {
   it("isn't there for someone not known", () => {
     render(button(ADVICE, whose(store(), null)));
     expect(screen.queryByRole("button", { name: "My claims" })).toBeNull();
+  });
+});
+
+describe("the free players' own button", () => {
+  const free = (addable: string | null) =>
+    ({
+      player: player("7", "Stream"),
+      drop: player("m2", "Spare Man"),
+      addable,
+    }) as unknown as FreePlayerOut;
+  const row = (mine: Whose, addable: string | null = "claim", advice: object = ADVICE) => (
+    <ClaimsWhose.Provider value={mine}>
+      <ClaimsFrom.Provider value={advice as WaiverAdvice}>
+        <AddClaim row={free(addable)} />
+      </ClaimsFrom.Provider>
+    </ClaimsWhose.Provider>
+  );
+
+  it("adds him after the suggested claims, with the drop his row names", () => {
+    const mine = whose();
+    render(row(mine));
+    fireEvent.click(screen.getByRole("button", { name: /^Add to my claims.*Stream$/ }));
+    expect(screen.getByRole("status").textContent).toBe("In My claims.");
+    const lines = keptClaims(mine, 9)?.lines;
+    expect(lines?.map((l) => [l.name, l.bid, l.drop?.name])).toEqual([
+      ["Warren", 14, "Old Hand"],
+      ["Stream", 0, "Spare Man"],
+    ]);
+  });
+
+  it("says a full list is full", () => {
+    const mine = whose();
+    const lines = Array.from({ length: 12 }, (_, i) => line(String(100 + i)));
+    keepClaims(mine, 9, { lines, typed: [] });
+    render(row(mine));
+    expect(screen.getByText("Your claim list is full.")).toBeTruthy();
+  });
+
+  it.each([
+    ["he can be added now", "now", ADVICE],
+    ["he can't be added", "no", ADVICE],
+    ["pickups are off", "claim", { ...ADVICE, addsOff: true }],
+  ])("isn't there when %s", (_why, addable, advice) => {
+    const { container } = render(row(whose(), addable, advice));
+    expect(container.textContent).toBe("");
   });
 });
