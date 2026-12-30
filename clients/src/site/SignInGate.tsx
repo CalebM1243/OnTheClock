@@ -144,6 +144,11 @@ const WORDS = {
     "Sign in to see your list",
     "Made from your plan and your list on the Board.",
   ],
+  monday: [
+    "Monday mock",
+    "Sign in for your Monday mock",
+    "Your league, drafted once a week with the newest rankings.",
+  ],
   ages: ["How old the best are", "Sign in to see how old the best are", "By position, since 1999."],
   "who-is-it": [
     // No "?": the small cut of the headline font has no such letter.
@@ -223,6 +228,7 @@ type Unlisted =
   | "touchdowns"
   | "moves"
   | "away"
+  | "monday"
   | "today"
   | "depth"
   | "picks"
@@ -243,6 +249,7 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "touchdowns",
   "moves",
   "away",
+  "monday",
   "today",
   "depth",
   "picks",

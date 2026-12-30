@@ -58,6 +58,7 @@ const PAGES = [
   "whoisit",
   "past-year",
   "away",
+  "monday",
   "timeout",
   "sundayplan",
   "teamnames",
