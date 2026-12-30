@@ -44,8 +44,12 @@ const watchdog = setTimeout(() => {
     process.exit(2);
 }, 120_000);
 
+/** The last step that passed: says when an error in the page came. */
+let passed = "the start";
+
 function check(ok, what) {
     if (!ok) throw new Error(`e2e: ${what}`);
+    passed = what;
     console.log(`ok: ${what}`);
 }
 
@@ -166,6 +170,13 @@ async function main() {
                 await page.waitForTimeout(50);
             }
         };
+        // A page that follows a draft reads the plan once the clock is up, so "none on its
+        // way" can come before that read has begun: such a page is asked for its own read.
+        const nextPlanRead = () =>
+            page.waitForEvent("requestfinished", {
+                predicate: (request) => request.url().includes("/api/v1/plans/"),
+                timeout: WAIT,
+            });
         let wentOffline = false;
         let offline = false;
         page.on("console", (message) => {
@@ -175,7 +186,7 @@ async function main() {
             if (offline && message.text().startsWith("Failed to load resource")) return;
             // A failed load's words don't say what failed: the address does.
             if (message.type() === "error") {
-                problems.push(`${message.text()} ${message.location().url}`);
+                problems.push(`${message.text()} ${message.location().url} after "${passed}"`);
             }
         });
         // The pictures' two servers answer with an empty drawing: nothing leaves the test.
@@ -353,6 +364,7 @@ async function main() {
         // Following put the draft in the address: opened again, the draft comes back by
         // itself, as the same team, and the key is still not in the address.
         await planLanded();
+        const reloaded = nextPlanRead();
         await page.reload();
         await page.getByTestId("otc-panel").getByText("You're on the clock").waitFor();
         check(
@@ -363,6 +375,7 @@ async function main() {
                 !page.url().includes(TOKEN),
             "opened again, the draft is followed again as the same team",
         );
+        await reloaded;
         // Back leaves the draft for the form, filled in, and connects to nothing.
         await planLanded();
         await page.goBack();
@@ -377,12 +390,14 @@ async function main() {
 
         // A link that names the draft goes straight to it, for the remembered team.
         await planLanded();
+        const linked = nextPlanRead();
         await page.goto(`${serverUrl}/?draft=123`);
         await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
         check(
             hellos.length === 4 && hellos[3].hello.slot === 2 && hellos[3].hello.token === TOKEN,
             "a link that names the draft follows it at once, as the remembered team",
         );
+        await linked;
 
         // The phone loses its network on the clock: the panel says so within 2 s, not
         // after the 15 s of silence, and says it again as "now" once it is back. The
@@ -480,8 +495,10 @@ async function main() {
             "the How we tested link scrolls to its section and moves focus there",
         );
         await planLanded();
+        const last = nextPlanRead();
         await page.goto(`${serverUrl}/?draft=123`);
         await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
+        await last;
 
         // The settings button goes back to the form.
         await page.getByRole("button", { name: "Your drafts" }).tap();
