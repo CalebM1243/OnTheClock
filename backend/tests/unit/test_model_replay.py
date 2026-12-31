@@ -15,6 +15,7 @@ from ontheclock.prediction.dataset import AdpBook
 from ontheclock.sanity.leagues import League
 from ontheclock.sanity.simulate import Board
 from ontheclock.sanity.synthetic import synthetic_rows
+from tests.unit.proofs import prove_it
 from tests.unit.test_model_upload import (
     NOW,
     FakeServer,
@@ -52,9 +53,14 @@ def test_what_stops_a_folder(new: list[float], odd: int, live_odd: int, stops: i
     assert len(judge(drafts(new, odd), drafts(LIVE, live_odd)).stop) == stops
 
 
-def test_a_loss_that_could_be_luck_is_still_said_loudly() -> None:
-    assert judge(drafts([1990.0, 1992.0] * 6), drafts(LIVE)).summary.startswith("WARNING")
-    assert not judge(drafts(LIVE), drafts(LIVE)).summary.startswith("WARNING")
+def test_a_pass_never_says_which_models_are_better() -> None:
+    for new in ([1990.0, 1992.0] * 6, [2050.0, 2010.0] * 6, LIVE):
+        summary = judge(drafts(new), drafts(LIVE)).summary
+        assert "not broken; 12 drafts can't tell which models are better" in summary
+        assert "season points" not in summary
+        assert "WARNING" not in summary
+    refused = judge(drafts([1950.0, 1990.0] * 6), drafts(LIVE))
+    assert "-30 season points a draft" in refused.summary
 
 
 def test_without_the_live_folder_only_early_kickers_count() -> None:
@@ -66,12 +72,28 @@ def test_without_the_live_folder_only_early_kickers_count() -> None:
 # ------------------------------------------------------------------- before a send
 
 
+RECIPE = {
+    "adp_week_decay": 0.2,
+    "adp_kept_drafts": 100,
+    "split": "same season, by draft id hash",
+    "max_rounds": 22,
+    "min_teams": 8,
+    "max_teams": 16,
+}
+
+
+def with_recipe(folder: Path, **other: object) -> Path:
+    (folder / "report.json").write_text(json.dumps({"info": {**RECIPE, **other}}))
+    return folder
+
+
 @pytest.fixture
 def data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("FAKE_SERVER_DIR", str(tmp_path / "server"))
     folder = tmp_path / "data"
-    write_models(folder / "models-live")
-    write_models(folder / "models-new", strength=9.0)
+    # A retrain of the live folder: the same recipe, so no results file is asked for.
+    with_recipe(write_models(folder / "models-live"))
+    with_recipe(write_models(folder / "models-new", strength=9.0))
     (folder / "promote").mkdir()
     return folder
 
@@ -108,7 +130,8 @@ def test_a_promote_replays_against_the_live_folder_and_says_what_came_of_it(
     request(data, "p1", models="models-new")
     assert models_cli.promote(server, data) == 0  # type: ignore[arg-type]
     assert replays.asked == [("models-new", "models-live")]
-    assert done(data, "p1")["message"] == "models-new is live on the server (level)"
+    said = done(data, "p1")["message"]
+    assert said.startswith("models-new is live on the server (level; a retrain: ")
 
 
 @pytest.mark.parametrize(
@@ -127,7 +150,7 @@ def test_a_promote_is_refused_unless_the_request_says_so(
     assert server.uploads == 0
     assert done(data, "p1")["status"] == "refused"
     assert said in done(data, "p1")["message"]
-    request(data, "p2", models="models-new", skip_replay=True)
+    request(data, "p2", models="models-new", skip_replay=True, note="the owner asked")
     assert models_cli.promote(server, data) == 0  # type: ignore[arg-type]
     assert server.uploads == 1
     assert len(replays.asked) == 1
@@ -135,7 +158,14 @@ def test_a_promote_is_refused_unless_the_request_says_so(
 
 def test_a_live_folder_that_is_not_here_is_not_guessed(data: Path, replays: Replays) -> None:
     request(data, "p1", models="models-new")
-    assert models_cli.promote(FakeServer("elsewhere"), data) == 0  # type: ignore[arg-type]
+    server = FakeServer("elsewhere")
+    assert models_cli.promote(server, data) == 1  # type: ignore[arg-type]
+    assert "a new recipe needs a results file" in done(data, "p1")["message"]
+    assert server.uploads == 0
+    assert not replays.asked
+    prove_it(data / "models-new", against_digest="elsewhere")
+    request(data, "p2", models="models-new")
+    assert models_cli.promote(server, data) == 0  # type: ignore[arg-type]
     assert replays.asked == [("models-new", None)]
 
 
@@ -235,7 +265,7 @@ def test_a_folder_is_level_with_itself(tmp_path: Path, board: Board) -> None:
     said: list[str] = []
     verdict = model_replay.compare(folder, folder, board=board, workers=0, progress=said.append)
     assert verdict.stop == ()
-    assert "+0 season points a draft, give or take 0" in verdict.summary
+    assert "not broken; 2 drafts can't tell which models are better" in verdict.summary
     assert said[-1] == "2 of 2 drafts replayed"
 
 

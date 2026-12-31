@@ -2860,7 +2860,8 @@ Step by step: `docs/DEPLOY.md`. The decisions:
   bundle folder (`deploy/bundle/`) that the entrypoint keeps on the volume
   (`/data/bundle`) for every later code-only deploy, and new models can be swapped in
   without a deploy through `/api/v1/admin/models` (`model_upload.py`; the PC's model
-  promote task does it). Settings point at what the bundle holds unless a variable says
+  promote task does it, after `model_replay.py` found nothing broken and, for more than
+  a retrain, `model_proof.py` saw a large run). Settings point at what the bundle holds unless a variable says
   otherwise (docs/DEPLOY.md). Railway settings as Infrastructure as Code:
   `.railway/railway.ts` (Dockerfile path, `/healthz` health check, restart on failure,
   draining, one replica, the volume at `/data`), applied with `railway config apply`; the deploy script

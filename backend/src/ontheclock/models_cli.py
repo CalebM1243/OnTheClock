@@ -11,6 +11,8 @@ deploy (docs/DEPLOY.md, "New models without a deploy").
                                                    lost its models (the PC's task, hourly)
     ontheclock admin models replay FOLDER          the same made-up drafts with FOLDER and with
                                                    the live folder; sends nothing
+    ontheclock admin models replay FOLDER --proof  a large run (--drafts N) that writes the
+                                                   results file a promote may ask for
     ontheclock admin models rewind DIR --season S  upload a draft-rewind pack (docs/REWIND.md)
 
 They talk to ``--server https://...`` (or ``ONTHECLOCK_SERVER``) with
@@ -28,11 +30,15 @@ in the folder sent before it, is refused (:mod:`ontheclock.prediction.tablecheck
 send it all the same, add ``"short_tables": true`` to the request, or
 ``--allow-short-tables`` to a push.
 
+A folder that is more than a retrain of the live one needs the results of a large run
+beside it (:mod:`ontheclock.model_proof`): a repair of the average-pick tables, named in
+the request's ``"repairs"`` (``--repairs``), or a new recipe.
+
 Then the same made-up drafts are played with the folder and with the live one, a few
-minutes' work here (:mod:`ontheclock.model_replay`). A folder whose advice is clearly
-worse, or puts kickers or defenses first early, is refused, and so is one the drafts
-could not be played with. To send it all the same: ``"skip_replay": true`` in the request,
-or ``--skip-replay``.
+minutes' work here (:mod:`ontheclock.model_replay`). They only find a broken folder: one
+whose advice is clearly worse, or puts kickers or defenses first early, is refused, and so
+is one the drafts could not be played with. To send it all the same: ``"skip_replay": true``
+with a ``"note"`` that says why, or ``--skip-replay --note WHY``.
 
 Nothing in it is trusted: the folder must be a direct child of the data folder named
 ``models-...``, hold the model files and load here before anything is sent. Each
@@ -62,6 +68,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from ontheclock.model_proof import ProofError, require_proof
 from ontheclock.model_upload import (
     MAX_UPLOAD_BYTES,
     REQUIRED,
@@ -118,6 +125,18 @@ def add_parser(commands: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         action="store_true",
         help="send a folder without replaying drafts with it first (push)",
     )
+    models.add_argument("--note", help="why --skip-replay is used (push)")
+    models.add_argument(
+        "--repairs", help="the fault in the average-pick tables that the folder repairs (push)"
+    )
+    models.add_argument(
+        "--proof",
+        action="store_true",
+        help="play a large run and write its results file into FOLDER (replay)",
+    )
+    models.add_argument(
+        "--drafts", type=int, help="how many drafts the large run plays (replay --proof)"
+    )
     models.add_argument(
         "--against",
         type=Path,
@@ -148,16 +167,21 @@ def run(args: argparse.Namespace, base: str) -> int:
     if args.action == "push":
         if args.folder is None:
             raise SystemExit("`models push` needs the models FOLDER")
+        if args.skip_replay and not (args.note or "").strip():
+            raise SystemExit("--skip-replay needs --note with the reason")
         return push(
             server,
             args.folder,
             allow_short=args.allow_short_tables,
             skip_replay=args.skip_replay,
+            repairs=args.repairs or "",
         )
     if args.action == "replay":
         if args.folder is None:
             raise SystemExit("`models replay` needs the models FOLDER")
-        return replay(server, args.folder, args.against)
+        if args.drafts is not None and not args.proof:
+            raise SystemExit("--drafts goes with --proof")
+        return replay(server, args.folder, args.against, proof=args.proof, drafts=args.drafts)
     if args.data is None:
         raise SystemExit(f"`models {args.action}` needs --data (the data folder)")
     if args.action == "resend":
@@ -320,8 +344,40 @@ def refuse_worse_drafts(folder: Path, live: Path | None) -> str:
     return verdict.summary
 
 
-def replay(server: Server, folder: Path, against: Path | None) -> int:
-    """Only the drafts: sends nothing. Exit 1 when they speak against ``folder``."""
+def large_run(folder: Path, against: Path, drafts: int | None) -> int:
+    """The results file of a large run (:func:`ontheclock.model_replay.prove`)."""
+    from ontheclock.model_replay import PROOF_DRAFTS, ReplayError, prove
+
+    drafts = PROOF_DRAFTS if drafts is None else drafts
+    print(
+        f"playing {drafts} drafts with {folder.name} and {against.name}: takes hours; "
+        "run it again to go on after a stop",
+        flush=True,
+    )
+    try:
+        proof = prove(folder, against, drafts=drafts, progress=lambda text: print(text, flush=True))
+    except ReplayError as exc:
+        print(f"error: no results file written ({exc})", file=sys.stderr)
+        return 1
+    print(
+        f"{proof.drafts} drafts: {proof.mean:+.1f} season points a draft, range "
+        f"{proof.low:+.1f} to {proof.high:+.1f}; early kickers or defenses in "
+        f"{proof.early_new}, {proof.early_against} with {against.name}. Written into "
+        f"{folder.name}"
+    )
+    return 0
+
+
+def replay(
+    server: Server,
+    folder: Path,
+    against: Path | None,
+    *,
+    proof: bool = False,
+    drafts: int | None = None,
+) -> int:
+    """Only the drafts: sends nothing. Exit 1 when they speak against ``folder``, or,
+    for a large run, when no results file could be written."""
     try:
         check_folder(folder)
         if against is not None:
@@ -333,6 +389,12 @@ def replay(server: Server, folder: Path, against: Path | None) -> int:
                 return 1
             live = (current.get("models") or {}).get("digest")
             against = folder_with(folder.resolve().parent, live)
+        if proof:
+            if against is None:
+                raise RequestRejectedError(
+                    "the live models are in no models-* folder here: name one with --against"
+                )
+            return large_run(folder, against, drafts)
         verdict = replayed(folder, against)
     except RequestRejectedError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -344,11 +406,18 @@ def replay(server: Server, folder: Path, against: Path | None) -> int:
 
 
 def push(
-    server: Server, folder: Path, *, allow_short: bool = False, skip_replay: bool = False
+    server: Server,
+    folder: Path,
+    *,
+    allow_short: bool = False,
+    skip_replay: bool = False,
+    repairs: str = "",
 ) -> int:
     """Checks ``folder`` here, skips it if the server already has it, else uploads it."""
     try:
-        outcome = push_folder(server, folder, allow_short=allow_short, skip_replay=skip_replay)
+        outcome = push_folder(
+            server, folder, allow_short=allow_short, skip_replay=skip_replay, repairs=repairs
+        )
     except RequestRejectedError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -367,13 +436,16 @@ def push_folder(
     *,
     allow_short: bool = False,
     skip_replay: bool = False,
+    repairs: str = "",
     wait_for_drafts: bool = False,
 ) -> dict[str, Any]:
     """What happened, as a promote result: status is ``pushed``, ``already-live``,
     ``rejected`` (the server said no), ``unreachable`` or, with ``wait_for_drafts``,
     ``waiting`` (a draft began during the replay). A folder the server doesn't have is
-    refused for short tables unless ``allow_short``, and for what the replayed drafts
-    show unless ``skip_replay``."""
+    refused for short tables unless ``allow_short``; and, unless ``skip_replay``, for a
+    results file it lacks (:func:`~ontheclock.model_proof.require_proof`, asked only when
+    the server has other models) and for what the replayed drafts show. A rollback does
+    not come here, and a resend skips the replay."""
     digest = check_folder(folder)
     status, current = server.call("GET", "")
     if status == 0:
@@ -391,7 +463,16 @@ def push_folder(
         refuse_short_tables(folder)
     said = ""
     if not skip_replay:
-        said = f" ({refuse_worse_drafts(folder, folder_with(folder.resolve().parent, live))})"
+        live_folder = folder_with(folder.resolve().parent, live)
+        proven = ""
+        if isinstance(live, str) and live and live != digest:
+            try:
+                proven = "; " + require_proof(folder, live_folder, digest, live, repairs)
+            except ProofError as exc:
+                raise RequestRejectedError(
+                    f"{folder.name}: {exc}. See docs/DEPLOY.md, 'New models without a deploy'"
+                ) from exc
+        said = f" ({refuse_worse_drafts(folder, live_folder)}{proven})"
         # Minutes have passed: neither the folder nor the server may have moved on.
         if folder_digest(folder)[1] != digest:
             raise RequestRejectedError(f"{folder.name} changed while it was being checked")
@@ -427,7 +508,9 @@ class PromoteRequest:
     short_tables: bool
     """Send short average-pick tables all the same."""
     skip_replay: bool
-    """Send the folder without replaying drafts with it first."""
+    """Send the folder without replaying drafts with it, or asking for a results file."""
+    repairs: str = ""
+    """The fault in the average-pick tables that the folder repairs."""
 
 
 def read_request(path: Path, data: Path) -> PromoteRequest:
@@ -440,7 +523,7 @@ def read_request(path: Path, data: Path) -> PromoteRequest:
         raise RequestRejectedError("the request is not JSON") from exc
     if not isinstance(body, dict):
         raise RequestRejectedError("the request must be a JSON object")
-    unknown = set(body) - {"id", "models", "note", "short_tables", "skip_replay"}
+    unknown = set(body) - {"id", "models", "note", "short_tables", "skip_replay", "repairs"}
     if unknown:
         raise RequestRejectedError(f"unknown fields: {', '.join(sorted(unknown))[:100]}")
     request_id, name = body.get("id"), body.get("models")
@@ -453,11 +536,16 @@ def read_request(path: Path, data: Path) -> PromoteRequest:
     allow_short, skip_replay = body.get("short_tables", False), body.get("skip_replay", False)
     if not isinstance(allow_short, bool) or not isinstance(skip_replay, bool):
         raise RequestRejectedError("short_tables and skip_replay must be true or false")
+    note, repairs = body.get("note", ""), body.get("repairs", "")
+    if not isinstance(repairs, str):
+        raise RequestRejectedError("repairs must say which fault is repaired, in words")
+    if skip_replay and not (isinstance(note, str) and note.strip()):
+        raise RequestRejectedError('skip_replay needs a "note" that says why')
     folder = data / name
     root = data.resolve()
     if folder.is_symlink() or folder.resolve().parent != root:
         raise RequestRejectedError(f"{name} must be a folder directly in the data folder")
-    return PromoteRequest(request_id, folder, allow_short, skip_replay)
+    return PromoteRequest(request_id, folder, allow_short, skip_replay, repairs)
 
 
 def promote(server: Server, data: Path) -> int:
@@ -511,6 +599,7 @@ def _promote_one(server: Server, path: Path, data: Path) -> dict[str, Any]:
             asked.folder,
             allow_short=asked.short_tables,
             skip_replay=asked.skip_replay,
+            repairs=asked.repairs,
             wait_for_drafts=True,
         )
         return {"id": asked.id, "models": asked.folder.name, **outcome}

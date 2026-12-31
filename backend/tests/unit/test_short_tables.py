@@ -97,7 +97,8 @@ def test_a_push_compares_with_the_folder_sent_before(
     assert models_cli.push(server, data / "models-good") == 1  # type: ignore[arg-type]
     assert "2027 has 260 players, it had 400" in capsys.readouterr().err
     good = data / "models-good"
-    assert models_cli.push(server, good, allow_short=True) == 0  # type: ignore[arg-type]
+    # Only its tables differ from the live folder, which would ask for a large run.
+    assert models_cli.push(server, good, allow_short=True, skip_replay=True) == 0  # type: ignore[arg-type]
 
 
 def test_a_lost_server_gets_its_folder_back_whatever_its_tables(data: Path) -> None:
