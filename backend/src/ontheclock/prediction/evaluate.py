@@ -517,7 +517,6 @@ def _evaluate_draft(
     windows = 0
     for step in replay(draft, universe, spec):
         pick_no = step.pick.pick_no
-        round_row = min(step.pick.round, len(ROUND_LABELS)) - 1
         if not step.pick.is_keeper and step.chosen >= 0:
             chosen_group = int(universe.group[step.chosen])
             run_len = _current_run(step.state, step.team)
@@ -543,15 +542,7 @@ def _evaluate_draft(
                     lp = model.log_probs(universe, step.state, step.team, pick_no)
                 if not config.score_picks:
                     continue
-                loss = -float(max(lp[step.chosen], -MAX_SURPRISE))
-                order = np.argsort(-lp)
-                first = int(order[0] == step.chosen)
-                in_five = int(step.chosen in order[:5])
-                acc.picks += 1
-                acc.nll += loss
-                acc.top1 += first
-                acc.top5 += in_five
-                acc.round_picks[round_row] += (loss, first, in_five, 1)
+                _count_pick(acc, lp, step.chosen, step.pick.round)
                 if run_len is not None:
                     group, length = run_len
                     key = min(length, RUN_LENGTHS[-1])
@@ -615,20 +606,43 @@ def _evaluate_draft(
             np.add.at(acc.fine_late, (late_band[is_late], fine[is_late]), scored[is_late])
             correction = _correction(model)
             pc = p if correction is None else correction.apply(p, late)
-            error_c = float(np.sum((pc - outcome) ** 2))
-            acc.corrected_brier_sum += error_c
-            acc.round_odds[round_row] += (
-                float(np.sum((p - outcome) ** 2)),
-                error_c,
-                float(pc.sum()),
-                float(outcome.sum()),
-                avail.size,
-            )
+            _count_window(acc, p, pc, outcome, step.pick.round)
             rows = np.stack([p, pc, outcome, np.ones_like(p)], axis=1)
             acc.ahead[ahead_bucket] += rows.sum(axis=0)
             np.add.at(acc.overdue, overdue_bucket, rows)
             bins_c = np.minimum((pc * CALIBRATION_BINS).astype(int), CALIBRATION_BINS - 1)
             np.add.at(acc.corrected_calib, bins_c, rows[:, 1:])
+
+
+def _round_row(round_no: int) -> int:
+    """The :data:`ROUND_LABELS` row of a draft round."""
+    return min(round_no, len(ROUND_LABELS)) - 1
+
+
+def _count_pick(acc: _Acc, lp: Array, chosen: int, round_no: int) -> None:
+    """Score the pick really made against the log-probabilities before it."""
+    loss = -float(max(lp[chosen], -MAX_SURPRISE))
+    order = np.argsort(-lp)
+    first = int(order[0] == chosen)
+    in_five = int(chosen in order[:5])
+    acc.picks += 1
+    acc.nll += loss
+    acc.top1 += first
+    acc.top5 += in_five
+    acc.round_picks[_round_row(round_no)] += (loss, first, in_five, 1)
+
+
+def _count_window(acc: _Acc, p: Array, pc: Array, outcome: Array, round_no: int) -> None:
+    """Add one window's corrected error, and both errors to the round it opened in."""
+    error_c = float(np.sum((pc - outcome) ** 2))
+    acc.corrected_brier_sum += error_c
+    acc.round_odds[_round_row(round_no)] += (
+        float(np.sum((p - outcome) ** 2)),
+        error_c,
+        float(pc.sum()),
+        float(outcome.sum()),
+        p.size,
+    )
 
 
 def _current_run(state: BatchState, team: int) -> tuple[int, int] | None:
@@ -780,8 +794,20 @@ def _round_parts(row: RoundScore) -> str:
     return ", ".join(parts)
 
 
-def _early_line(c: Mapping[str, Any]) -> str | None:
-    """A comparison's early-rounds differences, or ``None`` if none were scored."""
+def _round_lines(scores: Mapping[str, ModelScore]) -> list[str]:
+    """Each model's early rounds pooled, then round by round."""
+    lines = []
+    for s in scores.values():
+        if s.early is not None:
+            lines.append(f"rounds 1-{EARLY_ROUNDS} {s.name}: {_round_parts(s.early)}")
+        if s.by_round:
+            rows = "; ".join(f"{k}: {_round_parts(v)}" for k, v in s.by_round.items())
+            lines.append(f"by round {s.name}: {rows}")
+    return lines
+
+
+def _early_lines(c: Mapping[str, Any]) -> list[str]:
+    """A comparison's early-rounds differences as a line; no line if none were scored."""
     parts = []
     for label, key in (("log-loss", "early_log_loss_delta"), ("brier", "early_brier_delta")):
         delta = c.get(key, math.nan)
@@ -791,11 +817,10 @@ def _early_line(c: Mapping[str, Any]) -> str | None:
         interval = "no range" if math.isnan(lo) else f"95% interval {lo:+.4f} to {hi:+.4f}"
         parts.append(f"{label} {delta:+.4f}, {interval}")
     if not parts:
-        return None
+        return []
     flag = f"WORSE IN ROUNDS 1-{EARLY_ROUNDS}: " if c["worse_early"] else ""
-    return f"{flag}rounds 1-{EARLY_ROUNDS}, {c['challenger']} minus {c['incumbent']}: " + "; ".join(
-        parts
-    )
+    pair = f"{c['challenger']} minus {c['incumbent']}"
+    return [f"{flag}rounds 1-{EARLY_ROUNDS}, {pair}: " + "; ".join(parts)]
 
 
 def format_report(
@@ -822,15 +847,8 @@ def format_report(
             f"brier {c['brier_delta']:+.4f}, 95% interval "
             f"{c['brier_delta_ci95'][0]:+.4f} to {c['brier_delta_ci95'][1]:+.4f})"
         )
-        early = _early_line(c)
-        if early is not None:
-            lines.append(early)
-    for s in scores.values():
-        if s.early is not None:
-            lines.append(f"rounds 1-{EARLY_ROUNDS} {s.name}: {_round_parts(s.early)}")
-        if s.by_round:
-            rows = "; ".join(f"{k}: {_round_parts(v)}" for k, v in s.by_round.items())
-            lines.append(f"by round {s.name}: {rows}")
+        lines.extend(_early_lines(c))
+    lines.extend(_round_lines(scores))
     for s in scores.values():
         sizes = s.by_league_size
         if len(sizes) > 1:
