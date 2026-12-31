@@ -255,7 +255,9 @@ send one all the same, for example to go back to an older folder, add
 Then it replays 12 made-up drafts here, two in each of six leagues, with the new folder and
 with the live one (found by its hash among the `models-*` folders): same seat, same rooms,
 nobody's real draft. That takes about four minutes on four cores and needs Sleeper's season
-projections. The folder is refused when
+projections. These drafts only find a broken folder: at 12 drafts the range is about 12
+points or wider, so they can't tell which of two good folders drafts better. The folder is
+refused when
 
 * its teams come out at least 10 season points a draft worse, and more than two standard
   errors, or
@@ -263,17 +265,44 @@ projections. The folder is refused when
   the live folder, or
 * the drafts can't be played (no projections, an error, under half done in ten minutes).
 
-A smaller loss goes through with a `WARNING` in the result. With the live folder not on this
-PC, only the kickers and defenses count. The models that went live on 24 December 2026 fail
-this (51 points a draft worse than the ones before). To send a folder without it, add
-`"skip_replay": true` to the request (`--skip-replay` on a push). To run it by hand,
-sending nothing (`--against` names another folder than the live one):
+With the live folder not on this PC, only the kickers and defenses count here. The models
+that went live on 24 December 2026 fail this (51 points a draft worse than the ones before).
+
+**What else a change needs.** It depends on what the change is, told from the two folders:
+
+| Change | How it is known | What it needs |
+|---|---|---|
+| Retrain | `report.json` names the same recipe (`adp_week_decay`, `adp_kept_drafts`, `split`, `max_rounds`, `min_teams`, `max_teams`) and `archetypes.json` has the same parts (`stacks`, `leans`, `format_start`, `room_share`, `switching`) | only the 12 drafts |
+| Repair | only `adp.json` differs and the request names the fault in `"repairs"` (`--repairs` on a push) | a results file of at least 1,000 drafts; refused only when its whole range is below 0 |
+| New recipe | anything else (also tables changed with no fault named), or the live folder is not on this PC | a results file of at least 1,600 drafts whose whole range is above -2 |
+
+A folder trained before the report named `adp_kept_drafts` (29 December 2026) counts as
+another recipe. When the server has no models at all there is nothing to compare with, and
+no results file is asked for.
+
+The results file is `replay-proof.json` beside the folder's model files. It is not sent to
+the server and is not part of the folder's hash. It names both folders' hashes, so it holds
+only for that folder against the models that are live: `drafts`, `mean`, `low` and `high`
+(the 95% range, season points a draft, new less live), `early_new`, `early_against`, `kind`
+(`real` or `made-up`), `played_at`, `code`. To make one from made-up drafts (hours; run the
+same line again to go on after a stop):
+
+```powershell
+ontheclock admin models replay data\models-<new> --against data\models-<live> --proof --drafts 1600 --server https://<your server>
+```
+
+A test on real drafts writes the same file with `ontheclock.model_proof.write_proof`.
+
+To send a folder without any of this, add `"skip_replay": true` and a `"note"` that says
+why (`--skip-replay --note "why"` on a push). To run the 12 drafts by hand, sending nothing
+(`--against` names another folder than the live one):
 
 ```powershell
 ontheclock admin models replay data\models-<name> --server https://<your server>
 ```
 
-A rollback and the hourly resend are never refused for either.
+A rollback and the hourly resend are never refused for any of this. Sending an older
+folder by hand again is a change like any other: use `rollback`, or skip with a note.
 
 **A server that lost its models.** If the server ever starts on an empty disk, its
 `/healthz` says `models: missing` and predictions get weaker until models are put back.

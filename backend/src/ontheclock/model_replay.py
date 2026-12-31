@@ -1,12 +1,15 @@
 """Whether a new models folder gives worse advice than the live one: the same made-up
 drafts, played once with each (docs/DEPLOY.md, "New models without a deploy").
 
-    ontheclock admin models replay FOLDER [--against FOLDER]
+    ontheclock admin models replay FOLDER [--against FOLDER] [--proof [--drafts N]]
 
 ``ontheclock admin models promote`` and ``push`` run it before anything is sent. In
 December 2026 a new folder led with kickers early and lost season points for five days
 before a rehearsal showed it. The table check (:mod:`ontheclock.prediction.tablecheck`)
-knows that one fault; this looks at what the advice does, whatever the cause.
+knows that one fault; this looks at what the advice does, whatever the cause. Twelve
+drafts only find a broken folder: they can't tell which of two good folders drafts better.
+A change that needs that answer needs a large run (:func:`prove`,
+:mod:`ontheclock.model_proof`).
 
 Each draft: our seat takes what the server would put first (today's advice in the
 whole-draft planner's order), the others go by the season's projected average picks with
@@ -18,6 +21,8 @@ difference comes from the folders alone. No draft of a real person is used.
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import os
 import time
 from collections.abc import Callable, Sequence
@@ -26,10 +31,14 @@ from functools import cache
 from pathlib import Path
 
 import numpy as np
+from pydantic import TypeAdapter
 
 from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.domain.enums import Position
 from ontheclock.engine import DraftEngine
+from ontheclock.model_proof import Proof, new_proof, write_proof
+from ontheclock.model_upload import folder_digest
 from ontheclock.prediction.live import RebuildMemo, load_book
 from ontheclock.recommend.live import advise_draft
 from ontheclock.sanity.leagues import League, manager_id
@@ -123,10 +132,10 @@ def judge(new: Sequence[Played], live: Sequence[Played] | None) -> Verdict:
     text = f"{mean:+.0f} season points a draft, give or take {2 * error:.0f}"
     if mean <= -WORSE_BY and mean + SURE * error < 0:
         stop.append(f"the advice is worse than the live models': {text}")
-    warning = "WARNING, maybe worse: " if not stop and mean + error < 0 else ""
+    found = text if stop else f"not broken; {len(new)} drafts can't tell which models are better"
     return Verdict(
         tuple(stop),
-        f"{warning}{said} against the live models: {text}; early kickers or defenses in "
+        f"{said} against the live models: {found}; early kickers or defenses in "
         f"{len(odd)}, {before} live",
     )
 
@@ -390,3 +399,167 @@ def compare(
     if 2 * len(results) < len(jobs):
         raise ReplayError(f"only {len(results)} of {len(jobs)} drafts in {minutes:g} minutes")
     return judge([r[0] for r in results], None if live is None else [r[1] for r in results])
+
+
+# ------------------------------------------------------------------------ a large run
+
+PROOF_DRAFTS = 1600
+PROOF_SEED = 1_000_000
+"""Far from the 12 drafts' seeds, and from each other: draft ``n`` is seed + ``n``."""
+PART_FILE = "replay-proof.part"
+"""The drafts played so far, one a line under a line that says of what."""
+BOARD_FILE = "replay-proof.board"
+"""The projections they were played on, so a run that goes on later reads the same."""
+_PLAYS_WITH = ("domain", "engine", "prediction", "recommend", "sanity", "sessions", "valuation")
+_ROWS = TypeAdapter(list[SleeperStatRow])
+
+
+def _code_digest() -> str:
+    """One hash over the code a draft is played with: a run does not go on with drafts
+    that other code played. A commit elsewhere changes nothing."""
+    package = Path(__file__).resolve().parent
+    files = [package / "model_replay.py"]
+    files += sorted(path for name in _PLAYS_WITH for path in (package / name).rglob("*.py"))
+    digest = hashlib.sha256()
+    for path in files:
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+@dataclass(frozen=True)
+class _Numbered:
+    number: int
+    job: _Job
+
+
+def _play_numbered(numbered: _Numbered) -> tuple[int, tuple[Played, ...]]:
+    return numbered.number, _play_job(numbered.job)
+
+
+def _played_so_far(path: Path, about: dict[str, object]) -> list[tuple[Played, ...]]:
+    """The drafts of an earlier run of exactly this, in order; a line cut short by a
+    stop, and all after it, is dropped."""
+    try:
+        lines = path.read_text(encoding="utf-8").split("\n")
+        if json.loads(lines[0]) != about:
+            return []
+    except (OSError, ValueError, IndexError):
+        return []
+    done: list[tuple[Played, ...]] = []
+    for line in lines[1:]:
+        try:
+            row = json.loads(line)
+            if row["draft"] != len(done):
+                break
+            done.append(tuple(Played(float(points), odd) for points, odd in row["played"]))
+        except (ValueError, KeyError, TypeError):
+            break
+    return done
+
+
+def _row(number: int, plays: tuple[Played, ...]) -> str:
+    return json.dumps({"draft": number, "played": [(p.points, p.odd) for p in plays]}) + "\n"
+
+
+def _proof_board(folder: Path, season: str, going_on: bool) -> Board:
+    path = folder / BOARD_FILE
+    if going_on and path.is_file():
+        return Board.from_rows(_ROWS.validate_json(path.read_bytes()))
+    board = read_board(season)
+    path.write_bytes(_ROWS.dump_json(list(board.rows), by_alias=True))
+    return board
+
+
+def prove(
+    folder: Path,
+    against: Path,
+    *,
+    drafts: int = PROOF_DRAFTS,
+    board: Board | None = None,
+    workers: int | None = None,
+    progress: Callable[[str], None] | None = None,
+) -> Proof:
+    """Plays ``drafts`` made-up drafts with both folders, going on where an earlier run
+    of the same folders and code stopped, and writes the results file into ``folder``."""
+    from ontheclock.recommend import planner  # numba
+
+    if drafts < 2:
+        raise ReplayError("a range takes at least 2 drafts")
+    if workers is None:
+        workers = min(MAX_WORKERS, max(1, (os.cpu_count() or 2) - 1))
+    part = folder / PART_FILE
+    try:
+        season = newest_season(folder)
+        about: dict[str, object] = {
+            "new": folder_digest(folder)[1],
+            "against": folder_digest(against)[1],
+            "seed": PROOF_SEED,
+            "season": season,
+            "code": _code_digest(),
+        }
+        results = _played_so_far(part, about)
+        going_on = bool(results) and (board is not None or (folder / BOARD_FILE).is_file())
+        if not going_on:
+            results = []
+        if board is None:
+            board = _proof_board(folder, season, going_on)
+        # Written again whole, so a line a stop cut short never has another added to it.
+        kept = "".join(_row(n, plays) for n, plays in enumerate(results))
+        part.write_text(json.dumps(about) + "\n" + kept, encoding="utf-8")
+        planner.warm()
+        jobs = [
+            _Numbered(
+                n,
+                _Job(
+                    replace(ROOMS[n % len(ROOMS)], season=season),
+                    PROOF_SEED + n,
+                    (folder, against),
+                ),
+            )
+            for n in range(len(results), drafts)
+        ]
+
+        def take(result: tuple[int, tuple[Played, ...]]) -> None:
+            results.append(result[1])
+            with part.open("a", encoding="utf-8") as sink:
+                sink.write(_row(*result))
+            if progress is not None and (len(results) % 25 == 0 or len(results) == drafts):
+                progress(f"{len(results)} of {drafts} drafts played")
+
+        if not workers:
+            _set_up(board)
+        run_jobs(
+            jobs,
+            take,
+            here=_play_numbered,
+            workers=workers,
+            initializer=_set_up,
+            initargs=(board,),
+            wait_s=60 * DRAFT_MINUTES,
+            stuck=lambda: ReplayError("a draft took far too long"),
+        )
+        results = results[:drafts]
+        for one, digest in ((folder, about["new"]), (against, about["against"])):
+            if folder_digest(one)[1] != digest:
+                raise ReplayError(f"{one.name} changed while the drafts were played")
+        change = [new.points - old.points for new, old in results]
+        mean, error = float(np.mean(change)), _error(change)
+        proof = new_proof(
+            folder,
+            against,
+            drafts=len(results),
+            mean=mean,
+            low=mean - 1.96 * error,
+            high=mean + 1.96 * error,
+            early_new=sum(new.odd is not None for new, _ in results),
+            early_against=sum(old.odd is not None for _, old in results),
+            kind="made-up",
+        )
+        write_proof(folder, proof)
+    except ReplayError:
+        raise
+    except Exception as exc:  # a boundary: whatever stops the drafts, nothing is known
+        raise ReplayError(f"{type(exc).__name__}: {exc}"[:200]) from exc
+    part.unlink(missing_ok=True)
+    (folder / BOARD_FILE).unlink(missing_ok=True)
+    return proof
