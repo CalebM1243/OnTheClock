@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // What waiting costs at each position (#3231): the rows, the line and the tap.
 import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { OddsView } from "../src/core/view";
 import { waitLine, waitRows } from "../src/core/waiting";
@@ -78,5 +78,44 @@ describe("what waiting costs", () => {
     cleanup();
     show(odds(undefined));
     expect(screen.getByText("Likely gone")).toBeTruthy();
+  });
+});
+
+describe("on a phone", () => {
+  const phone = () =>
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(max-width: 600px)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+
+  const table = () => (
+    <WaitContext.Provider value={odds(TABLE)}>
+      <WaitTable chosen={null} onPick={() => {}}>
+        <p>Likely gone</p>
+      </WaitTable>
+    </WaitContext.Provider>
+  );
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("starts as one row, and Show opens it", () => {
+    phone();
+    render(table());
+    const section = screen.getByRole("region", { name: "What waiting costs" });
+    expect(section.getAttribute("data-open")).toBe("false");
+    const show = screen.getByRole("button", { name: "Show" });
+    expect(show.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(show);
+    expect(section.getAttribute("data-open")).toBe("true");
+    expect(screen.getByRole("button", { name: "Hide" })).toBeTruthy();
+  });
+
+  it("stays open on a wider screen, with no button for it", () => {
+    render(table());
+    expect(
+      screen.getByRole("region", { name: "What waiting costs" }).getAttribute("data-open"),
+    ).toBe("true");
+    expect(screen.queryByRole("button", { name: "Show" })).toBeNull();
   });
 });

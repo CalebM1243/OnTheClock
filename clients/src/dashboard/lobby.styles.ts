@@ -128,7 +128,7 @@ export const LOBBY_CSS = `${CALENDAR_CSS}
   /* A long list goes on beside the rounds. */
   .otd-lobby:not(:has(> .otd-lead > .otd-order)):has(.otl-first):has(> .otd-left > .otd-rows > li:nth-child(6)) > .otd-left { grid-row: span 2; }
   /* Once played they are taller than what stands beside them, which then goes along. */
-  .otd-lobby:not(:has(> .otd-lead > .otd-order)):has(> .otd-left):has(.otl-first-rounds) .otl-around, .otd-lobby:not(:has(> .otd-lead > .otd-order)):has(.otl-first-rounds):has(> .otd-left > .otd-rows > li:nth-child(6)) > .otd-left { align-self: start; position: sticky; top: var(--ot-space-4); }
+  .otd-lobby:not(:has(> .otd-lead > .otd-order)):has(> .otd-left):has(.otl-first-rounds, .otl-ways) .otl-around, .otd-lobby:not(:has(> .otd-lead > .otd-order)):has(.otl-first-rounds, .otl-ways):has(> .otd-left > .otd-rows > li:nth-child(6)) > .otd-left { align-self: start; position: sticky; top: var(--ot-space-4); }
   /* As wide as both: the words left; the board, or else the button, right. */
   .otd-lobby > .otd-lead:has(.otd-order), .otd-lobby:not(:has(> .otd-left, > .otd-others)) > .otd-lead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: var(--ot-space-5) var(--ot-space-4); }
   .otd-lobby > .otd-lead > .otd-order { grid-area: 1 / 2 / span 2; align-content: center; }

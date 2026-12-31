@@ -20,13 +20,15 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections import Counter
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request, WebSocket
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import AdapterError
@@ -55,6 +57,7 @@ from ontheclock.domain.models import MAX_TEAMS, DomainModel, DraftContext, Playe
 from ontheclock.engine import UpcomingPick
 from ontheclock.features import TRY_DRAFT, feature_on
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
+from ontheclock.practice import starts
 from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
     PRACTICE_ID_PATTERN,
@@ -78,7 +81,7 @@ from ontheclock.practice.espn import (
     espn_facts,
 )
 from ontheclock.practice.league import PracticeSettings
-from ontheclock.practice.many import ROUNDS, SOON, FirstRounds, FirstRoundsFullError
+from ontheclock.practice.many import ROUNDS, SOON, FirstRounds, FirstRoundsFullError, Job
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError
@@ -675,6 +678,22 @@ class FirstRoundsOut(DomainModel):
     """What the league has that these drafts don't, to show with the numbers."""
 
 
+async def _asked(
+    request: Request, settings: PracticeSettings, question: starts.Question | None = None
+) -> Job:
+    """The caller's job in the line of :class:`FirstRounds`, started if there is none."""
+    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
+    if jobs is None:
+        raise HTTPException(status_code=503, detail="practice drafts are not available here")
+    who = last_season.Who.asking(request)
+    league = await last_season.practice_league(who, settings.espn_league)
+    styles = await espn_styles(who, settings, league)
+    try:
+        return jobs.ask(settings, client_address(request), styles, league, question)
+    except FirstRoundsFullError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+
 @router.post(
     "/first-rounds",
     response_model=FirstRoundsOut,
@@ -685,16 +704,7 @@ async def first_rounds(request: Request) -> FirstRoundsOut:
     """Play the first rounds of the settings' draft many times, in the background. Ask
     again for how far it is: the answer is kept for the day."""
     settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
-    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
-    if jobs is None:
-        raise HTTPException(status_code=503, detail="practice drafts are not available here")
-    who = last_season.Who.asking(request)
-    league = await last_season.practice_league(who, settings.espn_league)
-    styles = await espn_styles(who, settings, league)
-    try:
-        job = jobs.ask(settings, client_address(request), styles, league)
-    except FirstRoundsFullError as exc:
-        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    job = await _asked(request, settings)
     runs = job.runs if job.state == "done" or len(job.runs) >= SOON else []
     return FirstRoundsOut(
         state=job.state,
@@ -711,10 +721,131 @@ async def first_rounds(request: Request) -> FirstRoundsOut:
     )
 
 
+class OpeningsAsk(DomainModel):
+    settings: PracticeSettings
+    player: str | None = Field(default=None, min_length=1, max_length=40)
+    """One player (Sleeper's id) to compare as a fifth way to start."""
+    after: starts.Opening | None = None
+    """The first pick, already chosen: the second is compared. ``player``: he is it."""
+
+    @model_validator(mode="after")
+    def _names_him(self) -> OpeningsAsk:
+        if self.after == "player" and self.player is None:
+            raise ValueError("name the player")
+        return self
+
+
+class OpeningPlayer(DomainModel):
+    player_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None
+    times: int
+
+
+class OpeningTurn(DomainModel):
+    pick_no: int
+    round: int
+    position: str
+    """The one taken most at this pick."""
+    times: int
+    """In how many of the tries it was that position."""
+    of: int
+    players: list[OpeningPlayer]
+    """The players of that position taken most, the most first."""
+
+
+class OpeningOut(DomainModel):
+    opening: starts.Opening
+    there: int
+    """In how many of the beginnings it could be taken."""
+    behind: int | None
+    """Season points behind the best way to start, to the whole point; ``None``: it
+    never could be taken."""
+    turns: list[OpeningTurn]
+
+
+class OpeningsOut(DomainModel):
+    """Ways to start a draft from one spot, compared (:mod:`ontheclock.practice.starts`)."""
+
+    state: Literal["working", "done", "failed"]
+    done: int
+    total: int
+    """Beginnings: drafts whose first picks were drawn anew."""
+    tries: int
+    """Ways each beginning was played to its end."""
+    played_at: datetime | None = None
+    starts: list[OpeningOut] = Field(default_factory=list)
+    """The best first; sent once all are in."""
+    message: str | None = None
+    left_out: list[str] = Field(default_factory=list)
+
+
+def _turn_out(turn: starts.Turn, who: Mapping[str, starts.Who]) -> OpeningTurn | None:
+    by_position: Counter[str] = Counter()
+    for key, times in turn.taken.items():
+        by_position[who[key].position or ""] += times
+    if not by_position:
+        return None
+    # Ties by name, so that the same drafts always say the same.
+    position, times = min(by_position.items(), key=lambda one: (-one[1], one[0]))
+    his = [(key, n) for key, n in turn.taken.items() if (who[key].position or "") == position]
+    his.sort(key=lambda one: (-one[1], who[one[0]].name))
+    return OpeningTurn(
+        pick_no=turn.pick_no,
+        round=turn.round,
+        position=position,
+        times=times,
+        of=turn.taken.total(),
+        players=[
+            OpeningPlayer.model_validate({**asdict(who[key]), "times": n})
+            for key, n in his[: starts.NAMES]
+        ],
+    )
+
+
+def _starts_out(job: Job, question: starts.Question) -> list[OpeningOut]:
+    who = {key: one for found in job.beginnings for key, one in found.players.items()}
+    return [
+        OpeningOut(
+            opening=start.opening,
+            there=start.there,
+            behind=None if start.behind is None else round(start.behind),
+            turns=[out for t in start.turns if (out := _turn_out(t, who)) is not None],
+        )
+        for start in starts.compared(job.beginnings, question)
+    ]
+
+
+@router.post(
+    "/starts",
+    response_model=OpeningsOut,
+    dependencies=[restored(Kind.PRACTICE, Kind.SCOUTING)],
+)
+@counts_as(Feature.PRACTICE)
+async def compare_starts(request: Request) -> OpeningsOut:
+    """Compare ways to start the settings' draft, in the background and in the line of
+    ``/first-rounds`` (``DELETE`` there stops it). Ask again for how far it is: the
+    answer is kept for the day."""
+    body = _validate(await _body(request, MAX_START_BYTES), OpeningsAsk)
+    question = starts.Question(player_id=body.player, after=body.after)
+    job = await _asked(request, body.settings, question)
+    return OpeningsOut(
+        state=job.state,
+        done=job.done,
+        total=job.total,
+        tries=starts.TRIES,
+        played_at=job.played,
+        starts=_starts_out(job, question) if job.state == "done" else [],
+        message=job.error,
+        left_out=list(job.left_out),
+    )
+
+
 @router.delete("/first-rounds", status_code=204)
 @counts_as(Feature.PRACTICE)
 async def stop_first_rounds(request: Request) -> None:
-    """Stop playing out the caller's first rounds."""
+    """Stop playing out the caller's first rounds, or their ways to start."""
     jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
     if jobs is not None:
         jobs.cancel(client_address(request))

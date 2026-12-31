@@ -255,6 +255,7 @@ export const PANEL_CSS = `
 .otc-card-lead[data-working="true"] :is(.otc-lead-band, .otc-level, .otc-tossup, .otc-early, .otc-reasons-row, .otc-why) { visibility: hidden; }
 .otc-card-lead .otc-best-main { position: relative; }
 .otc-card-lead .otc-sofar { position: absolute; right: 0; top: 0; }
+.otc-next-held { min-height: 44px; }
 .otc-reasons-row { display: flex; align-items: flex-end; gap: 8px; }
 .otc-reasons-row > ul { flex: 1 1 auto; min-width: 0; }
 .otc-reasons-why { flex-shrink: 0; height: 44px; min-width: 44px; margin-block: -4px; padding: 0 2px 0 10px; border: 0; border-radius: 10px; background: none; color: var(--accent-text); font-size: calc(13 * var(--otc-u)); font-weight: 700; cursor: pointer; }
@@ -481,15 +482,16 @@ ${STAR_CSS}
 .otc-wait-row small:empty { display: none; }
 .otc-wait-note, .otc-waitline { margin: 4px 0 0; color: var(--muted); }
 .otc-waitline { padding: 0 var(--ot-space-3) var(--ot-space-2); font-size: calc(13 * var(--otc-u)); }
-/* A phone: one row of positions that scrolls sideways, so the players below stay on screen. */
+/* A phone starts with one row: each position and its drop, so the players stay on screen. */
 @media (max-width: 600px) {
-.otc-wait { margin-top: 0; }
-.otc-wait ul { display: flex; gap: 4px; margin-top: 0; overflow-x: auto; scrollbar-width: none; }
-.otc-wait li { flex: 1 0 auto; }
-.otc-wait-row { grid-template-columns: auto auto; justify-content: space-between; align-content: start; height: 100%; line-height: 1.25; }
-.otc-wait-drop { grid-area: 1 / 2; }
-.otc-wait-num, .otc-wait-row small { grid-column: 1 / -1; }
-.otc-wait-bars, .otc-wait-note, .otc-wait-most { display: none; }
+.otc-wait { margin-top: 0; gap: 0; }
+.otc-wait-show { align-self: flex-end; margin-block: 0; }
+.otc-wait[data-open="false"] { flex-direction: row; align-items: center; }
+.otc-wait[data-open="false"] .otc-wait-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.otc-wait[data-open="false"] ul { display: flex; flex: 1; min-width: 0; gap: 4px; margin: 0; overflow-x: auto; scrollbar-width: none; }
+.otc-wait[data-open="false"] li { flex: 1 0 auto; }
+.otc-wait[data-open="false"] .otc-wait-row { display: flex; justify-content: center; gap: 4px; }
+.otc-wait[data-open="false"] :is(.otc-wait-bars, .otc-wait-num, .otc-wait-row small, .otc-wait-note) { display: none; }
 }
 .otc-find-mine { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-right: 6px; }
 .otc-find-mine[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
@@ -625,6 +627,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-sheet-player { min-width: 0; overflow-wrap: anywhere; font-weight: 600; line-height: 1.25; }
 .otc-sheet-row[data-open="true"] .otc-sheet-player { font-weight: 500; }
 .otc-sheet-pos { color: var(--muted); font-weight: 500; font-size: calc(13 * var(--otc-u)); }
+.otc-sheet-bye { white-space: nowrap; }
 .otc-sheet-pick { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-sheet-bench { margin: 0; font-size: calc(13 * var(--otc-u)); color: var(--muted); display: flex; gap: 8px; }
 .otc-sheet-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: calc(13 * var(--otc-u)); color: var(--muted); overflow-wrap: anywhere; }

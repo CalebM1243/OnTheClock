@@ -694,15 +694,19 @@ def _score(
     return score
 
 
-def rank(
-    inputs: PlanInputs,
-    taken: Ints,
-    rng: np.random.Generator,
-    stop: Callable[[], bool] | None = None,
-) -> Ranking:
-    """Score every option of the pick on the clock. ``taken[run, board player]``: the
-    pick at which the others take each. ``stop`` is asked before each option is played;
-    once it says so, :class:`PlanStopped` is raised."""
+@dataclass(frozen=True)
+class _Stage:
+    """The drawn weeks and the room every option of one pick is played on."""
+
+    slots: Ints
+    own_slots: Ints
+    play: Callable[[int, int, int], tuple[Floats, Ints]]
+    """(first run, end run, option): season points per run, and whom we took."""
+
+
+def _stage(
+    inputs: PlanInputs, taken: Ints, rng: np.random.Generator, stop: Callable[[], bool] | None
+) -> _Stage:
     board_pos, board_pts = inputs.board_pos, inputs.board_pts
     own_pos, own_pts = inputs.own_pos, inputs.own_pts
     picks, room = inputs.picks, inputs.room
@@ -739,6 +743,42 @@ def rank(
     policy = weeks(POLICY_DRAWS)
     final = weeks(DRAWS_PER_RUN * runs)
     offers = _offers_by_turn(board_pos, board_pts, taken, picks)
+
+    def play(lo: int, hi: int, option: int) -> tuple[Floats, Ints]:
+        check()  # one option at a time: a late plan stops between
+        rows = slice(lo * DRAWS_PER_RUN, hi * DRAWS_PER_RUN)
+        points, path = _play_out(
+            own,
+            pos,
+            pts,
+            count,
+            taken[lo:hi],
+            picks,
+            option,
+            slots,
+            room,
+            offers,
+            inputs.waiver,
+            own_slots,
+            *policy,
+            *[x[rows] for x in final],
+        )
+        return points, path
+
+    return _Stage(slots, own_slots, play)
+
+
+def rank(
+    inputs: PlanInputs,
+    taken: Ints,
+    rng: np.random.Generator,
+    stop: Callable[[], bool] | None = None,
+) -> Ranking:
+    """Score every option of the pick on the clock. ``taken[run, board player]``: the
+    pick at which the others take each. ``stop`` is asked before each option is played;
+    once it says so, :class:`PlanStopped` is raised."""
+    board_pos, room, runs = inputs.board_pos, inputs.room, taken.shape[0]
+    stage = _stage(inputs, taken, rng, stop)
     options = np.array(
         [j for p in range(6) if room[p] > 0 for j in np.flatnonzero(board_pos == p)[:PER_POSITION]],
         np.int64,
@@ -746,36 +786,34 @@ def rank(
     options.sort()
     if not len(options):
         return Ranking(options, np.zeros(0), 0.0)
+    played: dict[int, list[Ints]] = {}
 
     def play(lo: int, hi: int, which: Ints) -> Floats:
-        rows = slice(lo * DRAWS_PER_RUN, hi * DRAWS_PER_RUN)
         out = np.zeros((len(which), hi - lo))
-        for n, option in enumerate(which):  # one at a time: a late plan stops between
-            check()
-            out[n], path = _play_out(
-                own,
-                pos,
-                pts,
-                count,
-                taken[lo:hi],
-                picks,
-                option,
-                slots,
-                room,
-                offers,
-                inputs.waiver,
-                own_slots,
-                *policy,
-                *[x[rows] for x in final],
-            )
+        for n, option in enumerate(which):
+            out[n], path = stage.play(lo, hi, option)
             played.setdefault(int(option), []).append(path)
         return out
 
-    played: dict[int, list[Ints]] = {}
     score = _score(play, board_pos[options], options, runs)
     whole = {option: np.concatenate(parts) for option, parts in played.items()}
     paths = {option: path for option, path in whole.items() if len(path) == runs}
-    return replace(_settled(inputs, options, score, slots, own_slots), paths=paths)
+    return replace(_settled(inputs, options, score, stage.slots, stage.own_slots), paths=paths)
+
+
+def play_options(
+    inputs: PlanInputs,
+    taken: Ints,
+    rng: np.random.Generator,
+    options: Sequence[int],
+    stop: Callable[[], bool] | None = None,
+) -> dict[int, tuple[Floats, Ints]]:
+    """Each of ``options`` (board indexes) played on every run of the same room and the
+    same drawn weeks: the finished rosters' season points per run, and whom we took at
+    each of our picks (:attr:`Ranking.paths`). Nothing is ranked. ``stop`` as in
+    :func:`rank`."""
+    stage = _stage(inputs, taken, rng, stop)
+    return {option: stage.play(0, taken.shape[0], option) for option in options}
 
 
 def _settled(

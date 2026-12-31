@@ -1,10 +1,11 @@
 /** The website's "what waiting costs" table and line (core/waiting.ts). The extension
  * gives no view here and keeps its "Likely gone" line. */
 import { createContext, type ComponentChildren, type JSX } from "preact";
-import { useContext } from "preact/hooks";
+import { useContext, useState } from "preact/hooks";
 
 import type { OddsView } from "../core/view";
 import { waitLine, waitRows, type WaitRow } from "../core/waiting";
+import { isNarrowScreen } from "./narrow";
 
 export const WaitContext = createContext<OddsView | null>(null);
 
@@ -26,7 +27,8 @@ function Bars(props: { readonly row: WaitRow; readonly most: number }): JSX.Elem
   );
 }
 
-/** A row for each position, in place of `children` where there is a table to show. */
+/** A row for each position, in place of `children` where there is a table to show. A phone
+ * starts with one row of positions and their drops; "Show" opens the bars. */
 export function WaitTable(props: {
   readonly chosen: WaitRow["position"] | null;
   /** A tap narrows the list to the position; the same one again shows everyone. */
@@ -34,12 +36,14 @@ export function WaitTable(props: {
   readonly children: ComponentChildren;
 }): JSX.Element {
   const odds = useContext(WaitContext);
+  const [opened, setOpened] = useState(false);
+  const narrow = isNarrowScreen();
   const rows = odds === null ? null : waitRows(odds);
   if (odds === null || rows === null) return <>{props.children}</>;
   const most = Math.max(...rows.map((row) => row.now));
   const [from, to] = odds.showNext ? ["At your turn", "The turn after"] : ["Now", "Your next turn"];
   return (
-    <section class="otc-wait" aria-label="What waiting costs">
+    <section class="otc-wait" aria-label="What waiting costs" data-open={String(!narrow || opened)}>
       <p class="otc-wait-head">
         <b>What waiting costs</b>
         <span>
@@ -68,6 +72,16 @@ export function WaitTable(props: {
           </li>
         ))}
       </ul>
+      {narrow ? (
+        <button
+          type="button"
+          class="otc-reasons-why otc-wait-show"
+          aria-expanded={opened}
+          onClick={() => setOpened(!opened)}
+        >
+          {opened ? "Hide" : "Show"}
+        </button>
+      ) : null}
       <p class="otc-wait-note">
         A filled position still counts for byes and your bench, so the advice may differ.
       </p>
