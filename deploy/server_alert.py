@@ -30,7 +30,7 @@ Each kind of alert (and each job) keeps ONE open issue (label ``server-alert``,
 opened when trouble starts, commented on when what is wrong changes, and closed once all
 is well again. Most trouble clears by itself, so the repository's owner is not told at
 first: the issue is assigned to them (which mails them) only if it is still open after
-``TELL_AFTER``. A live site that is down, or a Sunday of live scores being lost, is
+``TELL_AFTER``. A live site that is down, or a Sunday of live scores not being saved, is
 assigned at once. After that the only further mail is the closing, or one of those two
 starting. Needs ``GITHUB_TOKEN`` (issues: write) and ``GITHUB_REPOSITORY``.
 
@@ -169,7 +169,7 @@ TOLD_MARKER = "<!-- otc-told -->"
 LOST_SUNDAY = "Sunday scores are not being saved"
 URGENT = ("Down", LOST_SUNDAY)
 """The troubles (:func:`trouble` names) the owner is told of at once: the site being
-down, and data being lost by the minute."""
+down, and data that can't be fetched later not being saved."""
 
 REMINDER = Kind("reminder", "Reminder", "1d76db", "Something only you can do, on its day")
 REMINDERS = Path(__file__).with_name("reminders.json")
@@ -488,7 +488,7 @@ def _store_alerts(body: dict[str, Any]) -> list[str]:
 
 def _live_day_alerts(body: dict[str, Any]) -> list[str]:
     """A Sunday of live scores (docs/CAPTURES.md) due today or tomorrow has no room, or
-    the one being kept now is not being saved."""
+    the one due today is not being saved."""
     found: list[str] = []
     short = body.get("liveDayShort")
     if isinstance(short, dict):
@@ -510,8 +510,8 @@ def _live_day_alerts(body: dict[str, Any]) -> list[str]:
             found.append(
                 trouble(
                     LOST_SUNDAY,
-                    f"Nobody notices, but the live scores of {day} are being lost as the games "
-                    f"are played: {why[:80]}.",
+                    f"Nobody notices, but the live scores of {day} can't be fetched later, and "
+                    f"right now they are not being saved: {why[:80]}.",
                     "Start a Claude thread with this issue's link today.",
                 )
             )

@@ -452,6 +452,17 @@ class Telling(unittest.TestCase):
         sa.sync(github, sa.SERVER, [*self.DOWN, *self.SLOW], "r", NOW + sa.TELL_AFTER)
         self.assertEqual(len(github.comments[1]), 1)
 
+    def test_a_sunday_joining_an_untold_issue_is_told_at_once_and_only_once(self) -> None:
+        github = FakeGitHub()
+        sa.sync(github, sa.SERVER, self.SLOW, "r", NOW)
+        self.assertNotIn("assignees", github.issues[1])
+        both = [*self.SLOW, sa.trouble(sa.LOST_SUNDAY, "lost", "do")]
+        sa.sync(github, sa.SERVER, both, "r", NOW)
+        self.assertEqual(github.issues[1]["assignees"], ["owner"])
+        mails = len(self.mails(github))
+        self.assertEqual(sa.sync(github, sa.SERVER, both, "r", NOW), "unchanged")
+        self.assertEqual(len(self.mails(github)), mails)
+
     def test_an_untold_issue_that_changes_is_commented_on(self) -> None:
         github = FakeGitHub()
         sa.sync(github, sa.SERVER, self.SLOW, "r", NOW)

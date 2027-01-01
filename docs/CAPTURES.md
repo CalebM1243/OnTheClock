@@ -382,7 +382,7 @@ NFL numbers only: no league, roster or matchup.
 * A day stops at 15 MB, doesn't start with under 180 MB free and never writes under the
   captures' floor. The owner's alert says there is no room from the day before, while there
   is time to make some. It runs on its own loop, so it can't make another capture late.
-* While the day is being kept, three looks in a row that keep nothing (a failed or changed
+* From the day's midnight (Eastern), before kickoff too, three looks in a row that keep nothing (a failed or changed
   answer, no games listed, no room), or a file at its size, set `liveDayFailing` on
   `/healthz`. The health check opens an alert and tells the owner at once.
 * Routes, admin or models token: `GET /api/v1/admin/live-day` and `.../file?path=NAME`.
