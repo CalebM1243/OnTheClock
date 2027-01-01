@@ -136,7 +136,8 @@ def sleeper_schedule(season: LeagueSeason) -> Schedule:
     season and playoffs by the league's ``playoff_week_start``. 0 is a league without
     playoffs: every week counts, as in Sleeper's own records."""
     start = season.settings.get("playoff_week_start")
-    teams = season.settings.get("playoff_teams")
+    # Start week 0 switches the playoffs off, whatever number of teams is still set.
+    teams = None if start == 0 else season.settings.get("playoff_teams")
     median = season.settings.get("league_average_match") == 1
     # The platform's records begin at start_week, whatever was scored before it.
     first = season.settings.get("start_week", 1)

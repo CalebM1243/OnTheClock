@@ -30,6 +30,7 @@ import {
 } from "./auction-model";
 import { AUCTION_CSS } from "./auction.styles";
 import { download, seated } from "./exports";
+import { PrintNote } from "../site/PrintNote";
 import type { Held } from "./keep";
 import { clockWords, pause, type Player } from "./model";
 import { OpenFile } from "./OpenFile";
@@ -424,6 +425,7 @@ function Take(props: AuctionRunProps): JSX.Element {
       {button(sure ? "Yes, clear this draft" : "Start over", () =>
         sure ? set(null) : setSure(true),
       )}
+      <PrintNote class="oth-printnote" />
     </div>
   );
 }
