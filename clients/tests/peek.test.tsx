@@ -210,6 +210,8 @@ describe("See your league", () => {
     expect(isStranger(store, "")).toBe(true);
     // Sent from the League page, where the typed name was saved: still the front page...
     store.setItem("ontheclock.league.sleeperUser", "me_myself");
+    expect(isStranger(store, "")).toBe(true);
+    store.setItem("ontheclock.league.v1", "{}");
     expect(isStranger(store, "")).toBe(false);
     expect(isStranger(store, "", "#peek=me_myself")).toBe(true);
     expect(isStranger(store, "", "#peek=")).toBe(false);
