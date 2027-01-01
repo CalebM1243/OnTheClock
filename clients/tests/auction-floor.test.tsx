@@ -223,3 +223,37 @@ describe("where the money went", () => {
     expect(container.textContent).toBe("");
   });
 });
+
+describe("the most to bid, while the sheet for the latest sale is worked out", () => {
+  /** You (slot 7) just won a player: the board says $40 is the most left to bid, and $90 for
+   * the richest of the others with a spot open. The sheet says $100 and $128. */
+  function view(fresh: boolean): PanelView {
+    const base = auctionState();
+    const live = structuredClone(base.live!) as any;
+    const ids = live.snapshot.context.slotToManagerId;
+    for (const team of live.snapshot.teams) {
+      const mine = team.managerId === ids["7"];
+      Object.assign(team, { maxBid: mine ? 40 : 90, rosterSpotsLeft: 3 });
+      if (team.managerId === ids["1"]) Object.assign(team, { maxBid: 150, rosterSpotsLeft: 0 });
+    }
+    const advice = structuredClone(base.advice!) as any;
+    advice.advice.engineVersion = live.snapshot.version - (fresh ? 0 : 1);
+    return buildView({ ...base, live, advice }, ME, NOW);
+  }
+
+  it("says the board's money, not that of before the sale", () => {
+    const auction = view(false).advice.auction!;
+    expect([auction.maxBid, auction.othersMaxBid]).toEqual([40, 90]);
+    expect(auction.rows.map((r) => r.bidUpTo)).toEqual([40, 30, 5]);
+    render(panel(view(false)));
+    expect(screen.getByLabelText("Your budget").textContent).toBe(
+      "$40 most you can bid on one playerAnyone else can bid up to $90.",
+    );
+  });
+
+  it("leaves a sheet for this board as it is", () => {
+    const auction = view(true).advice.auction!;
+    expect([auction.maxBid, auction.othersMaxBid]).toEqual([100, 128]);
+    expect(auction.rows.map((r) => r.bidUpTo)).toEqual([60, 30, 5]);
+  });
+});
