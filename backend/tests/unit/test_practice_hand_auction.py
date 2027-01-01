@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.domain.events import PicksInvalidated
+from ontheclock.domain.models import DraftPick
 from ontheclock.practice.drafts import (
     HandAuction,
     PracticeAuction,
@@ -86,6 +87,16 @@ async def test_a_whole_auction_by_hand_advises_as_the_practice_auction() -> None
                 if number % (total // 21) == 0 and number < total:
                     await _same_at(advice, practice, hand, number)
                     checked += 1
+                    if checked == 10:  # going on from a followed board: the same again
+                        carried = await held.from_board(
+                            practice.context,
+                            practice.engine.picks[:number],
+                            practice.me.platform_id,
+                            owner=None,
+                            client="g",
+                        )
+                        assert isinstance(carried, HandAuction)
+                        await _same_at(advice, practice, carried, number)
         assert hand.engine.is_complete()
         assert [b[1:] for b in board(hand)] == [b[1:] for b in board(practice)]
         assert checked >= 20
@@ -250,3 +261,70 @@ def _routes(api: TestClient) -> None:
     assert api.post(f"{other}/block", json={"playerId": player}).status_code == 422
     nowhere = f"{PRACTICE}/practice-{'0' * 32}"
     assert api.post(f"{nowhere}/sale", json=sale).status_code == 404
+
+
+async def followed(held: PracticeDrafts, sales: int = 6) -> HandAuction:
+    """An auction with some sales on it, standing in for a followed draft."""
+    draft = await by_hand(held)
+    for n, player in enumerate([p.player_id for p in await draft.available(limit=sales)], 1):
+        await draft.sell(player, n, 10 + n, n)
+    return draft
+
+
+async def go_on(held: PracticeDrafts, live: HandAuction, picks: list[DraftPick]) -> HandAuction:
+    copy = await held.from_board(
+        live.context, picks, live.me.platform_id, owner=None, client="copy"
+    )
+    assert isinstance(copy, HandAuction)
+    return copy
+
+
+async def test_going_on_from_a_followed_auction_keeps_teams_prices_and_money() -> None:
+    held = drafts()
+    live = await followed(held)
+    copy = await go_on(held, live, live.engine.picks)
+    assert board(copy) == board(live)
+    assert copy.engine.snapshot().teams == live.engine.snapshot().teams
+    view = await copy.view()
+    assert view.picks_made == 6
+    assert view.can_undo
+    assert any("Carried over" in note for note in view.notes)
+    await copy.sell(view.sales[0].player_id, 2, 7, 1)  # a carried sale can be fixed
+    await copy.undo(expected=6)
+    assert len(live.engine.picks) == 6  # the followed draft is not touched
+
+
+async def test_carried_kept_players_and_unlisted_ones_stay_as_they_were() -> None:
+    held = drafts()
+    live = await followed(held, sales=3)
+    kept, other, last = live.engine.picks
+    stranger = other.player.model_copy(
+        update={"platform_id": "zzz", "player_key": "sleeper:zzz", "name": "Not Listed"}
+    )
+    picks = [
+        kept.model_copy(update={"pick_no": 9, "is_keeper": True}),
+        other.model_copy(update={"player": stranger}),
+        last,
+    ]
+    copy = await go_on(held, live, picks)
+    view = await copy.view()
+    assert [(s.number, s.name) for s in view.sales][1] == (2, "Not Listed")
+    assert view.sales[0].player_id == kept.player.platform_id  # kept players first
+    await copy.sell("zzz", 4, 3, 2)  # fixing the sale of someone not on the list
+    with pytest.raises(PracticeError, match="kept player"):
+        await copy.sell(kept.player.platform_id, 2, 1, 1)
+    await copy.undo()
+    await copy.undo()
+    with pytest.raises(PracticeError, match="no sale to take back"):
+        await copy.undo()
+
+
+async def test_an_auction_with_every_spot_sold_is_not_carried() -> None:
+    held = drafts()
+    live = await by_hand(held, HAND.model_copy(update={"teams": 8, "bench": 0}))
+    total = live.context.settings.total_picks
+    for number in range(1, total + 1):
+        (player,) = await live.available(limit=1)
+        await live.sell(player.player_id, (number - 1) % 8 + 1, 1, number)
+    with pytest.raises(PracticeError, match="every spot is sold"):
+        await go_on(held, live, live.engine.picks)
