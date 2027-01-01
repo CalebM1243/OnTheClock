@@ -4,7 +4,9 @@ import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
+import { canSpeak, speak } from "../ui/speak";
 import { chime, chimeAtTap } from "../ui/TurnAlert";
+import { POSITION_WORDS } from "../core/turn-voice";
 import { clubName } from "../schedule/words";
 
 export const TV_SOUND_KEY = "ontheclock.tvsound.v1";
@@ -32,26 +34,6 @@ function saveSound(store: TextStore, sound: Sound): void {
     // Blocked storage: the choice lasts while the window does.
   }
 }
-
-const canSpeak = (): boolean =>
-  typeof window.speechSynthesis?.speak === "function" &&
-  typeof window.SpeechSynthesisUtterance === "function";
-
-/** The newest words only: what was being said is cut off. */
-export function speak(words: string): void {
-  if (!canSpeak()) return;
-  window.speechSynthesis.cancel();
-  window.speechSynthesis.speak(new SpeechSynthesisUtterance(words));
-}
-
-const POSITION_WORDS: Readonly<Record<string, string>> = {
-  QB: "quarterback",
-  RB: "running back",
-  WR: "wide receiver",
-  TE: "tight end",
-  K: "kicker",
-  DEF: "defense",
-};
 
 function ordinal(n: number): string {
   const teen = n % 100 >= 11 && n % 100 <= 13;
