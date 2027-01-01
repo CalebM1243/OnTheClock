@@ -22,7 +22,7 @@ import { GoogleButton } from "../ui/GoogleButton";
 import { IDP_NOTICE } from "../core/idp";
 import { currentPath, googleStartHref, useAccountProbe } from "./account-probe";
 import { loadSetupWithLeague, sendLeagueToLeaguePage } from "./league-link";
-import { loadChoice, loadYahooSetup, type LeagueFetch } from "../league/load";
+import { loadYahooSetup, type LeagueFetch } from "../league/load";
 import { platformLink } from "../league/platform-link";
 import { useLeagueForm } from "./league-form-later";
 import { useComeBack } from "./come-back";
@@ -33,16 +33,8 @@ import { leagueSays, leftOf, readyFor, ReadyItems, ReadyLink, ReadyTag } from ".
 import { rememberRead } from "./last-read";
 import { OPENS_IN_SUMMER, waitsForSummer } from "./summer-wait";
 import { leagueKey, loadReady, rememberFacts, setupItems, type Fix, type Item } from "./ready";
+import { syncWithEspn, loadKnownEspn, rememberSeen, type EspnKnown } from "./espn-known";
 import {
-  syncWithEspn,
-  loadKnownEspn,
-  rememberSeen,
-  setupFromKnown,
-  wordsAfterFill,
-  type EspnKnown,
-} from "./espn-known";
-import {
-  setupFromSleeper,
   setupFromYahoo,
   yahooFillNote,
   sleeperFillNote,
@@ -55,8 +47,16 @@ import {
   saveSetup,
   type LeagueSetup,
 } from "./league-setup";
+import {
+  applyEspn,
+  KEY_WORDS,
+  knownUser,
+  readSleeperInto,
+  savedUser,
+  USERNAME,
+} from "./read-league";
 
-const USER_KEY = "ontheclock.keepers.sleeperUser.v1";
+export { applyEspn, KEY_WORDS, knownUser, readSleeperInto, savedUser, USERNAME };
 
 export type BarFetch = LeagueFetch;
 
@@ -114,14 +114,6 @@ function useSetup(props: LeagueBarProps): (patch: Partial<LeagueSetup>) => void 
   };
 }
 
-export const KEY_WORDS = "Sign in to read your league.";
-
-function failureWords(
-  failure: { kind: "needs-key"; wrongKey: boolean } | { kind: "problem"; message: string },
-): string {
-  return failure.kind === "needs-key" ? KEY_WORDS : failure.message;
-}
-
 /** What a fill or read says. When the server wants a key, Sign in with Google is offered
  * too (when the server has it on), as on the other pages. */
 export function Said(props: { readonly message: string }): JSX.Element | null {
@@ -143,54 +135,7 @@ export function Said(props: { readonly message: string }): JSX.Element | null {
   );
 }
 
-/** A league filled in from Sleeper: its link and your username. */
-export function savedUser(storage: LeagueBarProps["storage"]): string {
-  try {
-    return storage.getItem(USER_KEY) ?? "";
-  } catch {
-    return ""; // storage that is blocked: the box starts empty
-  }
-}
-
 type SetupSetter = (patch: Partial<LeagueSetup>) => void;
-
-/** Read a Sleeper league into the setup; the words to show afterwards. */
-export async function readSleeperInto(
-  props: LeagueBarProps & Pick<Shared, "onFacts">,
-  set: SetupSetter,
-  id: string,
-  user: string,
-  /** An automatic read only lands if this still holds when the answer arrives. */
-  stillWanted: () => boolean = () => true,
-): Promise<string> {
-  const answer = await readLeague(
-    props.fetch as KeepersFetch,
-    props.serverUrl,
-    props.token,
-    id,
-    user,
-    0,
-  );
-  if (!stillWanted()) return "";
-  if (answer.kind !== "ok") return failureWords(answer);
-  try {
-    props.storage.setItem(USER_KEY, user.trim());
-  } catch {
-    // The username is only a convenience.
-  }
-  const league = answer.value.league;
-  const patch = setupFromSleeper(league, id, answer.value.leagueName);
-  set(patch);
-  rememberRead(props.storage, patch, league.drafted);
-  rememberFacts(props.storage, `sleeper:${id}`, {
-    teams: league.leagueTeams ?? league.teams,
-    dateMs: league.draftDate,
-    readAt: Date.now(),
-    drafted: league.drafted,
-  });
-  props.onFacts();
-  return `${sizeNote(answer.value.league.leagueTeams ?? answer.value.league.teams)}${sleeperFillNote(answer.value.league)}`;
-}
 
 /** Read a Yahoo league into the setup; the words to show afterwards. */
 export async function readYahooInto(
@@ -232,8 +177,6 @@ function FromYahoo({ id }: { readonly id: string }): JSX.Element {
   );
 }
 
-export const USERNAME = /^[A-Za-z0-9_]{1,40}$/;
-
 /** A Sleeper league saved before its lineup and passing touchdown were read gets them
  * once, from the league (what the person already changed on the page stays). A failed
  * read changes nothing and is tried again next time. */
@@ -273,19 +216,6 @@ function SleeperRefresh(props: PartProps): null {
     // Once per page visit (the fill itself changes `setup`).
   }, [source.kind === "sleeper" ? source.id : "", setup.formatRead]);
   return null;
-}
-
-/** Fill in an ESPN league the extension read; the words to show (a size it can't take, a
- * draft spot ESPN hasn't set). */
-export function applyEspn(
-  set: SetupSetter,
-  setup: LeagueSetup,
-  storage: TextStore,
-  league: EspnKnown,
-): string {
-  set(setupFromKnown(league, setup));
-  rememberSeen(storage, league);
-  return wordsAfterFill(league);
 }
 
 /** "Using your ESPN league X." and what filling it in had to say. */
@@ -379,14 +309,6 @@ function useEspnWatch(props: PartProps): Offer | null {
     text: `Your ESPN league ${leagueName(only)}${size} isn't the one used here.`,
     use: () => props.say(usedWords(only, applyEspn(set, setup, storage, only))),
   };
-}
-
-/** The Sleeper username for a league: the one the League page chose it with, else the one
- * typed last. */
-export function knownUser(storage: LeagueBarProps["storage"], leagueId: string): string {
-  const choice = loadChoice(storage);
-  if (choice !== null && choice.leagueId === leagueId) return choice.username;
-  return savedUser(storage).trim();
 }
 
 /** A read that failed for a league named on the League page (`again` asks it once more;
@@ -617,7 +539,7 @@ function Notes(props: {
 }): JSX.Element {
   return (
     <>
-      {props.waits ? <p class="ots-league-note">{OPENS_IN_SUMMER}</p> : null}
+      {props.waits ? <p class="ots-league-note ots-league-waits">{OPENS_IN_SUMMER}</p> : null}
       {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
       {props.defenders > 0 ? (
         <p class="ots-league-note" role="note">

@@ -105,6 +105,23 @@ export interface Picked {
   readonly mine: boolean;
 }
 
+/** What matters most first: an injury, then a move, the depth chart, adds, playing time. */
+const WEIGHT: Readonly<Record<Change["kind"], number>> = {
+  injury: 0,
+  club: 1,
+  depth: 2,
+  adds: 3,
+  snaps: 4,
+};
+
+/** Among rows of playing time alone, the larger change leads. */
+function swing(facts: readonly Change[]): number {
+  const snaps = facts.find((f) => f.kind === "snaps");
+  return snaps === undefined ? 0 : Math.abs(Number(snaps.after) - Number(snaps.before)) || 0;
+}
+
+const weight = (facts: readonly Change[]): number => Math.min(...facts.map((f) => WEIGHT[f.kind]));
+
 /** The rows to show, each day's own players first. */
 export function shownLines(
   rows: readonly NewsOut[],
@@ -118,7 +135,13 @@ export function shownLines(
       at: standing(row, followed),
     }))
     .filter((l) => l.facts.length > 0 && l.at.shown && (!picked.mine || l.at.rank === 0))
-    .sort((a, b) => b.row.day.localeCompare(a.row.day) || a.at.rank - b.at.rank);
+    .sort(
+      (a, b) =>
+        b.row.day.localeCompare(a.row.day) ||
+        a.at.rank - b.at.rank ||
+        weight(a.facts) - weight(b.facts) ||
+        swing(b.facts) - swing(a.facts),
+    );
 }
 
 function yoursWords(at: Standing, several: boolean): string {
@@ -189,6 +212,49 @@ function Picks(props: {
   );
 }
 
+/** Players who aren't yours shown for a day before the rest are asked for. */
+export const OTHERS = 8;
+
+/** A day's changes: yours and your list's all, then the biggest of the others. */
+function Changes(props: {
+  readonly lines: readonly Line[];
+  readonly several: boolean;
+}): JSX.Element | null {
+  const [all, setAll] = useState(false);
+  const { lines } = props;
+  const yours = lines.filter((l) => l.at.rank < 2).length;
+  const left = all ? 0 : lines.length - yours - OTHERS;
+  // One or two more take no more room than the button would.
+  const shown = left > 2 ? lines.slice(0, yours + OTHERS) : lines;
+  if (lines.length === 0) return null;
+  return (
+    <>
+      <ul>
+        {shown.map((line) => (
+          <Row key={line.row.playerId} line={line} several={props.several} />
+        ))}
+      </ul>
+      {left > 2 && (
+        <button type="button" class="ot-head-more" onClick={() => setAll(true)}>
+          Changes for {left} more players
+        </button>
+      )}
+    </>
+  );
+}
+
+/** The filters, where there is anything to filter. */
+function Filters({
+  rows,
+  read,
+  ...picks
+}: Parameters<typeof Picks>[0] & {
+  readonly rows: number;
+  readonly read: Read | null;
+}): JSX.Element | null {
+  return rows + (read?.headlines.length ?? 0) > 0 ? <Picks {...picks} /> : null;
+}
+
 /** One day: what changed, and under it the headlines. */
 function Day(props: {
   readonly day: string;
@@ -202,13 +268,7 @@ function Day(props: {
   return (
     <section class="ots-card ot-news" aria-labelledby={`ot-news-${day}`}>
       <h2 id={`ot-news-${day}`}>{dayTitle(day, props.today)}</h2>
-      {lines.length > 0 && (
-        <ul>
-          {lines.map((line) => (
-            <Row key={line.row.playerId} line={line} several={props.several} />
-          ))}
-        </ul>
-      )}
+      <Changes lines={lines} several={props.several} />
       <DayHeadlines told={props.told} now={props.now} />
     </section>
   );
@@ -250,7 +310,13 @@ function News(props: {
   const now = Date.now();
   return (
     <>
-      <Picks picked={picked} noHeadlines={headlines === "off"} onPick={setPicked} />
+      <Filters
+        rows={news.rows.length}
+        read={read}
+        picked={picked}
+        noHeadlines={headlines === "off"}
+        onPick={setPicked}
+      />
       {missing.length > 0 && (
         <p class="otl-note" role="status">
           {missingWords(missing)}
@@ -285,6 +351,16 @@ interface ViewProps extends TodayProps {
   readonly onNeedsKey: () => void;
 }
 
+/** The other two views, under the news: drawn before it, they would move a screen down. */
+function Further(): JSX.Element {
+  return (
+    <p class="ot-news-further">
+      <a href="/app/today/?view=moves">Moves further back</a>
+      <a href="/app/today/?view=depth">Depth charts further back</a>
+    </p>
+  );
+}
+
 /** The first view: the last days of every kind of change. */
 function AllNews(props: ViewProps): JSX.Element {
   const { onNeedsKey } = props;
@@ -296,17 +372,25 @@ function AllNews(props: ViewProps): JSX.Element {
   if (news === null || (news.kind === "ok" && (followed === null || held === null)))
     return <Loading shape="rows">Reading the news…</Loading>;
   if (news.kind === "problem")
-    return <Problem page what="the news" message={news.message} onRetry={retry} />;
+    return (
+      <>
+        <Problem page what="the news" message={news.message} onRetry={retry} />
+        <Further />
+      </>
+    );
   if (news.kind !== "ok") return <></>;
   return (
-    <News
-      news={news.news}
-      followed={followed ?? NOBODY}
-      onlyMine={props.onlyMine === true}
-      headlines={held ?? "off"}
-      busy={busy}
-      onEarlier={(read) => void earlier(read)}
-    />
+    <>
+      <News
+        news={news.news}
+        followed={followed ?? NOBODY}
+        onlyMine={props.onlyMine === true}
+        headlines={held ?? "off"}
+        busy={busy}
+        onEarlier={(read) => void earlier(read)}
+      />
+      <Further />
+    </>
   );
 }
 
@@ -391,17 +475,7 @@ export function TodayApp(props: TodayProps): JSX.Element {
           line="What changed, your players first."
         />
         <Views view={view} />
-        {view === "all" ? (
-          <>
-            <AllNews {...shown} />
-            <p class="ot-news-further">
-              <a href="/app/today/?view=moves">Moves further back</a>
-              <a href="/app/today/?view=depth">Depth charts further back</a>
-            </p>
-          </>
-        ) : (
-          <OtherView {...shown} view={view} />
-        )}
+        {view === "all" ? <AllNews {...shown} /> : <OtherView {...shown} view={view} />}
         <SiteFooter from={FROM[view]} />
       </PlayerOpener>
     </div>

@@ -330,7 +330,7 @@ function Roster(
         />
       )}
       <p class="otl-fig-under">
-        Under each face: expected points over the {plural(league.weeksCounted, "week")} counted.
+        Expected points over {plural(league.weeksCounted, "week")}, under each face.
       </p>
       <ul class="otl-trade-players">
         {players.map((p) => (

@@ -1,7 +1,7 @@
 /** Which rows of the pick card wait under "Show more" (issue #2462). */
 import { describe, expect, it } from "vitest";
 
-import { waitsUnderMore } from "../src/core/view";
+import { waitsUnderMore, waitsWhileWorking } from "../src/core/view";
 
 const row = (behind: number | null, chance: number | null) => ({ behind, chance });
 
@@ -20,5 +20,22 @@ describe("waitsUnderMore", () => {
   it("keeps a row whose gap or chance isn't known", () => {
     expect(waitsUnderMore(row(null, 1))).toBe(false);
     expect(waitsUnderMore(row(70, null))).toBe(false);
+  });
+});
+
+describe("waitsWhileWorking", () => {
+  const at = (position: "K" | "DEF" | "RB", behind: number | null) => ({
+    behind,
+    chance: 0.2,
+    position,
+  });
+  it("holds back a kicker and a defense well behind, until the pick is worked out", () => {
+    expect(waitsWhileWorking(at("DEF", 28))).toBe(true);
+    expect(waitsWhileWorking(at("K", 30))).toBe(true);
+  });
+  it("keeps one that is close, and every other position", () => {
+    expect(waitsWhileWorking(at("DEF", 5))).toBe(false);
+    expect(waitsWhileWorking(at("K", null))).toBe(false);
+    expect(waitsWhileWorking(at("RB", 28))).toBe(false);
   });
 });

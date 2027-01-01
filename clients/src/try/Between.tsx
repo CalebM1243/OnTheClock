@@ -1,5 +1,5 @@
 /** The other teams' picks, one after another, about two seconds in all. Any press skips. */
-import type { JSX } from "preact";
+import type { JSX, Ref } from "preact";
 import { useLayoutEffect, useState } from "preact/hooks";
 
 import { PlayerCell } from "../ui/PlayerPic";
@@ -11,6 +11,8 @@ export const BETWEEN_MS = 2000;
 export function Between(props: {
   readonly picks: readonly Seen[];
   readonly onDone: () => void;
+  /** Takes the keyboard while the others pick: the button that was pressed is gone. */
+  readonly heading: Ref<HTMLHeadingElement>;
 }): JSX.Element {
   const { picks, onDone } = props;
   const [shown, setShown] = useState(1);
@@ -28,7 +30,9 @@ export function Between(props: {
   }, []);
   return (
     <section class="ots-card">
-      <h2>The other teams are picking</h2>
+      <h2 ref={props.heading} tabIndex={-1}>
+        The other teams are picking
+      </h2>
       <ol class="try-list">
         {picks.slice(0, shown).map((p) => (
           <li key={p.pickNo}>

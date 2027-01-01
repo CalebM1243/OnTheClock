@@ -651,6 +651,94 @@
     ]
    }
   },
+  "/api/v1/practice/{draft_id}/block": {
+   "post": {
+    "description": "An auction by hand: who is up for bids.",
+    "operationId": "practice_block_api_v1_practice__draft_id__block_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Block",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/entry": {
+   "get": {
+    "description": "By hand: every player and the picks still open, to check a pasted list against. The\nlist itself never comes to the server.",
+    "operationId": "practice_entry_api_v1_practice__draft_id__entry_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeEntry"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Entry",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/{draft_id}/nominate": {
    "post": {
     "description": "In an auction, on the person's turn to put a player up: whom, and the most they\nwill pay. The room then bids, sells him, and goes on to the next sale that needs\nthe person.",
@@ -739,6 +827,50 @@
     ]
    }
   },
+  "/api/v1/practice/{draft_id}/picks": {
+   "post": {
+    "description": "By hand: several picks at once, all of them or none.",
+    "operationId": "practice_paste_api_v1_practice__draft_id__picks_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Paste",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/{draft_id}/players": {
    "get": {
     "description": "The players still on the board, best by ADP first.",
@@ -818,6 +950,50 @@
      }
     },
     "summary": "Practice Players",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/sale": {
+   "post": {
+    "description": "An auction by hand: a new sale, or an earlier one corrected.",
+    "operationId": "practice_sale_api_v1_practice__draft_id__sale_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Sale",
     "tags": [
      "practice"
     ]
@@ -1104,6 +1280,54 @@
     "ended"
    ],
    "title": "EndedByHand",
+   "type": "object"
+  },
+  "EntryPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "nflTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nflteam"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "taken": {
+     "title": "Taken",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "nflTeam",
+    "taken"
+   ],
+   "title": "EntryPlayer",
    "type": "object"
   },
   "EspnPracticeLeague": {
@@ -1877,6 +2101,40 @@
    "title": "Moved",
    "type": "object"
   },
+  "OpenPickOut": {
+   "additionalProperties": false,
+   "properties": {
+    "isYou": {
+     "title": "Isyou",
+     "type": "boolean"
+    },
+    "pickNo": {
+     "title": "Pickno",
+     "type": "integer"
+    },
+    "round": {
+     "title": "Round",
+     "type": "integer"
+    },
+    "roundPick": {
+     "title": "Roundpick",
+     "type": "integer"
+    },
+    "team": {
+     "title": "Team",
+     "type": "string"
+    }
+   },
+   "required": [
+    "pickNo",
+    "round",
+    "roundPick",
+    "team",
+    "isYou"
+   ],
+   "title": "OpenPickOut",
+   "type": "object"
+  },
   "OpeningOut": {
    "additionalProperties": false,
    "properties": {
@@ -2109,6 +2367,31 @@
     "pick"
    ],
    "title": "PlayerWeek",
+   "type": "object"
+  },
+  "PracticeEntry": {
+   "additionalProperties": false,
+   "properties": {
+    "open": {
+     "items": {
+      "$ref": "#/components/schemas/OpenPickOut"
+     },
+     "title": "Open",
+     "type": "array"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/EntryPlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    }
+   },
+   "required": [
+    "players",
+    "open"
+   ],
+   "title": "PracticeEntry",
    "type": "object"
   },
   "PracticeKept": {
@@ -2357,6 +2640,14 @@
      "title": "Rounds",
      "type": "integer"
     },
+    "sales": {
+     "items": {
+      "$ref": "#/components/schemas/SaleOut"
+     },
+     "title": "Sales",
+     "type": "array",
+     "x-omitted": true
+    },
     "slot": {
      "title": "Slot",
      "type": "integer"
@@ -2551,6 +2842,52 @@
     "position"
    ],
    "title": "RecentPickOut",
+   "type": "object"
+  },
+  "SaleOut": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "number": {
+     "title": "Number",
+     "type": "integer"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "price": {
+     "title": "Price",
+     "type": "integer"
+    },
+    "slot": {
+     "title": "Slot",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "number",
+    "playerId",
+    "name",
+    "position",
+    "slot",
+    "price"
+   ],
+   "title": "SaleOut",
    "type": "object"
   },
   "Seat": {

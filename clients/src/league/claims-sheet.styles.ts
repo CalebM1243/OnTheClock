@@ -13,10 +13,22 @@ export const CLAIMS_CSS = `
 .otl-claim-choices { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-2); }
 .otl-claim-choices label { display: inline-flex; align-items: center; gap: var(--ot-space-1); }
 .otl-claim-choices input { width: 5em; min-height: 44px; }
-.otl-claim-choices select { flex: 1 1 130px; min-width: 0; min-height: 44px; }
+/* Wide enough for the drop's whole name: on a phone it takes a line of its own. */
+.otl-claim-choices select { flex: 1 1 240px; min-width: 0; min-height: 44px; }
 .otl-claim-fault { margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); font-weight: 600; }
 .otl-claim[data-result] .otl-claim-choices { opacity: 0.6; }
-.otl-claim-could { font-weight: 600; }
+.otl-claim-could { margin: var(--ot-space-3) 0 0; font-weight: 600; }
+/* The name search (tradecheck/Picker.tsx), whose own page's styles aren't loaded here. */
+.otl-sheet-body .ottc-side { display: flex; flex-direction: column; gap: var(--ot-space-2); margin-top: var(--ot-space-3); }
+.otl-sheet-body .ottc-picked:empty { display: none; }
+.otl-sheet-body .otk-search { display: flex; flex-direction: column; gap: var(--ot-space-2); }
+.otl-sheet-body .otk-search label { display: flex; flex-direction: column; gap: var(--ot-space-1); }
+.otl-sheet-body .otk-search input { width: 100%; max-width: 420px; }
+.otl-sheet-body .otk-found { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.ots-frame .otl-sheet-body .otk-found button { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-2); width: 100%; min-height: 56px; padding: 6px 14px 6px 10px; text-align: left; border: 1px solid transparent; border-radius: var(--ot-radius-md); background: var(--ot-inset); color: var(--ot-text); cursor: pointer; }
+.ots-frame .otl-sheet-body .otk-found button:hover { border-color: var(--ot-accent-line); background: var(--ot-raised); }
+.otl-sheet-body .otk-plus { font: 700 var(--ot-text-xl)/1 var(--ot-font-head); color: var(--ot-link); }
+.otl-sheet-body section > h3 { margin-top: var(--ot-space-3); }
 .otl-claim-steps label { display: flex; gap: var(--ot-space-2); align-items: flex-start; min-height: 44px; }
 .otl-claim-steps input { width: 24px; height: 24px; flex: none; }
 `;

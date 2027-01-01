@@ -273,6 +273,8 @@ a.ots-todo { display: inline-flex; align-items: center; text-decoration: none; }
 .ots-league-form label[data-check="true"] select { border-color: var(--ot-accent-mark); }
 .ots-league-form label[data-check="true"]::after { content: "Check this"; font-size: var(--ot-text-xs); color: var(--ot-accent-text); }
 .ots-league-note { margin: 0; font-size: var(--ot-text-base); color: var(--ot-muted); }
+/* A renewed league is offered: last year's wait for summer is no longer true. */
+.ots-league:has(.ots-new-season) .ots-league-waits { display: none; }
 .ots-drafts-only { margin: 0 var(--ot-space-3); font-size: var(--ot-text-base); color: var(--ot-muted); }
 .ots-drafts-only strong { color: var(--ot-text); }
 /* A link offered where its question comes up (#2535): text, with a finger's room. */

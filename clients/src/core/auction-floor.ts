@@ -50,6 +50,28 @@ export function teamMoney(
   return { left, most, share: Math.max(0, left) / richest, standing: standing(most, slot, block) };
 }
 
+export interface BidLimits {
+  /** The most the team can bid on one player and still fill every spot at $1. */
+  readonly mine: number;
+  /** The most any other team can bid; null when not known. */
+  readonly others: number | null;
+}
+
+/** The most the team and anyone else can bid now. A sheet from before the last sale (not
+ * `fresh`) still has the money from before it, so the board's own is used until the next one. */
+export function bidLimits(
+  sheet: { readonly maxBid: number; readonly othersMaxBid: number },
+  snapshot: DraftSnapshot,
+  managerId: string,
+  fresh: boolean,
+): BidLimits {
+  const others = Number.isFinite(sheet.othersMaxBid) ? sheet.othersMaxBid : null;
+  const mine = snapshot.teams.find((team) => team.managerId === managerId)?.maxBid ?? null;
+  if (fresh || mine === null) return { mine: sheet.maxBid, others };
+  const rivals = snapshot.teams.filter((t) => t.managerId !== managerId && t.rosterSpotsLeft > 0);
+  return { mine, others: Math.max(0, ...rivals.map((team) => team.maxBid ?? 0)) };
+}
+
 /** The money in words, as one line. */
 export function moneyWords(money: TeamMoney): string {
   const can = money.most === null ? "roster full" : `bids up to $${money.most}`;

@@ -1,6 +1,7 @@
 /** Small words the panel, its team sheet and its side columns share (apart from `common.tsx`,
  * which every page of the site loads for the logo). */
-import { percent, shortName } from "../core/format";
+import { percent } from "../core/format";
+import { draftName } from "../core/short-name";
 import type { LikelyView, OpponentRow } from "../core/view";
 import { createContext, type JSX } from "preact";
 import { useContext } from "preact/hooks";
@@ -45,7 +46,7 @@ export function Roster({ row }: { readonly row: OpponentRow }) {
 
 /** Who a team will likely take, the likeliest first. */
 function shown(one: LikelyView, short: boolean): string {
-  return short ? shortName(one.name, one.position) : one.name;
+  return short ? draftName(one.name, one.position) : one.name;
 }
 
 export function LikelyChips({

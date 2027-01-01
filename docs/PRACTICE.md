@@ -51,7 +51,8 @@ for "Draft again".
 
 `practice/drafts.py` (`HandDraft`). The backup for a draft room the page can't read, or a draft
 held in person (see [DRAFT_DAY.md](DRAFT_DAY.md)). `POST /api/v1/practice` with `mode: "byHand"`
-(snake only; the person's own `slot` is required unless a league gives the order). There are no
+(a snake draft here; auctions are below; the person's own `slot` is required unless a league gives
+the order). There are no
 computer seats: `POST .../pick` puts the player on whichever team is on the clock, and the panel
 on the page is the live one, fed by the same `PracticeSource`.
 
@@ -66,8 +67,20 @@ on the page is the live one, fed by the same `PracticeSource`.
 - **Safety**: every pick carries the pick number the page believes is next (undo: the last), and a
   mismatch changes nothing (409), so a lost answer or a second tab can't skip or double a pick;
   `unlisted` fills a pick with someone the list lacks (kept in `entered` as `unlisted`); a league
-  whose draft order isn't set is refused by hand instead of shuffled; traded picks and keepers
-  aren't read (said in the draft's notes).
+  whose draft order isn't set is refused by hand instead of shuffled.
+- **By hand, keepers and traded picks**: read as for a practice draft (typed ones too; "Practice
+  without them" does not apply). Kept players who cost a pick are on the board from the start and
+  the clock skips those picks; `entered` and Undo hold only the picks the person entered. A list
+  saved before this that names a kept player has him dropped on Start again.
+- **Paste picks** (`practice/paste-picks.ts`, `PastePicks.tsx`): one pick a line (bare name,
+  "4.07 Name, WR, DAL", "12. Name RB ATL", a team name before or after, sheet columns, "J.
+  Jefferson"). The text stays in the browser: `GET /{id}/entry` gives every player (taken ones
+  marked) and the open picks, and only ids are sent, to `POST /{id}/picks` (all or nothing,
+  checked against the next pick). Lines with pick numbers are sorted by them and a missing number
+  goes in as someone not on the list; without numbers **Newest first** turns the list round.
+  Players already on the board are skipped. One press takes the paste back (`undo` with `count`),
+  except once it has filled the board. What ESPN's or Sleeper's pages put on the clipboard is not
+  known to us: no real room's copy was tried.
 - **Kept players and traded picks** (`practice/kept.py`, `read_sleeper_league`,
   `espn_practice_context`): a computer snake draft of a league keeps them while the draft is
   still to be held. Sleeper's kept players are each team's list plus the keeper picks already on
@@ -103,16 +116,38 @@ on the page is the live one, fed by the same `PracticeSource`.
   already follows into a new by-hand draft: settings, teams, order, traded picks, scoring and every
   pick so far, in one request. A pick the list doesn't have goes in as someone not on the list.
   Same ownership as the live channel: another account's feed, or a draft the server isn't
-  following, is a 404 (the same answer); an auction, a draft with keepers, an order not set, a
-  board with a missing pick, or a draft that is over is a 422. The followed draft keeps running
+  following, is a 404 (the same answer); an order not set, a snake
+  board with a missing pick, or a draft that is over is a 422. An auction goes on as an auction by
+  hand: every sale with its team and price, kept players as the league has them (they can't be
+  changed or undone), and the same advice as the followed draft. The followed draft keeps running
   (`PracticeDrafts.from_board`, `tests/unit/test_practice_from_board.py`). The panel offers it as
   **Go on by hand** on the phone page and in the extension once the board has been behind for 20
   seconds (`useBehindFor` in `ui/LivePanel.tsx`): it opens `/app/practice/?from=<draft>&slot=<n>`
   in a new tab, which makes the request and takes the ask out of the address. Nothing is kept in
   the browser for that draft, so after a server restart press the button again. The browser test is
   `clients/tests/e2e/by-hand-carry.e2e.mjs`.
-- Not covered: auctions, keepers, changing a pick in the middle (undo back to it), joining the
+- Not covered in a snake draft: changing a pick in the middle (undo back to it), joining the
   hand-entered picks back into the live draft.
+
+## An auction by hand
+
+`practice/drafts.py` (`HandAuction`), `clients/src/practice/HandSales.tsx`. The same `mode:
+"byHand"` with an auction. No bidding is simulated: the person types who is up (`POST
+.../block`, so the panel says what he is worth and the most to pay), then who won him and for
+how much (`POST .../sale {playerId, slot, price, saleNo}`). Enter moves from box to box, a team
+can be tapped, and every team's money and most it can bid stay on the page. Nobody says who
+nominated.
+
+- **Same advice** as a practice auction after the same sales
+  (`tests/unit/test_practice_hand_auction.py`).
+- **A price a team can't pay** is refused (409) with what it can pay; $1 is kept for each other
+  open spot.
+- **Fixing**: `saleNo` is the next number for a new sale; an earlier one corrects that sale where
+  it stands. **Undo** takes the last sale back. Neither works once every spot is sold.
+- **Start again**: the browser keeps the sales, and "Start again from your N sales" posts the
+  setup with `sales` (all or nothing).
+- Not covered: reading kept players into an auction started by hand from a league (a followed
+  auction carries them), and the bidding in progress when you go on.
 
 ## ESPN leagues
 
@@ -264,7 +299,7 @@ same round, and is left out of the habits.
   league's snake draft, "no spot asked" is the league's own order; another spot swaps the
   person with the team that has it, for this practice only (a note says so, and nothing is
   written to the league). A spot the league doesn't have is refused (422), and so is one with
-  a draft entered by hand. Auctions have no spots.
+  a draft entered by hand. Auctions have no spots (by hand the number only says which team is yours).
 - **Past drafts** (`practice/past-list.ts`, `practice/Past.tsx`): the last 30 finished drafts are kept
   in this browser only (`ontheclock.practice.past.v1`) and listed under the Start button. What the
   draft on the screen was started with is in `ontheclock.practice.last.v1`, so Draft again also
@@ -361,7 +396,7 @@ whole-draft planner. It answers only your picks in each run, with your own kept 
 round he costs. Nothing is kept as a draft.
 
 - The first ask starts the work and answers `working` with how many runs are done. Ask
-  again later, with growing pauses. Once 5 runs are in, each answer carries all of them so
+  again every second and a half for the first half minute, then less often. Once 5 runs are in, each answer carries all of them so
   far, and the card shows them, says how many are in, and sharpens as more finish.
 - A live draft goes first. One run plays at a time for the whole server, on one thread at
   the lowest priority with a pause after each draft, and none while a live draft is

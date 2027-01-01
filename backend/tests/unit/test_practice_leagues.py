@@ -159,14 +159,15 @@ def test_a_draft_already_held_keeps_nothing_and_says_so(
         assert "keepers" in " ".join(state["notes"]).lower()
 
 
-def test_a_draft_entered_by_hand_still_leaves_them_out(
-    fake_sleeper: FakeSleeperAPI, tmp_path: Path
-) -> None:
+def test_a_draft_entered_by_hand_has_them_too(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
     keeper_league(fake_sleeper)
     with practice_api(tmp_path) as api:
         answer = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": "4", "mode": "byHand"})
         assert answer.status_code == 201, answer.text
-        assert answer.json()["picksMade"] == 0
+        state = answer.json()
+        assert state["picksMade"] == 1  # the kept player on pick 26
+        assert state["clock"]["pickNo"] == 1
+        assert state["entered"] == []
 
 
 AUCTION = "1180000000000000003"

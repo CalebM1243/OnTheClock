@@ -1,7 +1,7 @@
 // The person's turn on the live Draft page, with a toss-up of three: without scrolling, a
 // phone (390 x 700) shows the pick, the toss-up, one reason, whom they'd get next and a
 // whole other option; a laptop (1366 x 768) shows two. "Who lasts" on the phone shows three
-// players. (#3247: the card grew piece by piece until the next names fell out of sight.)
+// players. On a round 5 defense the heading "Why a defense now" has to fit as well. (#3247: the card grew piece by piece until the next names fell out of sight.)
 //
 //   npm run build:dashboard && node tests/e2e/turn-screen.e2e.mjs
 //
@@ -83,6 +83,7 @@ function board() {
             },
         };
     });
+    context.roster.slots = { QB: 1, RB: 2, WR: 2, TE: 1, FLEX: 1, K: 1, DEF: 1, BN: 6 };
     snapshot.status = context.status = "drafting";
     snapshot.onTheClock = {
         managerId: `m${SLOT}`,
@@ -107,21 +108,24 @@ function board() {
 
 const id = (i) => `sleeper:${100 + i}`;
 
-function advice() {
+/** `first`: who leads the toss-up in place of the running back. */
+function advice(first) {
     const message = last("advice");
     const served = message.advice;
     const [option] = served.advice.options;
     served.advice.orderedBy = "planner";
-    served.advice.options = NAMES.map(([name, position, nflTeam], i) => ({
-        ...option,
-        playerId: id(i),
-        name,
-        position,
-        nflTeam,
-        slot: position,
-        behindBest: i < 3 ? i * 0.4 : 14 + i,
-        stays: 0.06 * (i + 1),
-    }));
+    served.advice.options = [first ?? NAMES[0], ...NAMES.slice(1)].map(
+        ([name, position, nflTeam], i) => ({
+            ...option,
+            playerId: id(i),
+            name,
+            position,
+            nflTeam,
+            slot: position,
+            behindBest: i < 3 ? i * 0.4 : 14 + i,
+            stays: 0.06 * (i + 1),
+        }),
+    );
     const turn = (pickNo, position, name, times) => ({
         pickNo,
         position,
@@ -189,6 +193,33 @@ function odds() {
     return message;
 }
 
+/** A fresh headline about the first and third of the toss-up (#3267). */
+function headlines() {
+    const about = (i, title) => ({
+        time: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+        site: "example.com",
+        title,
+        url: `https://example.com/story-${i}`,
+        players: [
+            {
+                playerId: id(i).replace("sleeper:", ""),
+                espnId: null,
+                name: NAMES[i][0],
+                position: NAMES[i][1],
+                team: NAMES[i][2],
+            },
+        ],
+    });
+    return {
+        headlines: [
+            about(0, "Judkins leaves practice early with an ankle injury"),
+            about(2, "Waddle expected to play on Sunday, coach says"),
+        ],
+        lastRead: new Date().toISOString(),
+        next: null,
+    };
+}
+
 /** How many rows of the table stand whole on the screen, unscrolled, over the foot. */
 const rowsInSight = (page, table) =>
     page.evaluate((selector) => {
@@ -200,7 +231,7 @@ const rowsInSight = (page, table) =>
         }).length;
     }, table);
 
-async function turn(browser, base, viewport, scheme, name) {
+async function turn(browser, base, viewport, scheme, name, first) {
     const phone = viewport.width < 600;
     const context = await browser.newContext({
         ...CALM,
@@ -218,9 +249,11 @@ async function turn(browser, base, viewport, scheme, name) {
         route.fulfill({ json: { google: false, signedIn: false, email: null } }),
     );
     await page.route("**/api/v1/**", (route) => route.fulfill({ json: [] }));
+    await page.route("**/api/v1/headlines*", (route) => route.fulfill({ json: headlines() }));
     await page.routeWebSocket(/\/channel$/, (ws) => {
         ws.onMessage(() => {
-            for (const message of [board(), odds(), advice()]) ws.send(JSON.stringify(message));
+            for (const message of [board(), odds(), advice(first)])
+                ws.send(JSON.stringify(message));
         });
     });
     await page.addInitScript((slot) => {
@@ -239,11 +272,22 @@ async function turn(browser, base, viewport, scheme, name) {
         await page.evaluate(() => document.fonts.ready);
         await page.waitForTimeout(500);
         await shot("turn");
+        const news = page.getByRole("button", { name: /^News:/ });
+        await news.waitFor();
+        check(
+            (await rowsInSight(page, ".otd-news-chip")) === 1,
+            `${name} ${scheme}: the news button is in sight`,
+        );
         const whole = await rowsInSight(
             page,
             '.otc-table[aria-label="Other options"] .otc-row, .otc-level-tile',
         );
         const others = await rowsInSight(page, '.otc-table[aria-label="Other options"] .otc-row');
+        if (first !== undefined)
+            check(
+                await page.getByText("Why a defense now").isVisible(),
+                `${name} ${scheme}: the heading on an early defense`,
+            );
         check(whole - others === 3, `${name} ${scheme}: the toss-up's three are in sight`);
         for (const [what, part] of [
             ["the pick", ".otc-card-lead .otc-best-name"],
@@ -255,6 +299,10 @@ async function turn(browser, base, viewport, scheme, name) {
         }
         const least = phone ? 1 : 2;
         check(others >= least, `${name} ${scheme}: ${others} other options whole, ${least} needed`);
+        await news.click();
+        await page.getByRole("link", { name: /ankle injury/ }).waitFor();
+        await shot("news");
+        await news.click();
         await page.getByRole("button", { name: "Show who" }).click();
         await page.getByRole("table", { name: "Who you'd probably get next" }).waitFor();
         await shot("open");
@@ -278,8 +326,11 @@ const server = await serve(join(root, "dist/dashboard"));
 const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await launchBrowser();
 try {
+    const phone = { width: 390, height: 700 };
+    await turn(browser, base, phone, "dark", "phone-defense", ["Los Angeles Rams", "DEF", "LAR"]);
     for (const scheme of ["dark", "light"]) {
-        await turn(browser, base, { width: 390, height: 700 }, scheme, "phone");
+        await turn(browser, base, phone, scheme, "phone");
+        await turn(browser, base, { width: 390, height: 844 }, scheme, "tall-phone");
         await turn(browser, base, { width: 1366, height: 768 }, scheme, "laptop");
     }
     console.log("e2e: passed");

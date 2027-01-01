@@ -12,6 +12,7 @@ import { ROW_KEY } from "../src/league/after-tabs";
 import { rememberCount } from "../src/league/league-count";
 import { newsDay } from "../src/league/news-day";
 import { browserTabHistory } from "../src/league/tab-history";
+import { isStranger } from "../src/dashboard/front/stranger";
 import { FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 import { SIGNED_IN_NOTE } from "../src/site/signed-in-note";
 import { themeInitHash, themeInitScript, withThemeInit } from "../scripts/theme-init-plugin.mjs";
@@ -29,6 +30,7 @@ function attributes(
   throws = false,
   hash = "",
   state: unknown = null,
+  pathname = "/app/league/",
 ): ReadonlyMap<string, string> {
   const attrs = new Map<string, string>();
   asked = [];
@@ -51,7 +53,7 @@ function attributes(
   new Function("localStorage", "document", "location", "history", script)(
     storage,
     page,
-    { search, hash },
+    { search, hash, pathname },
     { state },
   );
   return attrs;
@@ -203,6 +205,15 @@ describe("theme-init.js", () => {
     ).toBe(true);
   });
 
+  it("keeps the front page on /app/ for someone who only tried things, as the page does", () => {
+    const front = (key: string) => attributes({ [key]: "x" }, "", false, "", null, "/app/");
+    for (const key of [...SAVED_LEAGUE_KEYS, "ontheclock.opened.v1"]) {
+      const held = new Map([[key, "x"]]);
+      const store = { getItem: (name: string) => held.get(name) ?? null, setItem: () => undefined };
+      expect(front(key).has("data-known"), key).toBe(!isStranger(store, ""));
+    }
+  });
+
   it("asks for the draft page's code at once, but never for a stranger", () => {
     attributes({ "ontheclock.dashboard.v1": "{}" });
     expect(asked).toEqual(["assets/a.js", "assets/b.js"]);
@@ -282,6 +293,7 @@ describe("theme-init.js", () => {
     // Room for leaving drafts out of the page fade, which only a script here can do (#1503).
     // And for naming the bottom bar only during that fade, so it blurs what is behind it.
     // And for the tabs of a league whose season is over, drawn before the page's code (#3175).
-    expect(script.length).toBeLessThan(1500);
+    // And for telling, on /app/ alone, who tried something without an account from who has one.
+    expect(script.length).toBeLessThan(1600);
   });
 });

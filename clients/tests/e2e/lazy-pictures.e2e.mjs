@@ -72,14 +72,36 @@ const DOT = Buffer.from(
     "base64",
 );
 
+/** Down the page in steps, each drawn before the next: a browser notices what is near the
+ * screen when it draws, and on a busy machine a timed run could pass pictures by (#3330). */
 const toFoot = (page) =>
     page.evaluate(async () => {
         const page = globalThis.document.documentElement;
         for (let y = 0; y <= page.scrollHeight; y += 500) {
             globalThis.scrollTo(0, y);
-            await new Promise((resolve) => setTimeout(resolve, 40));
+            await new Promise((resolve) => {
+                // A page that has stopped drawing must not hang the check.
+                setTimeout(resolve, 1000);
+                globalThis.requestAnimationFrame(() => globalThis.requestAnimationFrame(resolve));
+            });
         }
     });
+
+/** Each of the front page's six pictures brought into view in turn and loaded there. */
+async function lookAtPictures(page, scheme) {
+    const pictures = page.locator(".otf-show-picture img").filter({ visible: true });
+    const count = await pictures.count();
+    check(count === 6, `${scheme} look: the page shows six pictures (${count})`);
+    for (const picture of await pictures.elementHandles()) {
+        await picture.evaluate((img) => img.scrollIntoView({ block: "center" }));
+        try {
+            await page.waitForFunction((img) => img.complete, picture);
+        } catch (error) {
+            const name = await picture.getAttribute("src");
+            throw new Error(`${scheme} look: ${name} did not load once in view`, { cause: error });
+        }
+    }
+}
 
 /** The Prep board's long list: faces near the screen only, the rest as they are scrolled to. */
 async function longList(browser, base, settings, name) {
@@ -166,17 +188,11 @@ async function frontPage(browser, base, scheme) {
             !early.includes(`front-player-${scheme}.jpg`),
             `${scheme} look: a picture far down the page waits for a scroll (fetched: ${early})`,
         );
-        await toFoot(page);
-        await page.waitForFunction(
-            () =>
-                [...globalThis.document.querySelectorAll(".otf-show-picture img")].filter(
-                    (img) => img.getBoundingClientRect().width > 0 && img.complete,
-                ).length === 6,
-        );
+        await lookAtPictures(page, scheme);
         const all = [...new Set(asked)];
         check(
             all.length === 6 && all.every((name) => name.endsWith(`-${scheme}.jpg`)),
-            `${scheme} look: scrolled to the foot, the six ${scheme} pictures are in and no other (${all})`,
+            `${scheme} look: each brought into view, the six ${scheme} pictures are in and no other (${all})`,
         );
     } finally {
         await context.close();

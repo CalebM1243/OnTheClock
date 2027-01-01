@@ -6,6 +6,13 @@
     "text": "Open the project in Railway and look at the plan and the credit left. A trial ends when its one-time credit is used up and the server then stops, so choose a plan before that (docs/DEPLOY.md, What it costs)."
   },
   {
+    "id": "past-seasons",
+    "day": "2027-02-01",
+    "title": "Turn the past-season pages over",
+    "text": "If they don't yet hold the season just played, start a Claude thread and ask it to turn the past-season pages over (docs/PAST_SEASONS.md).",
+    "yearly": true
+  },
+  {
     "id": "google-client-spring",
     "day": "2027-03-01",
     "title": "Sign out and in with Google once",

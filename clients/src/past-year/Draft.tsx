@@ -4,7 +4,7 @@
  * and his page doesn't open from here.
  */
 import type { JSX, RefObject } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 
 import type { DraftPick, PastYearBoard, PastYearPlayer, Position } from "../core/api.gen";
 import { PicksCredit } from "../site/PicksCredit";
@@ -40,6 +40,8 @@ export function Draft(props: DraftProps): JSX.Element {
   const [view, setView] = useState<View>("players");
   const mine = taken.filter((t) => t.seat === board.seat).map((t) => t.at);
   const over = mine.length === board.rounds;
+  // A finished draft is about the team, not about who is left.
+  useEffect(() => setView(over ? "team" : "players"), [over]);
   return (
     <div class="otpy-draft" data-view={view}>
       <Now {...props} mine={mine.length} over={over} />
@@ -73,7 +75,7 @@ function Now(props: DraftProps & { readonly mine: number; readonly over: boolean
         {year} · {SCORING_WORDS[board.scoring]} · {board.teams} teams · you pick from spot{" "}
         {board.seat}
       </p>
-      <h2 ref={props.title} aria-live="polite">
+      <h2 ref={props.title} tabIndex={-1} aria-live="polite">
         {over
           ? "Your team is drafted"
           : `Your pick, round ${Math.ceil(next / board.teams)} (${next} overall)`}
@@ -95,7 +97,15 @@ function Now(props: DraftProps & { readonly mine: number; readonly over: boolean
           </button>
         )}
         {props.mine > 0 && (
-          <button type="button" class="ot-btn" onClick={props.onUndo}>
+          <button
+            type="button"
+            class="ot-btn"
+            onClick={() => {
+              // With the last one taken back the button goes away: on from whose pick it is.
+              if (props.mine === 1) props.title.current?.focus();
+              props.onUndo();
+            }}
+          >
             Undo my last pick
           </button>
         )}

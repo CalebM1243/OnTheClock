@@ -11,6 +11,7 @@ import type {
   EspnPracticeLeague,
   PracticePlayer,
   PracticeState,
+  PracticeEntry,
   PracticeKept,
   PracticeTeam,
   RecentPickOut,
@@ -71,6 +72,15 @@ export interface PracticeSettings {
   readonly mode?: "practice" | "byHand";
   /** With "byHand": players already picked, in order (to start again from). */
   readonly picks?: readonly string[];
+  /** With "byHand" in an auction: sales already made, in order (to start again from). */
+  readonly sales?: readonly HandSale[];
+}
+
+/** A player, the team that won him (its number) and the price. */
+export interface HandSale {
+  readonly player: string;
+  readonly slot: number;
+  readonly price: number;
 }
 
 export const DEFAULT_SETTINGS: PracticeSettings = {
@@ -321,9 +331,53 @@ export function undoPick(
   client: Client,
   draftId: string,
   lastPickNo?: number,
+  count = 1,
 ): Promise<Answer<PracticeState>> {
   return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/undo`, "POST", {
     ...(lastPickNo === undefined ? {} : { lastPickNo }),
+    ...(count === 1 ? {} : { count }),
+  });
+}
+
+/** An auction by hand: who is up for bids (null: nobody), so the panel prices him. */
+export function putUpForBids(
+  client: Client,
+  draftId: string,
+  playerId: string | null,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/block`, "POST", { playerId });
+}
+
+/** An auction by hand: sale `saleNo`. The next number is a new sale; an earlier one is
+ * corrected where it stands. */
+export function recordSale(
+  client: Client,
+  draftId: string,
+  sale: {
+    readonly playerId: string;
+    readonly slot: number;
+    readonly price: number;
+    readonly saleNo: number;
+  },
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/sale`, "POST", sale);
+}
+
+/** By hand: every player and the picks still open, to check a pasted list against. */
+export function handEntry(client: Client, draftId: string): Promise<Answer<PracticeEntry>> {
+  return call<PracticeEntry>(client, `/${encodeURIComponent(draftId)}/entry`);
+}
+
+/** By hand: several picks at once, all or none. `pickNo`: the one the page believes is next. */
+export function enterPicks(
+  client: Client,
+  draftId: string,
+  playerIds: readonly string[],
+  pickNo: number,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/picks`, "POST", {
+    playerIds,
+    pickNo,
   });
 }
 

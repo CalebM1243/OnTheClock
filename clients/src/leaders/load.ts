@@ -11,6 +11,7 @@ import {
   type LeagueFetch,
 } from "../league/load";
 import { saysClosed, SCORES_LATER } from "../league/before-start";
+import { SEASON_OVER_START } from "../league/season-over";
 import type { Scoring, Source } from "../site/league-setup";
 
 /** `null`: the latest week. 0: the season so far. */
@@ -137,8 +138,11 @@ export async function loadLeaders(
   }
   if (got.kind !== "problem") return got;
   const all = await ask(fetchFn, baseUrl, token, plainPath(asked), timeoutMs);
-  // A season not begun isn't a failed read, nor is a league not read yet: said as they are.
-  const asItIs = got.message === ESPN_404 || got.message.startsWith("Your season starts");
+  // A season not begun or ended isn't a failed read, nor is a league not read yet: said as they are.
+  const asItIs =
+    got.message === ESPN_404 ||
+    got.message.startsWith("Your season starts") ||
+    got.message.startsWith(SEASON_OVER_START);
   const note = saysClosed(got.message)
     ? SCORES_LATER
     : asItIs

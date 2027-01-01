@@ -25,6 +25,7 @@ from ontheclock.api.auth import _admin, _admin_form, _message_page, form_token
 from ontheclock.api.pages import page
 from ontheclock.api.usage import owners
 from ontheclock.called import CalledStore, Total
+from ontheclock.lineup_orders import LineupOrderStore
 from ontheclock.problems.names import page_label
 from ontheclock.route_times import MIN_REQUESTS, SLOW_SECONDS, STEPS, RouteTimes, Row
 from ontheclock.usage import telling
@@ -415,6 +416,16 @@ def _numbers(
     return build(store.read(), created, store.today(), days)
 
 
+def _changes(request: Request) -> str:
+    """How the ESPN lineup changes made from here ended (#2010); nothing before the first."""
+    orders: LineupOrderStore | None = getattr(request.app.state, "lineup_orders", None)
+    found = {} if orders is None else orders.totals()
+    if not found:
+        return ""
+    rows = [(name.replace("_", " ").replace(":", ": "), n) for name, n in found.items()]
+    return _pairs("ESPN lineup changes made from here", rows, "None.")
+
+
 def _off(text: str) -> Response:
     return _message_page("Usage", text, status=200, again=False)
 
@@ -459,6 +470,7 @@ async def usage_page(
     calls: CalledStore | None = getattr(request.app.state, "called", None)
     if calls is not None:
         extra += _called(await asyncio.to_thread(calls.totals))
+    extra += _changes(request)
     speed = _speed(getattr(request.app.state, "route_times", None))
     body = render(numbers, places=places, phones=phones, extra=extra, speed=speed)
     if not store.counting:

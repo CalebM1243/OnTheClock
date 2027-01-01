@@ -22,6 +22,7 @@ from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.espn.mapping import map_roster, map_scoring
 from ontheclock.adapters.espn.players import PlayerResolver, SleeperIndex, catalog_from
 from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.adapters.sleeper.history import MAX_DRAFTS
 from ontheclock.adapters.sleeper.schemas import SleeperLeague
 from ontheclock.adapters.sleeper.team_names import read_team_names
 from ontheclock.api import last_season
@@ -110,13 +111,14 @@ async def _rosters(client: SleeperClient, league_id: str) -> tuple[Any, dict[int
 
 
 async def _drafted(client: SleeperClient, league_id: str) -> dict[str, tuple[int, int]]:
-    """Player id to (team, round), from the longest finished draft of the league."""
+    """Player id to (team, round), from the longest finished draft of the league that has
+    picks: one set up and never held is "complete" too."""
     done = [d for d in await client.get_league_drafts(league_id) if d.status == "complete"]
-    if not done:
-        return {}
-    draft = max(done, key=lambda d: d.settings.rounds)
-    picks = await client.get_draft_picks(draft.draft_id)
-    return {p.player_id: (p.roster_id, p.round) for p in picks if p.roster_id is not None}
+    done.sort(key=lambda d: d.settings.rounds, reverse=True)
+    for draft in done[:MAX_DRAFTS]:
+        if picks := await client.get_draft_picks(draft.draft_id):
+            return {p.player_id: (p.roster_id, p.round) for p in picks if p.roster_id is not None}
+    return {}
 
 
 async def _names(client: SleeperClient, played: str, of: str, raw: Any) -> Mapping[int, str]:

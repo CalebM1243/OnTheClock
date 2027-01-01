@@ -104,6 +104,12 @@ export const FRONT_PEEK_KEY = "ontheclock.front.peek.v1";
  * the one above, and for the same reason not one of the keys above. */
 export const DRAFT_ORDER_KEY = "ontheclock.draft-order.v1";
 
+/** Keys with a league, a draft or a season in their name, or about one, that no list can hold:
+ * the news and moves already seen (today/seen.ts, league/Lately.tsx), who is taken in a
+ * playoff pool (playoffpool/taken.ts) and the draft a fold is open in (dashboard/NextPicks.tsx). */
+export const SEEN_KEYS =
+  /^(otc\.(news-seen|headlines-seen|lately\.seen)\.|ontheclock\.playoffpool\.|otc\.next-picks\.open$)/;
+
 /** Changes each time a person is forgotten here (signing out, another key, a deleted account),
  * so a window that slept through it can tell. It says nothing about anyone. */
 export const FORGOTTEN_KEY = "ontheclock.forgotten.v1";
@@ -126,7 +132,7 @@ export function dropTabLeague(): void {
   }
 }
 
-type Clearable = TextStore & { removeItem?(key: string): void };
+type Clearable = TextStore & { removeItem?(key: string): void; keys?(): readonly string[] };
 
 /** Forget the saved league, and the copy of it kept for an iPhone's home-screen app.
  * Never throws (blocked storage has nothing to forget). */
@@ -150,7 +156,8 @@ export function clearSavedLeague(
   }
   const target = store as Clearable;
   const alone = [FRONT_PEEK_KEY, DRAFT_ORDER_KEY, LATELY_PAGES_KEY];
-  for (const key of [...SAVED_LEAGUE_KEYS, ...alone]) {
+  const seen = target.keys?.().filter((key) => SEEN_KEYS.test(key)) ?? [];
+  for (const key of [...SAVED_LEAGUE_KEYS, ...alone, ...seen]) {
     try {
       if (target.removeItem === undefined) target.setItem(key, "");
       else target.removeItem(key);

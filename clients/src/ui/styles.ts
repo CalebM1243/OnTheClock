@@ -85,6 +85,7 @@ export const PANEL_CSS = `
 .otc-tell-menu p { margin: 0 0 4px; font-weight: 700; font-size: calc(14 * var(--otc-u)); }
 .otc-tell-menu label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: calc(15 * var(--otc-u)); cursor: pointer; }
 .otc-tell-menu input { width: 20px; height: 20px; accent-color: var(--accent); }
+.otc-tell-menu small { display: block; max-width: 180px; color: var(--muted); font-size: calc(13 * var(--otc-u)); line-height: 1.3; }
 .otc-clock-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 calc(500 * var(--otc-u) - 500px); }
 .otc-clock-head { font-weight: 700; font-size: calc(20 * var(--otc-u)); line-height: 1.15; overflow-wrap: anywhere; }
 .otc-clock[data-mode="mine"] .otc-clock-head { font-size: calc(24 * var(--otc-u)); }
@@ -268,14 +269,19 @@ export const PANEL_CSS = `
 @media (max-width: 600px) {
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul { gap: 0; min-height: 2.7em; max-height: 2.7em; overflow: hidden; flex-wrap: wrap; }
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul > li { width: 100%; }
+  /* "Why" stands on the first reason's line (20 px of its 44). */
+  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] { align-items: flex-start; }
+  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > .otc-reasons-why { margin-block: -12px; }
+  .otc-table[data-turn="true"] .otc-role-rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .otc-card-lead[data-turn="true"][data-was="true"] .otc-reasons-row[data-open="false"] > ul { min-height: 1.35em; max-height: 1.35em; }
-  .otc-card-lead[data-turn="true"] .otc-was { margin-top: -8px; line-height: 20px; }
+  .otc-card-lead[data-turn="true"] .otc-was { margin-top: -2px; line-height: 20px; }
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] ~ .otc-why { display: none; }
   .otc-card-lead[data-turn="true"] { --otc-name: calc(28 * var(--otc-u)); --otc-face: 52px; --otc-key: calc(28 * var(--otc-u)); }
   .otc-table[data-turn="true"] .otc-head-short { display: inline; }
   .otc-table[data-turn="true"] .otc-head-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .otc-table[data-cols="options"][data-turn="true"] .otc-row-head { white-space: nowrap; }
+  .otc-table[data-cols^="options"][data-turn="true"] .otc-row-head { white-space: nowrap; }
   .otc-table[data-cols="options"][data-turn="true"] :is(.otc-row, .otc-row-head) { grid-template-columns: calc(4px + 12 * var(--otc-u)) minmax(0, 1fr) calc(24px + 28 * var(--otc-u)) calc(24px + 28 * var(--otc-u)); }
+  .otc-table[data-cols="options-plain"][data-turn="true"] :is(.otc-row, .otc-row-head) { grid-template-columns: calc(4px + 12 * var(--otc-u)) minmax(0, 1fr) calc(24px + 28 * var(--otc-u)); }
   .otc-notice[data-turn="true"] { margin-top: 8px; padding-block: 10px; }
   .otc-notice[data-turn="true"] .otc-notice-short { display: inline; flex: 1 1 12em; min-width: 0; }
   .otc-notice[data-turn="true"] .otc-notice-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; flex: none; }
@@ -295,7 +301,8 @@ export const PANEL_CSS = `
 @media (max-width: 360px) { .otc-best { flex-wrap: wrap; row-gap: 8px; } .otc-best-main { flex: 1 1 calc(400 * var(--otc-u) - 280px); } .otc-best-value { flex: 1 0 100%; flex-direction: row; align-items: baseline; gap: 8px; } .otc-best-name { font-size: min(var(--otc-name, calc(24 * var(--otc-u))), calc(28 * var(--otc-u))); } }
 .otc-reasons { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: calc(15 * var(--otc-u)); line-height: 1.35; color: var(--text); }
 .otc-reasons li { text-wrap: balance; }
-.otc-reasons li { display: flex; gap: 10px; overflow-wrap: anywhere; }
+/* Positioned, so the list cuts off a held-back reason's unseen words with the rest of it. */
+.otc-reasons li { position: relative; display: flex; gap: 10px; overflow-wrap: anywhere; }
 .otc-reason-stop, .otc-reasons li[data-lead] .otc-reason-rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .otc-reasons li + li[data-lead] { order: 1; min-height: 3em; }
 .otc-reasons li[data-lead] .otc-reason-stop { position: static; width: auto; height: auto; clip-path: none; }

@@ -248,14 +248,18 @@ function store(): TabProps["storage"] {
 }
 
 /** The page over made-up answers; `lost`: the games can't be read. */
-function open(platform: "sleeper" | "espn", lost = false): string[] {
+function open(
+  platform: "sleeper" | "espn",
+  lost = false,
+  matchup?: () => Promise<unknown>,
+): string[] {
   const asked: string[] = [];
   const answer = (status: number, body: unknown) =>
     Promise.resolve({ status, ok: status === 200, json: () => Promise.resolve(body) });
   const fetch = (url: string) => {
     asked.push(new URL(url).pathname);
     if (url.includes("/nfl/games")) return lost ? answer(500, {}) : answer(200, week([game()]));
-    if (url.includes("/lineup/matchup")) return answer(200, both);
+    if (url.includes("/lineup/matchup")) return matchup?.() ?? answer(200, both);
     if (url.includes("/lineup"))
       return answer(200, {
         week: 9,
@@ -292,6 +296,25 @@ describe("the page over the league's answers", () => {
     );
     const id = platform === "espn" ? "123456" : "1180000000000000001";
     expect(asked).toContain(`/api/v1/${platform}/leagues/${id}/lineup/matchup`);
+  });
+
+  it("waits for both lineups before drawing the games, so no card changes places", async () => {
+    let arrive = (): void => undefined;
+    const late = new Promise((resolve) => {
+      arrive = () => resolve({ status: 200, ok: true, json: () => Promise.resolve(both) });
+    });
+    const asked = open("sleeper", false, () => late);
+    await waitFor(() => expect(asked.some((path) => path.endsWith("/matchup"))).toBe(true));
+    expect(document.querySelector("[data-nfl]")).toBeNull();
+    arrive();
+    await waitFor(() => expect(screen.getByRole("list", { name: /^Theirs/ })).toBeTruthy());
+  });
+
+  it("draws the games before long when the other lineup doesn't come", async () => {
+    open("sleeper", false, () => new Promise(() => undefined));
+    await waitFor(() => expect(document.querySelector('[data-nfl="TB"]')).toBeTruthy(), {
+      timeout: 3000,
+    });
   });
 
   it("says the games couldn't be read, with a way to try again", async () => {

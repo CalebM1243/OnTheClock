@@ -33,7 +33,7 @@ const ANSWER: Ages = {
   withoutBirthDate: 0,
   positions: ["QB", "RB"].map((position) => ({
     position,
-    bars: [bar(25, { of: 20, again: 11 }), bar(26)],
+    bars: [bar(25, { of: 20, again: 11 }), bar(26), bar(27, { top12: 0, top24: 1, of: 0 })],
     oldest: [aged(`Old ${position}`, 3)],
     youngest: [],
   })),
@@ -104,6 +104,14 @@ describe("the page", () => {
     open();
     await waitFor(() => screen.getAllByText("55%"));
     expect(screen.getAllByText("2 of 4").length).toBe(2);
+  });
+
+  it("has nothing to open on a bar that shows none", async () => {
+    open();
+    const none = await waitFor(() =>
+      screen.getByRole("button", { name: "Running backs, age 27 0" }),
+    );
+    expect((none as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("opens a bar to the players of the best twelve", async () => {

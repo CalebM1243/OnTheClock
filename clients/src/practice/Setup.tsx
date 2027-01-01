@@ -292,7 +292,7 @@ export function placeOf(
 }
 
 /** The draft whose spot can be chosen for this practice, or null when there is no choice: an
- * auction has no spots (by hand every draft is a snake). By hand a league's own order names
+ * auction has no spots (by hand the spot is only which team is yours). By hand a league's own order names
  * the spot, so it is only shown, and only where "Your league" knows it. A Sleeper league named
  * only by the address has not said which kind it is, so it keeps its own spot. */
 function spotRoom(
@@ -335,7 +335,6 @@ function bodyFor(
   const own = {
     ...settings,
     ...how,
-    ...(byHand ? { draftType: "snake" as const } : {}),
     ...from,
   };
   if (place.kind === "espn") {
@@ -406,7 +405,7 @@ function RadioChoice<T extends string | boolean>(props: {
   );
 }
 
-const BY_HAND = "You type each team's pick as it happens. Snake drafts only.";
+const BY_HAND = "You type each pick, or in an auction each sale, as it happens.";
 
 /** Who makes the other teams' picks: the computer, or the person from the real room. */
 function WhoPicks(props: {
@@ -455,14 +454,17 @@ function InLeague(props: {
 /** Asked before a new by-hand draft replaces the picks this browser kept. */
 function KeptConfirm(props: {
   readonly kept: number;
+  /** Those kept are an auction's sales. */
+  readonly sales: boolean;
   readonly onYes: () => void;
   readonly onNo: () => void;
 }): JSX.Element {
+  const one = props.sales ? "sale" : "pick";
   const { kept } = props;
   return (
     <div class="otp-confirm" role="group" aria-label="Replace the kept picks">
       <span>
-        Your {kept} kept {kept === 1 ? "pick" : "picks"} of an unfinished draft will be dropped.
+        Your {kept} kept {kept === 1 ? one : `${one}s`} of an unfinished draft will be dropped.
         Start a new draft anyway?
       </span>
       <button type="button" class="otp-secondary" onClick={props.onYes}>
@@ -774,7 +776,11 @@ function StartFooter(props: {
   readonly handOpen: boolean;
   readonly onEnded: () => void;
   readonly onNo: () => void;
-  readonly asking: { readonly kept: number; readonly onNo: () => void } | null;
+  readonly asking: {
+    readonly kept: number;
+    readonly sales: boolean;
+    readonly onNo: () => void;
+  } | null;
   readonly button: StartState;
 }): JSX.Element {
   const { asking, button } = props;
@@ -788,7 +794,12 @@ function StartFooter(props: {
         onNo={props.onNo}
       />
       {asking === null ? null : (
-        <KeptConfirm kept={asking.kept} onYes={props.onEnded} onNo={asking.onNo} />
+        <KeptConfirm
+          kept={asking.kept}
+          sales={asking.sales}
+          onYes={props.onEnded}
+          onNo={asking.onNo}
+        />
       )}
       <StartButton api={props.api} button={button} />
     </>
@@ -904,6 +915,8 @@ export interface SetupFormProps {
   /** Picks this browser kept of an unfinished by-hand draft (a new by-hand draft would
    * replace them, so it asks first). */
   readonly keptPicks?: number;
+  /** Those kept are an auction's sales. */
+  readonly keptSales?: boolean;
   /** A league named by the page's address: practiced in for this visit. */
   readonly league?: string | null;
   /** An ESPN league named by the address (digits): practiced in for this visit. A Sleeper
@@ -1145,16 +1158,15 @@ function Copied(props: {
       {words.auctionNote ? (
         <p class="otp-note">An auction league practices as an auction.</p>
       ) : null}
-      {choices.byHand ? null : (
-        <KeptPlayers
-          api={props.api}
-          league={keptOf(choices.place, choices.sleeper, choices.espn)}
-          typed={choices.typed}
-          onTyped={choices.setTyped}
-          without={choices.without}
-          onWithout={choices.setWithout}
-        />
-      )}
+      <KeptPlayers
+        api={props.api}
+        league={keptOf(choices.place, choices.sleeper, choices.espn)}
+        typed={choices.typed}
+        onTyped={choices.setTyped}
+        without={choices.without}
+        onWithout={choices.setWithout}
+        byHand={choices.byHand}
+      />
       {props.spot}
       {choices.byHand ? <p class="otp-note">{BY_HAND}</p> : null}
     </>
@@ -1288,7 +1300,7 @@ export function SetupForm(props: SetupFormProps): JSX.Element {
   const [asking, setAsking] = useState(false);
   // Start was pressed while something was missing: it is marked and reached.
   const [pointed, setPointed] = useState(false);
-  const kept = props.keptPicks ?? 0;
+  const held = { kept: props.keptPicks ?? 0, sales: props.keptSales === true };
   const start = async (): Promise<void> => {
     setAsking(false);
     setBusy(true);
@@ -1315,7 +1327,7 @@ export function SetupForm(props: SetupFormProps): JSX.Element {
         handOpen={handOpen}
         onEnded={() => void start()}
         onNo={() => setRefused({ problem, handOpen: false })}
-        asking={asking ? { kept, onNo: () => setAsking(false) } : null}
+        asking={asking ? { ...held, onNo: () => setAsking(false) } : null}
         button={{
           waiting: !ready || busy,
           busy,
@@ -1339,7 +1351,7 @@ export function SetupForm(props: SetupFormProps): JSX.Element {
         else if (!ready) {
           setPointed(true);
           goToMissing(event.currentTarget, choices);
-        } else if (byHand && kept > 0 && !asking) setAsking(true);
+        } else if (byHand && held.kept > 0 && !asking) setAsking(true);
         else void start();
       }}
     >

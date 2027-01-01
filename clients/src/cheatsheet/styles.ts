@@ -39,6 +39,7 @@ export const CHEATSHEET_CSS = `
 }
 .cs-slots legend { color: var(--ot-text-2); font-size: var(--ot-text-sm); padding: 0 0 6px; }
 .cs-slots legend small { color: var(--ot-muted); }
+.cs-head .cs-printnote { flex: 1 0 100%; order: 3; font-size: var(--ot-text-sm); }
 .cs-keep { display: flex; flex-wrap: wrap; flex: 1 0 100%; align-items: center; gap: var(--ot-space-2); } .cs-head .cs-keep p { flex: 1 0 100%; }
 .cs-head .cs-back { background: transparent; color: #7a5200; border: 1px solid #b07a10; }
 .cs-sheet { background: #fff; color: #111; border-radius: var(--ot-radius-md); padding: var(--ot-space-4) 18px; font-size: 13px; line-height: 1.35; }
@@ -72,6 +73,8 @@ export const CHEATSHEET_CSS = `
 .ots-frame .cs-windows thead th { font-weight: 700; background: #eee; }
 .cs-mark { font-weight: 700; margin-right: 2px; }
 .cs-mark-avoid { text-decoration: none; }
+.cs-player[data-kept] :is(button, a, span, small) { color: var(--ot-muted); }
+.cs-kept { font-weight: 700; }
 .cs-calls { margin: 0 0 6px; font-size: 12px; } .cs-calls button { min-height: 44px; margin: -12px 0; padding: 0 8px; border: 0; background: none; color: #7a5200; font: inherit; text-decoration: underline; cursor: pointer; }
 .cs-marks { margin: 0 0 6px; }
 .cs-marks p { margin: 2px 0; font-size: 11px; }
@@ -110,6 +113,13 @@ export const CHEATSHEET_CSS = `
  * number down the left edge. Paper keeps the white page above. */
 @media screen and (max-width: 720px) {
   .cs-head button { flex: 1 1 auto; white-space: nowrap; }
+  /* Two to a row under Print, so the players start a screen sooner. Large text gets one. */
+  .cs-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr)); gap: var(--ot-space-2); align-items: center; flex: 1 0 100%; }
+  .cs-actions > :first-child, .cs-actions > p, .cs-actions > a { grid-column: 1 / -1; }
+  .cs-actions > a { order: 1; justify-content: center; }
+  .cs-head .cs-actions button { white-space: normal; }
+  .cs-head .cs-actions > :not(:first-child) { font-size: var(--ot-text-sm); }
+  .cs-head .cs-actions > button:not(:first-child), .cs-actions .cs-keep button { padding-inline: var(--ot-space-2); }
   .cs-sheet { background: var(--ot-surface); color: var(--ot-text); }
   .cs-head { border-color: var(--ot-line-strong); }
   .cs-head .cs-back { color: var(--ot-text); border-color: var(--ot-line-strong); }

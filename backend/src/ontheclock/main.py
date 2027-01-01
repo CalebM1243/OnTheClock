@@ -15,7 +15,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -94,10 +94,12 @@ from ontheclock.api import (
     grade,
     include_routers,
     last_season,
+    lineup_orders,
     monday,
     near_goal,
     offenses,
     past_year,
+    phone_orders,
     picks,
     pickup_record,
     playoff_odds,
@@ -161,6 +163,7 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.draft_readings import DraftReadings, pruning
 from ontheclock.dynasty.value_history import VALUES_FILE, ValueHistory, keep_today
 from ontheclock.features import EXPERT_MIX, HEADLINES, STAND_IN, YAHOO_LEAGUES, Features
+from ontheclock.ffc import snapshot as ffc
 from ontheclock.followed import FOLLOWED_FILE, FollowStore
 from ontheclock.gone_accounts import forget_gone
 from ontheclock.headlines import HEADLINES_FILE, HeadlineKeeper, Headlines
@@ -168,10 +171,12 @@ from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.injury_changes import INJURY_FILE, InjuryChanges
 from ontheclock.inseason import live_day
 from ontheclock.inseason import service as captures
+from ontheclock.inseason.capture import Prices
 from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
 from ontheclock.league_copies import COPIES_FILE, Kind, Restorer, opened_copies
+from ontheclock.lineup_orders import ORDERS_FILE, LineupOrderStore
 from ontheclock.lineups.chance_store import CHANCE_FILE, ChanceStore
 from ontheclock.lineups.corrections import Corrections
 from ontheclock.lineups.espn import LineupStore, get_lineup_store_of
@@ -546,7 +551,7 @@ def create_app(
                     _warming(app, settings),
                     _probing(app, settings),
                     _public_files_kept(app),
-                    _alert_loop(app),
+                    _both(phone_orders.watching(app), _alert_loop(app)),
                     pruning(accounts),
                     earlier_assets.keeping(settings.dashboard_dir, settings.earlier_assets_dir),
                     _tidying(app, settings, accounts),
@@ -926,6 +931,25 @@ def _monday_mocks_held(app: FastAPI, beside: Path | None, key: DataKey | None) -
         store.close()
 
 
+@contextlib.contextmanager
+def _lineup_orders_held(app: FastAPI, beside: Path | None, key: DataKey | None) -> Iterator[None]:
+    """The ESPN lineup changes people asked for (#2010), open while the server runs."""
+    path = None if beside is None else beside.with_name(ORDERS_FILE)
+    opened = (
+        None
+        if path is None
+        else opened_or_replaced(
+            lambda: LineupOrderStore(path, key=key), path, "lineup orders", app.state.data_health
+        )
+    )
+    store = app.state.lineup_orders = opened or LineupOrderStore(None, key=key)
+    try:
+        yield
+    finally:
+        app.state.lineup_orders = None
+        store.close()
+
+
 def _open_average_picks(app: FastAPI, beside: Path | None) -> None:
     """Sleeper's average picks day by day, and the other list shown to everyone but the
     owner (#2918), each with its file in the data folder."""
@@ -1025,6 +1049,7 @@ def _board_stores(app: FastAPI, settings: Settings) -> Iterator[None]:
             _called_held(app, beside, key),
             _monday_mocks_held(app, beside, key),
             _past_years_held(app, beside, key),
+            _lineup_orders_held(app, beside, key),
         ):
             yield
     finally:
@@ -2125,6 +2150,27 @@ def _register_prizes(app: FastAPI, holders: AccountDataHolders) -> None:
     )
 
 
+def _register_lineup_orders(app: FastAPI, holders: AccountDataHolders) -> None:
+    """The ESPN lineup changes a person asked for, and their agreement (lineup_orders.py)."""
+
+    def orders_count(account_id: int) -> int:
+        return lineup_orders.get_orders_of(app).count(caller_key(account_id))
+
+    def orders_forget(account_id: int) -> int:
+        gone = lineup_orders.get_orders_of(app).delete_account(caller_key(account_id))
+        settings: Settings = app.state.settings
+        if settings.accounts_db is not None:
+            remove_damaged(settings.accounts_db.parent)  # as for the notes, above
+        return gone
+
+    holders.register(
+        "lineup-orders",
+        "ESPN lineup changes you made here",
+        count=orders_count,
+        forget=orders_forget,
+    )
+
+
 def _register_season_previews(app: FastAPI, holders: AccountDataHolders) -> None:
     """The season previews kept from before week 1 (season_preview_store.py)."""
 
@@ -2178,6 +2224,7 @@ def _register_players_marked(app: FastAPI, holders: AccountDataHolders) -> None:
     _register_called(app, holders)
     _register_pickup_record(app, holders)
     _register_prizes(app, holders)
+    _register_lineup_orders(app, holders)
     _register_season_previews(app, holders)
     _register_past_years(app, holders)
 
@@ -2519,6 +2566,8 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # background (docs/CAPACITY.md, "What is on the volume").
             **_disk_use(request.app),
             **_live_day_health(request.app),
+            # The day-by-day keepers that have stopped: what they miss is gone.
+            **_keepers_health(request.app),
             # How full the ESPN stores are against their totals (docs/CAPACITY.md).
             # The uploads are read here, on the event loop that changes them; the two
             # stores on disk are read in a thread.
@@ -2778,6 +2827,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
                 "capturesHead",
                 "capturesLinesAt",
                 "capturesRankersAt",
+                "capturesPricesAt",
                 "capturesCopiedAt",
                 "capturesWatchedSince",
             ),
@@ -2786,6 +2836,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
     with _CAPTURES_HEALTH:
         found = loop.health()
         head, lines_at, rankers_at = loop.head, loop.lines_at, loop.rankers_at
+        prices_at = loop.prices_at
         marker: CopyMarker | None = getattr(app.state, "copy_marker", None)
         since, copied = ("", "") if marker is None else marker.read()
     # The record's chain head (a hash; it names no one): the workflow logs it daily, so
@@ -2796,6 +2847,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
         "capturesHead": head,
         "capturesLinesAt": lines_at,
         "capturesRankersAt": rankers_at,
+        "capturesPricesAt": prices_at,
         # When the operator's PC last finished copying the server's irreplaceable files,
         # and since when the server has been looking (#862).
         "capturesWatchedSince": since,
@@ -3122,6 +3174,7 @@ def _capture_loop(
         busy=lambda: _drafts_under_way(app),
         kickoffs=kickoffs_from(waivers.game_lines_of(app)),
         rankers=espn_rankers.http_fetch(),
+        prices=Prices(ffc.http_fetch),
     )
     app.state.captures = loop
     return loop
@@ -3143,12 +3196,16 @@ def _live_day(app: FastAPI, settings: Settings, reader: SleeperClient) -> live_d
 
 def _live_day_health(app: FastAPI) -> dict[str, dict[str, str | int]]:
     """``liveDay``: the next Sunday of live scores and how it is going. ``liveDayShort``:
-    only when one due today or tomorrow has no room."""
+    only when one due today or tomorrow has no room. ``liveDayFailing``: only while the
+    day due now is not being saved (from its midnight, before kickoff)."""
     loop: live_day.LiveDay | None = getattr(app.state, "live_day", None)
     if loop is None:
         return {}
     status = loop.status()
     found: dict[str, dict[str, str | int]] = {} if status is None else {"liveDay": status}
+    lost = loop.failing()
+    if lost is not None:
+        found["liveDayFailing"] = {"day": lost[0].isoformat(), "why": lost[1]}
     try:
         short = loop.short_of_room()
     except OSError as exc:
@@ -3157,6 +3214,30 @@ def _live_day_health(app: FastAPI) -> dict[str, dict[str, str | int]]:
     if short is not None:
         found["liveDayShort"] = {"day": short[0].isoformat(), "freeMb": short[1]}
     return found
+
+
+KEEPER_STALE_DAYS = 3
+"""A keeper that compares lists looks every day; past this it has stopped."""
+
+
+def _keepers_health(app: FastAPI) -> dict[str, list[str]]:
+    """``keepersStopped``: only when one of the day-by-day keepers
+    (:mod:`ontheclock.board.snapshots`) isn't keeping up."""
+    loop: AdpSnapshotLoop | None = getattr(app.state, "keepers", None)
+    if loop is None:
+        return {}
+    stopped = set(loop.failing())
+    today = datetime.now(UTC).date()
+    for name, attribute in (
+        ("club changes", "club_changes"),
+        ("depth chart moves", "depth_changes"),
+        ("injury changes", "injury_changes"),
+    ):
+        store = getattr(app.state, attribute, None)
+        day = None if store is None else store.last_day()
+        if day is not None and (today - day).days > KEEPER_STALE_DAYS:
+            stopped.add(name)
+    return {"keepersStopped": sorted(stopped)} if stopped else {}
 
 
 MODEL_FILES = ("archetypes.json", "adp.json")
@@ -3407,20 +3488,21 @@ def _advice_parts(
     app.state.advice = advice
     app.state.reports = reports
     # The prep board's daily ADP copy, from the projections advice already holds.
-    app.state.adp_snapshots = (
+    keepers = (
         None
         if projections is None
-        else asyncio.create_task(
-            AdpSnapshotLoop(
-                advice,
-                lambda: getattr(app.state, "adp_history", None),
-                dynasty=functools.partial(_keep_dynasty_values, app, projections),
-                clubs=functools.partial(_keep_club_changes, app, advice.players),
-                depth=functools.partial(_keep_depth_changes, app, advice.players),
-                early=lambda: getattr(app.state, "early_picks", None),
-            ).run(),
-            name="adp-snapshots",
+        else AdpSnapshotLoop(
+            advice,
+            lambda: getattr(app.state, "adp_history", None),
+            dynasty=functools.partial(_keep_dynasty_values, app, projections),
+            clubs=functools.partial(_keep_club_changes, app, advice.players),
+            depth=functools.partial(_keep_depth_changes, app, advice.players),
+            early=lambda: getattr(app.state, "early_picks", None),
         )
+    )
+    app.state.keepers = keepers
+    app.state.adp_snapshots = (
+        None if keepers is None else asyncio.create_task(keepers.run(), name="adp-snapshots")
     )
     return advice, reports
 

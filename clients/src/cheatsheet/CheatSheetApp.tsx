@@ -6,7 +6,7 @@
  */
 import { Problem } from "../site/Problem";
 import { Fragment, type JSX } from "preact";
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { CallsLine } from "../calls/CallsLine";
 import { bothPoints, countCalls } from "../calls/calls";
@@ -45,6 +45,15 @@ import {
 import { SettingsForm } from "./SettingsForm";
 import { MAX_STARTERS, startersIn } from "./settings";
 import { keptHtml } from "./kept-sheet";
+import {
+  afterKeepers,
+  keptLines,
+  keptWord,
+  markKept,
+  owedKeepers,
+  type SheetKeepers,
+} from "./kept";
+import { KeepersContext, useKeepers, type KeeperSource } from "./use-keepers";
 import { MoneyPlan, planWords, useMoneyPlan, type PlanInput } from "./MoneyPlan";
 import { KeepSheet } from "./KeepSheet";
 import { SaveSheet } from "./SaveSheet";
@@ -54,6 +63,7 @@ import { draftKey } from "../board/plan/model";
 import { PlanBlock, SheetPlan } from "./PlanBlock";
 import { MatesPage, MatesSwitch, SheetMates } from "./MatesPage";
 import { SheetName } from "./SheetName";
+import { PrintNote } from "../site/PrintNote";
 import { sheetFileName, sheetFileText } from "./sheet-file";
 import type { BoardPlayer } from "../core/api.gen";
 import { roundPick } from "../core/round-pick";
@@ -266,6 +276,10 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
     setStep,
   });
   const byItself = useSheetByItself(setup, mode, step, (settings) => fromSettings(settings));
+  const keepers = useKeepers(
+    { serverUrl: props.serverUrl, token, fetch: props.fetch, storage },
+    keeperSource(step, setup),
+  );
   const View = byItself.shown ? ByItself : StepView;
   return (
     <div class="ots-frame cs-frame">
@@ -275,31 +289,33 @@ export function CheatSheetApp(props: CheatSheetProps): JSX.Element {
           server={{ fetch: props.fetch, serverUrl: props.serverUrl, token }}
           source={setup.source}
         >
-          <View
-            step={step}
-            text={text}
-            onText={setText}
-            onFind={findTeams}
-            onAgain={again}
-            onMake={make}
-            onCalls={switchCalls}
-            onKey={keep}
-            storage={storage}
-            mode={mode}
-            onMode={(next) => {
-              byItself.stop();
-              setMode(next);
-              setStep({ kind: "idle" });
-            }}
-            onSettings={fromSettings}
-            onSpot={spotChoice(setup, changeSetup, fromSettings)}
-            setup={setup}
-            onSetup={changeSetup}
-            bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
-            tags={tags}
-            dynasty={dynasty}
-            loadNames={(season) => loadListNames(server(), season)}
-          />
+          <KeepersContext.Provider value={keepers}>
+            <View
+              step={step}
+              text={text}
+              onText={setText}
+              onFind={findTeams}
+              onAgain={again}
+              onMake={make}
+              onCalls={switchCalls}
+              onKey={keep}
+              storage={storage}
+              mode={mode}
+              onMode={(next) => {
+                byItself.stop();
+                setMode(next);
+                setStep({ kind: "idle" });
+              }}
+              onSettings={fromSettings}
+              onSpot={spotChoice(setup, changeSetup, fromSettings)}
+              setup={setup}
+              onSetup={changeSetup}
+              bar={{ serverUrl: props.serverUrl, token, fetch: props.fetch }}
+              tags={tags}
+              dynasty={dynasty}
+              loadNames={(season) => loadListNames(server(), season)}
+            />
+          </KeepersContext.Provider>
         </SheetMates>
       </SheetPlan>
       <SiteFooter />
@@ -745,10 +761,11 @@ function PlayerName(props: {
 }): JSX.Element {
   const { row } = props;
   return (
-    <span class="cs-player">
+    <span class="cs-player" data-kept={row.kept}>
       <Mark kind={markOf(props.tags, row)} />
       <SheetName {...row} />
       {row.team !== null && <small> {row.team}</small>}
+      {row.kept !== undefined && <small class="cs-kept"> {keptWord(row)}</small>}
       {props.position === true && <small> {row.position}</small>}
       {row.injury !== undefined && row.injury !== null && (
         <small class="cs-injury"> ({row.injury})</small>
@@ -1037,6 +1054,7 @@ function SheetHead(props: {
         >
           Print or save as PDF
         </button>
+        <PrintNote class="cs-noprint cs-printnote" />
         <SaveSheet text={props.file} />
         {props.onBack !== undefined && (
           <button type="button" class="cs-noprint cs-back" onClick={props.onBack}>
@@ -1192,20 +1210,32 @@ function MarksNote(props: {
 
 /** What is on the sheet, worked out from what the server sent: the screen, the paper and
  * the page kept on the phone all show this. */
-function sheetParts(made: Made, tags: ReadonlyMap<string, PlayerTag>) {
+function sheetParts(
+  made: Made,
+  tags: ReadonlyMap<string, PlayerTag>,
+  keepers: SheetKeepers | null,
+) {
   const { snapshot, advice: served, availability: report, board } = made.sheet;
   const context = snapshot.context;
-  const rows = rowsOf(served, board);
+  // A rookie draft holds no kept player.
+  const kept = made.rookie === undefined ? keepers : null;
+  const rows = markKept(rowsOf(served, board), kept);
   const rookie = made.rookie;
   const standsIn = served.projections.standsInFor !== null;
   const groups = tiersByPosition(rows, context, standsIn).filter(
     (g) => rookie === undefined || g.tiers.length + g.out.length > 0,
   );
   // Who should still be there is worked out from full drafts: not for a rookie draft.
-  const windows =
-    rookie === undefined
-      ? windowsOf(picksToCome(snapshot, made.slot), rows, report, context.settings.teams)
-      : [];
+  const { left, spent } = afterKeepers(
+    picksToCome(snapshot, made.slot),
+    // An auction's keeper costs money, not a round.
+    served.advice.auction === null ? kept : null,
+    takenIds(snapshot),
+  );
+  const open = rows.filter((r) => r.kept === undefined);
+  const windows = rookie === undefined ? windowsOf(left, open, report, context.settings.teams) : [];
+  const owed = served.advice.auction === null ? [] : owedKeepers(kept, rows, takenIds(snapshot));
+  const keptSaid = kept === null ? [] : keptLines(kept, rows, spent, owed);
   const placed = placedRows(made, rows);
   // Only what is printed counts for the marks, the key and "isn't on this sheet".
   const printed = [
@@ -1215,12 +1245,16 @@ function sheetParts(made: Made, tags: ReadonlyMap<string, PlayerTag>) {
   ];
   // Injury statuses of a season that is over are not shown as out (as in the tiers).
   const out = standsIn ? [] : targetsOut(rows, tags);
-  return { rows, groups, windows, placed, printed, out };
+  return { rows, groups, windows, placed, printed, out, keptSaid };
 }
 
 /** What an auction's money plan is made from; null for any other draft. The players already
  * the person's (keepers, and any bought) keep their price and their spot. */
-function planInput(made: Made, rows: readonly Row[]): PlanInput | null {
+function planInput(
+  made: Made,
+  rows: readonly Row[],
+  keepers: SheetKeepers | null,
+): PlanInput | null {
   const { snapshot, advice: served } = made.sheet;
   const auction = served.advice.auction;
   if (auction === null || made.rookie !== undefined) return null;
@@ -1234,11 +1268,12 @@ function planInput(made: Made, rows: readonly Row[]): PlanInput | null {
       position: pick.player.position,
       paid: pick.auctionAmount ?? 0,
     }));
+  const owed = owedKeepers(keepers, rows, takenIds(snapshot));
   return {
     context: snapshot.context,
-    rows,
-    money: auction.budgetLeft,
-    bought,
+    rows: rows.filter((r) => r.kept === undefined),
+    money: Math.max(0, auction.budgetLeft - owed.reduce((sum, k) => sum + k.paid, 0)),
+    bought: [...bought, ...owed],
     defenders: made.defenders ?? 0,
   };
 }
@@ -1270,6 +1305,7 @@ function keptPage(
       rookie === undefined ? draftType : "rookies only"
     }${spend}`,
     ...(made.spotNotKnown === true ? [`Shown for draft spot ${made.slot}.`] : []),
+    ...parts.keptSaid,
     ...(mine.length > 0 ? [`Your picks: ${mine.join(", ")}`] : []),
     ...(dynasty ? [`A dynasty league: these tiers rate one season only.`] : []),
     readAtLine(served.projections.readAt),
@@ -1352,6 +1388,29 @@ function Foot(props: { readonly made: Made; readonly picks: boolean }): JSX.Elem
   );
 }
 
+function KeptSaid(props: { readonly lines: readonly string[] }): JSX.Element | null {
+  if (props.lines.length === 0) return null;
+  return (
+    <div class="cs-marks">
+      <p class="cs-kept-said">{props.lines.join(" ")}</p>
+    </div>
+  );
+}
+
+/** The league whose keepers the sheet marks: the one it was made for, or a draft link's. */
+function keeperSource(step: Step, setup: LeagueSetup): KeeperSource | null {
+  if (step.kind !== "sheet") return null;
+  const { made } = step;
+  if (made.asked === undefined) {
+    const id = made.sheet.snapshot.context.leagueId;
+    return typeof id === "string" && id !== "" ? { site: "sleeper", id } : null;
+  }
+  const { source } = setup;
+  return source.kind === "sleeper" || source.kind === "espn"
+    ? { site: source.kind, id: source.id }
+    : null;
+}
+
 export function Sheet(props: {
   readonly made: Made;
   readonly tags?: ReadonlyMap<string, PlayerTag>;
@@ -1373,8 +1432,9 @@ export function Sheet(props: {
   const { snapshot, advice: served, availability: report } = props.made.sheet;
   const auction = served.advice.auction;
   const rookie = props.made.rookie;
-  const parts = sheetParts(props.made, tags);
-  const plan = useMoneyPlan(planInput(props.made, parts.rows));
+  const keepers = useContext(KeepersContext);
+  const parts = sheetParts(props.made, tags, keepers);
+  const plan = useMoneyPlan(planInput(props.made, parts.rows, keepers));
   const { rows, groups, windows, placed, printed, out } = parts;
   const mine = useMyList(tags, rows, snapshot.context.season, props.loadNames, props.storage);
   const file = (): string => fileText(props.made, rows, tags, mine);
@@ -1406,6 +1466,7 @@ export function Sheet(props: {
           />
         )}
         <MarksNote printed={printed} out={out} tags={tags} taken={takenIds(snapshot)} />
+        <KeptSaid lines={parts.keptSaid} />
         <PlanBlock players={rows} at={snapshot.context} loadNames={props.loadNames} />
         <MyListBlock mine={mine} auction={auction !== null} />
         {rookie !== undefined && rows.length === 0 && <p class="cs-foot">{NO_ROOKIES}</p>}

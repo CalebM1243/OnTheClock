@@ -25,8 +25,8 @@ from ontheclock.api.turns import turns_of
 from ontheclock.api.waivers import (
     EspnLeagueId,
     _caller_key,
-    current_league,
     get_waivers,
+    last_read_of,
     league_place,
     no_espn_read,
 )
@@ -178,7 +178,7 @@ async def sleeper_season_leaders(
 async def espn_season_leaders(
     request: Request, league_id: EspnLeagueId, asked: Annotated[Question, Depends()]
 ) -> SeasonLeaders:
-    kept = await current_league(request, league_id, this_week_only=False)
+    kept = await last_read_of(request, league_id)  # a finished season's scoring too
     if kept is None:
         raise await no_espn_read(request, league_id)
     scoring = None if kept.snapshot is None else league_scoring_of(kept.snapshot)

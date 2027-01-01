@@ -73,6 +73,12 @@ describe("how far off kickoff is", () => {
 });
 
 describe("a finished season in facts", () => {
+  it("gives a best ball team nothing left on a bench", () => {
+    const card = { ...CARD, regret: { ...CARD.regret, bestBall: true } } as typeof CARD;
+    expect(mySeason(ODDS, card)?.bench).toBeNull();
+    expect(looksBack(mySeason(ODDS, card), true).map((look) => look.id)).not.toContain("regret");
+  });
+
   it("reads the finish, the record and one number a page", () => {
     expect(mySeason(ODDS, CARD)).toEqual({
       team: 3,

@@ -62,6 +62,8 @@ from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
     PRACTICE_ID_PATTERN,
     DraftFullError,
+    HandAuction,
+    HandDraft,
     HandDraftsOpenError,
     HeldDraft,
     NothingToUndoError,
@@ -80,7 +82,7 @@ from ontheclock.practice.espn import (
     espn_draft_date,
     espn_facts,
 )
-from ontheclock.practice.league import PracticeSettings
+from ontheclock.practice.league import MAX_HAND_PICKS, PracticeSettings
 from ontheclock.practice.many import ROUNDS, SOON, FirstRounds, FirstRoundsFullError, Job
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import PredictionUnavailableError
@@ -209,6 +211,10 @@ class PracticeState(DomainModel):
     """The first round the person picked in; left out when it is round 1."""
     picked_for_you: int = Field(default=0, exclude_if=_none_of, json_schema_extra=OMITTED)
     """How many of their players were picked for them before it; left out when none were."""
+    sales: list[SaleOut] = Field(
+        default_factory=list, exclude_if=lambda sales: not sales, json_schema_extra=OMITTED
+    )
+    """An auction entered by hand: every sale, in order."""
 
 
 class PracticePlayer(DomainModel):
@@ -244,6 +250,62 @@ class FromDraft(DomainModel):
 class PracticeUndo(DomainModel):
     last_pick_no: int | None = Field(default=None, ge=1)
     """The pick the page believes is the last; if it isn't, nothing changes (409)."""
+    count: int = Field(default=1, ge=1, le=MAX_HAND_PICKS)
+    """By hand: how many of the picks entered to take back (a paste, in one press)."""
+
+
+class PracticePaste(DomainModel):
+    """A list of picks for a draft entered by hand, all of them or none."""
+
+    player_ids: list[str] = Field(min_length=1, max_length=MAX_HAND_PICKS)
+    """Each the next open pick's player; ``unlisted`` is someone the list doesn't have."""
+    pick_no: int = Field(ge=1)
+    """The pick the page believes is next."""
+
+
+class EntryPlayer(DomainModel):
+    player_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None
+    taken: bool
+
+
+class OpenPickOut(DomainModel):
+    pick_no: int
+    round: int
+    round_pick: int
+    team: str
+    is_you: bool
+
+
+class PracticeEntry(DomainModel):
+    players: list[EntryPlayer]
+    open: list[OpenPickOut]
+
+
+class PracticeBlock(DomainModel):
+    player_id: str | None = Field(default=None, min_length=1, max_length=40)
+    """By hand: who is up for bids; ``None``: nobody."""
+
+
+class PracticeSale(DomainModel):
+    """A sale of an auction entered by hand."""
+
+    player_id: str = Field(min_length=1, max_length=40)
+    slot: int = Field(ge=1, le=32)
+    price: int = Field(ge=1, le=100_000)
+    sale_no: int = Field(ge=1, le=MAX_HAND_PICKS)
+    """The next number is a new sale; an earlier one corrects that sale."""
+
+
+class SaleOut(DomainModel):
+    number: int
+    player_id: str
+    name: str
+    position: str | None
+    slot: int
+    price: int
 
 
 class PracticeAgain(DomainModel):
@@ -437,6 +499,7 @@ def _state(view: PracticeView) -> PracticeState:
         notes=list(view.notes),
         auction=_auction(view.auction),
         by_hand=view.by_hand,
+        sales=[SaleOut.model_validate(x, from_attributes=True) for x in view.sales],
         entered=list(view.entered),
         can_undo=view.can_undo,
         start_round=view.start_round,
@@ -1061,7 +1124,78 @@ async def practice_undo(request: Request, draft_id: PracticeId, drafts: Drafts) 
     body = _validate((await _body(request)) or b"{}", PracticeUndo)
     draft = _mine(request, drafts, draft_id)
     try:
+        if isinstance(draft, HandDraft | HandAuction):
+            return _state(await draft.undo(expected=body.last_pick_no, count=body.count))
         return _state(await draft.undo(expected=body.last_pick_no))
+    except PracticeError as exc:
+        raise _refused(exc) from exc
+
+
+def _by_hand(draft: HeldDraft) -> HandDraft:
+    if not isinstance(draft, HandDraft):
+        raise HTTPException(status_code=422, detail="this draft isn't entered by hand")
+    return draft
+
+
+@router.get("/{draft_id}/entry", response_model=PracticeEntry)
+@counts_as(Feature.PRACTICE)
+async def practice_entry(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeEntry:
+    """By hand: every player and the picks still open, to check a pasted list against. The
+    list itself never comes to the server."""
+    entry = await _by_hand(_mine(request, drafts, draft_id)).entry()
+    return PracticeEntry(
+        players=[
+            EntryPlayer(
+                player_id=p.platform_id,
+                name=p.name,
+                position=p.position.value if p.position else None,
+                nfl_team=p.nfl_team,
+                taken=taken,
+            )
+            for p, taken in entry.players
+        ],
+        open=[OpenPickOut.model_validate(o, from_attributes=True) for o in entry.open],
+    )
+
+
+@router.post("/{draft_id}/picks", response_model=PracticeState)
+@counts_as(Feature.PRACTICE)
+async def practice_paste(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    """By hand: several picks at once, all of them or none."""
+    body = _validate(await _body(request, MAX_START_BYTES), PracticePaste)
+    draft = _by_hand(_mine(request, drafts, draft_id))
+    try:
+        return _state(await draft.enter(body.player_ids, expected=body.pick_no))
+    except PracticeError as exc:
+        raise _refused(exc) from exc
+
+
+def _hand_auction(draft: HeldDraft) -> HandAuction:
+    if not isinstance(draft, HandAuction):
+        raise HTTPException(status_code=422, detail="this isn't an auction entered by hand")
+    return draft
+
+
+@router.post("/{draft_id}/block", response_model=PracticeState)
+@counts_as(Feature.PRACTICE)
+async def practice_block(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    """An auction by hand: who is up for bids."""
+    body = await _parse(request, PracticeBlock)
+    draft = _hand_auction(_mine(request, drafts, draft_id))
+    try:
+        return _state(await draft.put_up(body.player_id))
+    except PracticeError as exc:
+        raise _refused(exc) from exc
+
+
+@router.post("/{draft_id}/sale", response_model=PracticeState)
+@counts_as(Feature.PRACTICE)
+async def practice_sale(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    """An auction by hand: a new sale, or an earlier one corrected."""
+    body = await _parse(request, PracticeSale)
+    draft = _hand_auction(_mine(request, drafts, draft_id))
+    try:
+        return _state(await draft.sell(body.player_id, body.slot, body.price, body.sale_no))
     except PracticeError as exc:
         raise _refused(exc) from exc
 

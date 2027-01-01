@@ -33,6 +33,8 @@ export interface Told {
   readonly bid: number | null;
   /** The panel's first choice for the person's turn in a snake draft. */
   readonly top: Top | null;
+  /** What the panel says of the player up, for the page's own line about him. */
+  readonly onBlock?: { readonly playerId: string; readonly words: string } | null;
   /** The last chances worked out, kept until the next ones; null before the first. */
   readonly chances?: Chances | null;
   /** The panel's channel to the server is open. */
@@ -97,6 +99,13 @@ export interface Session {
   readonly result: PastDraft | null;
 }
 
+/** The panel's words on the player up ("" each: nobody is). */
+function saidOf(view: PanelView): { readonly blockId: string; readonly words: string } {
+  const said = view.advice.auction?.onBlock ?? null;
+  if (said === null) return { blockId: "", words: "" };
+  return { blockId: said.playerId, words: [said.headline, said.detail].filter(Boolean).join(". ") };
+}
+
 /** Passes on what the panel's channel says, only when it changed (the panel draws again
  * every second for its clock). */
 export function Tell(props: {
@@ -111,6 +120,7 @@ export function Tell(props: {
   const noReport = state.noDraftReport !== null;
   const live = state.connection.phase === "open";
   const bid = advisedBid(props.view, props.draft);
+  const { blockId, words } = saidOf(props.view);
   const { picksMade, auction } = props.draft;
   const boardPicks = snapshot?.picksMade ?? null;
   const first = auction === null ? advisedPlayer(props.view, props.draft, boardPicks) : null;
@@ -121,7 +131,8 @@ export function Tell(props: {
     chances === null ? "" : JSON.stringify([chances.label, picksMade, [...chances.byId]]);
   useEffect(() => {
     const top = playerId === null ? null : { picksMade, playerId, name };
-    onTell({ snapshot, report, noReport, bid, top, chances, live, odds: state.report });
+    const onBlock = blockId === "" ? null : { playerId: blockId, words };
+    onTell({ snapshot, report, noReport, bid, top, onBlock, chances, live, odds: state.report });
   }, [
     onTell,
     live,
@@ -129,6 +140,8 @@ export function Tell(props: {
     report,
     noReport,
     bid,
+    blockId,
+    words,
     playerId,
     name,
     picksMade,

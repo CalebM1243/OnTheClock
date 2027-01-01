@@ -21,7 +21,7 @@ from ontheclock.practice.drafts import (
     PracticeLimits,
     StaleBoardError,
 )
-from ontheclock.practice.league import MAX_HAND_PICKS, PracticeSettings
+from ontheclock.practice.league import MAX_HAND_PICKS, HandSale, PracticeSettings
 from ontheclock.prediction.live import LivePredictor
 from ontheclock.report.simulate import SimSettings
 from ontheclock.sessions import DraftSession
@@ -278,8 +278,8 @@ async def test_a_bad_copy_makes_no_draft_and_ends_none() -> None:
 
 
 def test_settings_that_cant_be_entered_by_hand_are_refused() -> None:
-    with pytest.raises(ValueError, match="only snake"):
-        PracticeSettings(teams=8, mode="byHand", draft_type="auction")
+    with pytest.raises(ValueError, match="sales go with byHand"):
+        PracticeSettings(teams=8, sales=[HandSale(player="a", slot=1, price=1)])
     with pytest.raises(ValueError, match="byHand"):
         PracticeSettings(teams=8, picks=["a"])
 
@@ -528,7 +528,7 @@ async def test_the_traded_picks_note_is_there_for_a_league_and_not_for_typed_set
     league = await held.create(
         PracticeSettings(sleeper_league=LEAGUE, team="5", mode="byHand"), owner=None, client="c"
     )
-    assert any("Traded picks" in n for n in league.notes)
+    assert not any("not used" in n for n in league.notes)  # they are used now
 
 
 async def test_the_largest_draft_can_be_started_again_from_its_picks() -> None:

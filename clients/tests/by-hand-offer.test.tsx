@@ -32,15 +32,13 @@ describe("the offer to go on by hand", () => {
     expect(buildView({ ...over, live: done as typeof over.live }, 7, NOW).byHand).toBeNull();
   });
 
-  it("is not made for an auction or a draft with keepers", () => {
-    expect(buildView(behind(auctionState()), 7, NOW).byHand).toBeNull();
+  it("is made for an auction and for a draft with keepers too", () => {
+    expect(buildView(behind(auctionState()), 7, NOW).byHand).not.toBeNull();
     const state = behind();
     const live = structuredClone(state.live!) as any;
     live.snapshot.context.keepers = [{ managerId: "m1", playerPlatformId: "1", round: 3 }];
-    expect(buildView({ ...state, live }, 7, NOW).byHand).toBeNull();
-    const kept = structuredClone(state.live!) as any;
-    kept.snapshot.picks[0].isKeeper = true;
-    expect(buildView({ ...state, live: kept }, 7, NOW).byHand).toBeNull();
+    live.snapshot.picks[0].isKeeper = true;
+    expect(buildView({ ...state, live }, 7, NOW).byHand).not.toBeNull();
   });
 });
 
@@ -197,9 +195,37 @@ describe("the Go on by hand button", () => {
       now = NOW + 21_000;
       await tick();
       fireEvent.click(screen.getByRole("button", { name: "Go on by hand" }));
-      expect(offer()?.textContent).toContain("holds the picks you enter");
+      expect(offer()?.textContent).toContain("holds what you enter");
       fireEvent.click(screen.getByRole("button", { name: "Open another copy" }));
       expect(onGoByHand).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("in an auction", () => {
+  it("draws the button once the board has stayed behind", async () => {
+    vi.useFakeTimers();
+    try {
+      let now = NOW;
+      const made = new DraftStore();
+      const live = behind(auctionState()).live!;
+      made.dispatch({ kind: "message", message: { ...live, type: "live" } as never });
+      render(
+        <LivePanel
+          store={made}
+          slot={7}
+          now={() => now}
+          onChooseSlot={() => undefined}
+          onRetry={() => undefined}
+          onGoByHand={() => undefined}
+          initialTab="advice"
+        />,
+      );
+      now = NOW + 21_000;
+      await tick();
+      expect(screen.queryByTestId("by-hand-offer")).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }

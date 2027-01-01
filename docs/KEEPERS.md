@@ -196,6 +196,15 @@ out and counted. Before the league drafts, a team holding no more players than i
 has named them. Without a past draft or the league's scoring the page says so. Nothing is kept
 on the server but the hour's answers.
 
+## Kept players on the cheat sheet
+
+Before a keeper league's draft the cheat sheet marks the players the league says are kept, and
+the person's own as this page last advised (`clients/src/cheatsheet/kept.ts`). They stay in
+their tiers, marked, and are left out of the picks and the money plan. In an auction each of
+your own takes his keeper price and a spot out of the money plan until the draft holds him. In a snake draft each of
+your own takes the later pick of his round. Once the league lists one of the advised players,
+its word goes for the rest. Display only: no number or order changes.
+
 ## Limits and choices
 
 * Each pick spent is valued alone: keeping a second QB does not make the other picks

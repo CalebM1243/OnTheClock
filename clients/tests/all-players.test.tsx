@@ -166,7 +166,7 @@ describe("All players", () => {
 
   it("says why when the league can't be read, and offers to ask again when it failed", async () => {
     page(() => ({ status: 409, body: { detail: "this league's season is over" } }));
-    await screen.findByText("This season is over. The pages under More still work.");
+    await screen.findByText("This season is over.");
     cleanup();
     sessionStorage.clear();
     let tries = 0;
