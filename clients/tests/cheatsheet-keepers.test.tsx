@@ -2,7 +2,7 @@ import { cleanup, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { CheatSheetApp } from "../src/cheatsheet/CheatSheetApp";
-import { afterKeepers, keepersOf, keptLines, markKept } from "../src/cheatsheet/kept";
+import { afterKeepers, keepersOf, keptLines, markKept, owedKeepers } from "../src/cheatsheet/kept";
 import type { SheetFetch } from "../src/cheatsheet/load";
 import type { Row } from "../src/cheatsheet/sheet";
 import { saveMine } from "../src/site/keepers-mine";
@@ -60,6 +60,15 @@ describe("who is kept", () => {
     expect(afterKeepers(picks, keepers, new Set(["1"])).left).toHaveLength(3);
   });
 
+  it("owes an auction keeper's price and spot until the draft holds him", () => {
+    const keepers = keepersOf(league([]), [pick("1", 37)]);
+    const rows = [row("sleeper:1")];
+    expect(owedKeepers(keepers, rows, new Set())).toEqual([
+      { id: "1", name: "Player 1", team: "KC", position: "RB", paid: 37 },
+    ]);
+    expect(owedKeepers(keepers, rows, new Set(["1"]))).toEqual([]);
+  });
+
   it("says what it did", () => {
     const keepers = keepersOf({ ...league([], true), old: "An old read." }, [pick("1", 3)]);
     const rows = markKept([row("sleeper:1")], keepers);
@@ -84,7 +93,7 @@ const player = (playerId: string, name: string, adp: number) => ({
   adp,
 });
 
-function served(leagueKind: string): SheetFetch {
+function served(leagueKind: string, auction: object | null = null): SheetFetch {
   const context = {
     season: "2027",
     settings: { teams: 4, rounds: 3, draftType: "snake", reversalRound: 0 },
@@ -95,7 +104,7 @@ function served(leagueKind: string): SheetFetch {
   };
   const sheet = {
     snapshot: { version: 1, picksMade: 0, context },
-    advice: { advice: { auction: null, advice: { options: [] } }, projections: {} },
+    advice: { advice: { auction, advice: { options: [] } }, projections: {} },
     availability: null,
     noOddsBecause: null,
     board: [
@@ -114,7 +123,7 @@ function served(leagueKind: string): SheetFetch {
   };
 }
 
-function open(leagueKind: string) {
+function open(leagueKind: string, auction: object | null = null) {
   saveSetup(localStorage, {
     ...DEFAULT_SETUP,
     source: { kind: "sleeper", id: LEAGUE },
@@ -127,7 +136,7 @@ function open(leagueKind: string) {
     <CheatSheetApp
       serverUrl="https://otc.example"
       storage={localStorage}
-      fetch={served(leagueKind)}
+      fetch={served(leagueKind, auction)}
     />,
   );
 }
@@ -145,6 +154,14 @@ describe("a keeper league's sheet", () => {
     expect(picksTable()).not.toContain("Their Back");
     expect(picksTable()).not.toContain("Mine Back");
     expect(picksTable()).not.toContain("2.04");
+  });
+
+  it("takes your keeper's price and spot out of an auction's money", async () => {
+    open("keeper", { budgetLeft: 200, maxBid: 190, options: [] });
+    const plan = await screen.findByRole("region", { name: /Your money/ });
+    await waitFor(() => expect(plan.textContent).toContain("$2 yours: Player 1"));
+    expect(plan.textContent).toContain("Your money: $200");
+    expect(document.body.textContent).toContain("Your keepers cost $2 of your money.");
   });
 
   it("is untouched in a league that starts fresh", async () => {

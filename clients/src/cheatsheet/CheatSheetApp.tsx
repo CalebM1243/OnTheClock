@@ -45,7 +45,14 @@ import {
 import { SettingsForm } from "./SettingsForm";
 import { MAX_STARTERS, startersIn } from "./settings";
 import { keptHtml } from "./kept-sheet";
-import { afterKeepers, keptLines, keptWord, markKept, type SheetKeepers } from "./kept";
+import {
+  afterKeepers,
+  keptLines,
+  keptWord,
+  markKept,
+  owedKeepers,
+  type SheetKeepers,
+} from "./kept";
 import { KeepersContext, useKeepers, type KeeperSource } from "./use-keepers";
 import { MoneyPlan, planWords, useMoneyPlan, type PlanInput } from "./MoneyPlan";
 import { KeepSheet } from "./KeepSheet";
@@ -1225,7 +1232,8 @@ function sheetParts(
   );
   const open = rows.filter((r) => r.kept === undefined);
   const windows = rookie === undefined ? windowsOf(left, open, report, context.settings.teams) : [];
-  const keptSaid = kept === null ? [] : keptLines(kept, rows, spent);
+  const owed = served.advice.auction === null ? [] : owedKeepers(kept, rows, takenIds(snapshot));
+  const keptSaid = kept === null ? [] : keptLines(kept, rows, spent, owed);
   const placed = placedRows(made, rows);
   // Only what is printed counts for the marks, the key and "isn't on this sheet".
   const printed = [
@@ -1240,7 +1248,11 @@ function sheetParts(
 
 /** What an auction's money plan is made from; null for any other draft. The players already
  * the person's (keepers, and any bought) keep their price and their spot. */
-function planInput(made: Made, rows: readonly Row[]): PlanInput | null {
+function planInput(
+  made: Made,
+  rows: readonly Row[],
+  keepers: SheetKeepers | null,
+): PlanInput | null {
   const { snapshot, advice: served } = made.sheet;
   const auction = served.advice.auction;
   if (auction === null || made.rookie !== undefined) return null;
@@ -1254,11 +1266,12 @@ function planInput(made: Made, rows: readonly Row[]): PlanInput | null {
       position: pick.player.position,
       paid: pick.auctionAmount ?? 0,
     }));
+  const owed = owedKeepers(keepers, rows, takenIds(snapshot));
   return {
     context: snapshot.context,
     rows: rows.filter((r) => r.kept === undefined),
-    money: auction.budgetLeft,
-    bought,
+    money: Math.max(0, auction.budgetLeft - owed.reduce((sum, k) => sum + k.paid, 0)),
+    bought: [...bought, ...owed],
     defenders: made.defenders ?? 0,
   };
 }
@@ -1417,8 +1430,9 @@ export function Sheet(props: {
   const { snapshot, advice: served, availability: report } = props.made.sheet;
   const auction = served.advice.auction;
   const rookie = props.made.rookie;
-  const parts = sheetParts(props.made, tags, useContext(KeepersContext));
-  const plan = useMoneyPlan(planInput(props.made, parts.rows));
+  const keepers = useContext(KeepersContext);
+  const parts = sheetParts(props.made, tags, keepers);
+  const plan = useMoneyPlan(planInput(props.made, parts.rows, keepers));
   const { rows, groups, windows, placed, printed, out } = parts;
   const mine = useMyList(tags, rows, snapshot.context.season, props.loadNames, props.storage);
   const file = (): string => fileText(props.made, rows, tags, mine);

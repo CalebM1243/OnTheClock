@@ -200,7 +200,8 @@ on the server but the hour's answers.
 
 Before a keeper league's draft the cheat sheet marks the players the league says are kept, and
 the person's own as this page last advised (`clients/src/cheatsheet/kept.ts`). They stay in
-their tiers, marked, and are left out of the picks and the money plan. In a snake draft each of
+their tiers, marked, and are left out of the picks and the money plan. In an auction each of
+your own takes his keeper price and a spot out of the money plan until the draft holds him. In a snake draft each of
 your own takes the later pick of his round. Once the league lists one of the advised players,
 its word goes for the rest. Display only: no number or order changes.
 

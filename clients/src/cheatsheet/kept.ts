@@ -43,6 +43,24 @@ export function markKept(rows: readonly Row[], keepers: SheetKeepers | null): re
   });
 }
 
+/** Your own keepers of an auction that the draft doesn't hold yet: each takes a spot and his
+ * keeper price (`round` on the Keepers page's answer) out of what is left to spend. */
+export function owedKeepers(
+  keepers: SheetKeepers | null,
+  rows: readonly Row[],
+  onBoard: ReadonlySet<string>,
+) {
+  return (keepers?.mine ?? [])
+    .filter((k) => !onBoard.has(bareId(k.player)))
+    .map((k) => ({
+      id: k.player,
+      name: k.name,
+      team: rows.find((r) => bareId(r.id) === bareId(k.player))?.team ?? null,
+      position: k.position as Row["position"],
+      paid: k.round,
+    }));
+}
+
 export const keptWord = (row: Row): string => (row.kept === "yours" ? "your keeper" : "kept");
 
 /** The picks left after your keepers have taken their rounds: with two picks in a round the
@@ -69,6 +87,7 @@ export function keptLines(
   keepers: SheetKeepers,
   rows: readonly Row[],
   spent: readonly KeeperPick[],
+  owed: readonly { readonly paid: number }[] = [],
 ): readonly string[] {
   const count = rows.filter((row) => row.kept !== undefined).length;
   const marked =
@@ -79,6 +98,15 @@ export function keptLines(
     ? ["Your keepers are the Keepers page's last answer."]
     : [];
   const rounds = spent.map((k) => `Round ${k.round} goes to keeping ${k.name}.`);
+  const cost = owed.reduce((sum, k) => sum + k.paid, 0);
+  const money = cost > 0 ? [`Your keepers cost $${cost} of your money.`] : [];
   const unset = keepers.unset ? ["Your league hasn't set its keepers yet."] : [];
-  return [...marked, ...yours, ...rounds, ...unset, ...(keepers.old ? [keepers.old] : [])];
+  return [
+    ...marked,
+    ...yours,
+    ...rounds,
+    ...money,
+    ...unset,
+    ...(keepers.old ? [keepers.old] : []),
+  ];
 }
