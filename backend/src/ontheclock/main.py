@@ -161,6 +161,7 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.draft_readings import DraftReadings, pruning
 from ontheclock.dynasty.value_history import VALUES_FILE, ValueHistory, keep_today
 from ontheclock.features import EXPERT_MIX, HEADLINES, STAND_IN, YAHOO_LEAGUES, Features
+from ontheclock.ffc import snapshot as ffc
 from ontheclock.followed import FOLLOWED_FILE, FollowStore
 from ontheclock.gone_accounts import forget_gone
 from ontheclock.headlines import HEADLINES_FILE, HeadlineKeeper, Headlines
@@ -168,6 +169,7 @@ from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.injury_changes import INJURY_FILE, InjuryChanges
 from ontheclock.inseason import live_day
 from ontheclock.inseason import service as captures
+from ontheclock.inseason.capture import Prices
 from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
@@ -2780,6 +2782,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
                 "capturesHead",
                 "capturesLinesAt",
                 "capturesRankersAt",
+                "capturesPricesAt",
                 "capturesCopiedAt",
                 "capturesWatchedSince",
             ),
@@ -2788,6 +2791,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
     with _CAPTURES_HEALTH:
         found = loop.health()
         head, lines_at, rankers_at = loop.head, loop.lines_at, loop.rankers_at
+        prices_at = loop.prices_at
         marker: CopyMarker | None = getattr(app.state, "copy_marker", None)
         since, copied = ("", "") if marker is None else marker.read()
     # The record's chain head (a hash; it names no one): the workflow logs it daily, so
@@ -2798,6 +2802,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
         "capturesHead": head,
         "capturesLinesAt": lines_at,
         "capturesRankersAt": rankers_at,
+        "capturesPricesAt": prices_at,
         # When the operator's PC last finished copying the server's irreplaceable files,
         # and since when the server has been looking (#862).
         "capturesWatchedSince": since,
@@ -3124,6 +3129,7 @@ def _capture_loop(
         busy=lambda: _drafts_under_way(app),
         kickoffs=kickoffs_from(waivers.game_lines_of(app)),
         rankers=espn_rankers.http_fetch(),
+        prices=Prices(ffc.http_fetch),
     )
     app.state.captures = loop
     return loop

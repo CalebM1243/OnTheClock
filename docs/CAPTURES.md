@@ -211,6 +211,18 @@ and never makes the health `late` or touches another kind; `capturesRankersAt` o
 `/healthz` shows the last good read. The lists are for private measurement and are never
 committed or shown.
 
+**Fantasy Football Calculator's draft prices** (`ffc-adp`, issue #955). It keeps one window of
+a few days for each year, so the prices of the weeks before a season are gone unless saved
+then. From 1 July to 15 September the server reads its four formats (`ppr`, `halfppr`,
+`standard`, `2qb`; 12 teams) once a day and keeps each answer whole under
+`ffc-adp/<year>/<format>`, with the days it covers in the manifest line. A test uses the last
+copy whose window ends before the season's first game. Until 1 August the site may not serve
+the season yet; from then that is a failed read. A read that kept nothing waits 6 hours.
+`capturesPricesAt` on `/healthz` shows the last good read, and the alert is in
+[MONITORING.md](MONITORING.md). The prices are
+[Fantasy Football Calculator](https://fantasyfootballcalculator.com)'s, free to use with a
+mention.
+
 `.github/workflows/captures-health.yml` checks it every morning from April to January and fails on `late`, `full`, or no answer. A failed scheduled run emails the
 repository's owner.
 

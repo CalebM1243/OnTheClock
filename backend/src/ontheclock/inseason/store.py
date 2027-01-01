@@ -10,6 +10,7 @@ Layout under the store's root::
     trending-add/24h/...   trending-drop/24h/...   state/nfl/...
     player-lines/2027/w03/...
     espn-rankers/2027/...
+    ffc-adp/2027/ppr/...
 
 **Proof of when.** Each manifest line holds the time the answer arrived (``takenAt``,
 UTC), the content hash, the newest time stamp Sleeper itself put in the payload
@@ -61,6 +62,7 @@ Kind = Literal[
     "trending-drop",
     "player-lines",
     "espn-rankers",
+    "ffc-adp",
 ]
 KINDS: tuple[Kind, ...] = (
     "state",
@@ -71,6 +73,7 @@ KINDS: tuple[Kind, ...] = (
     "trending-drop",
     "player-lines",
     "espn-rankers",
+    "ffc-adp",
 )
 MANIFEST = "manifest.jsonl"
 LOCK = ".captures.lock"
