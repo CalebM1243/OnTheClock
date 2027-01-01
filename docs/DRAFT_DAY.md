@@ -85,6 +85,8 @@ forgets the draft, the page offers **Start again from your N picks** at once, or
 ## What the PC server can't do
 
 - The phone page: it needs a server both devices can reach.
+- The News button on the pick card: the headlines are kept by the Railway server. Nothing
+  else about the advice changes without it.
 - Anything tied to your account: prep-board notes, your leaguemates' past drafts.
 - Advice if Sleeper is down **and** `Check` never saved a copy of its projections (pick
   odds and the board still work). That is why `Check` is the day before.
