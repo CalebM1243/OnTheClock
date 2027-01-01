@@ -36,6 +36,15 @@ const BASE =
   "https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons/" +
   `${bundle.season}/segments/0/leagues/${bundle.leagueId}`;
 
+/** The one view the capture lacks: the running week's transactions, read since #2049.
+ * Stood in with no moves until the league is captured again. */
+const RUNNING_WEEK: Captured = {
+  path: `?view=mTransactions2&scoringPeriodId=${bundle.period}`,
+  filter: null,
+  status: 200,
+  body: { transactions: [] },
+};
+
 /** A free agents filter without how many it asks for. */
 function anyLimit(filter: string | null): string | null {
   return filter?.replace(/("filterStatus".*?"limit":)\d+/, "$1N") ?? null;
@@ -43,7 +52,7 @@ function anyLimit(filter: string | null): string | null {
 
 /** Run the reader on the captured league; what it sent and any URL the capture lacks. */
 export async function readLeague(
-  requests: readonly Captured[] = bundle.requests,
+  requests: readonly Captured[] = [...bundle.requests, RUNNING_WEEK],
   /** The body as the reader gets it; a test with frozen answers may hand them as they are. */
   given: (body: unknown) => unknown = structuredClone,
 ): Promise<{

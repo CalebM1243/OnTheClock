@@ -154,6 +154,34 @@ describe("startingLineup", () => {
 });
 
 describe("ESPN league pages", () => {
+  const rules = (rosterSettings: unknown, acquisitionSettings: unknown) => {
+    const league = {
+      ...LEAGUE,
+      settings: { ...LEAGUE.settings, rosterSettings, acquisitionSettings },
+    };
+    const made = waiverSnapshot(league, FREE_AGENTS, 3, 2026);
+    expect(made).toHaveProperty("snapshot");
+    return "snapshot" in made ? [made.snapshot.positionLimits, made.snapshot.minimumBid] : [];
+  };
+
+  it("sends the league's position limits and smallest bid", () => {
+    const limits = { "1": 4, "2": 8, "4": 3, "5": -1, "16": 0 };
+    expect(rules({ positionLimits: limits }, { minimumBid: 1 })).toEqual([
+      { "1": 4, "2": 8, "4": 3 },
+      1,
+    ]);
+    expect(rules({}, { minimumBid: 0 })).toEqual([undefined, 0]);
+  });
+
+  it.each([
+    [undefined, undefined],
+    [{ positionLimits: { "1": -1, "2": "8", "3": 31, x: 2 } }, { minimumBid: -1 }],
+    [{ positionLimits: "none" }, { minimumBid: "1" }],
+    [{ positionLimits: { "1": 1e12 } }, { minimumBid: 1e12 }],
+  ])("leaves out limits it can't read (%j, %j) and still sends the league", (roster, money) => {
+    expect(rules(roster, money)).toEqual([undefined, undefined]);
+  });
+
   it("marks the person's own players whose roster spot ESPN has locked", () => {
     const locked = (id: number) => ({
       lineupSlotId: 20,
@@ -440,7 +468,7 @@ function answer(body: unknown, ok = true) {
   return Promise.resolve({ ok, status: ok ? 200 : 500, json: () => Promise.resolve(body) });
 }
 
-function reader(href: string, cookies = `SWID=${ME}`) {
+function reader(href: string, cookies = `SWID=${ME}`, result = () => "sent") {
   const calls: { url: string; headers: Record<string, string> }[] = [];
   const sent: SnapshotMessage[] = [];
   let now = 0;
@@ -455,7 +483,7 @@ function reader(href: string, cookies = `SWID=${ME}`) {
     fetch,
     send: (message) => {
       sent.push(message);
-      return Promise.resolve("sent");
+      return Promise.resolve(result());
     },
     setTimeout: () => 0,
     clearTimeout: () => undefined,
@@ -706,6 +734,19 @@ describe("the worker's side", () => {
     }
   });
 
+  it("ends a season of two-week matchups with the last matchup's last week", () => {
+    const shape = (regular: number, periods: Record<string, number[]>) =>
+      seasonShape({
+        scheduleSettings: { matchupPeriodCount: regular, matchupPeriods: periods },
+      }).regularWeeks;
+    const two = Object.fromEntries(
+      Array.from({ length: 9 }, (_, m) => [String(m + 1), [2 * m + 1, 2 * m + 2]]),
+    );
+    expect(shape(7, two)).toBe(14);
+    // One-week matchups with two-week playoff rounds stay as they were.
+    expect(shape(2, { "1": [1], "2": [2], "3": [3, 4] })).toBe(2);
+  });
+
   it("reads records and the season's shape, and skips odd values", () => {
     expect(recordOf({})).toEqual({});
     expect(
@@ -880,7 +921,11 @@ describe("LeagueReader for the background (known team, no page)", () => {
   });
 
   it("marks only a page's first read of a league as a visit", async () => {
-    const { r, sent, tick } = reader("https://fantasy.espn.com/football/team?leagueId=1249989");
+    const { r, sent, tick } = reader(
+      "https://fantasy.espn.com/football/team?leagueId=1249989",
+      undefined,
+      () => WAIVERS_SENT,
+    );
     await r.check();
     tick(REFRESH_MS + 1);
     await r.check();
@@ -890,6 +935,23 @@ describe("LeagueReader for the background (known team, no page)", () => {
     const bg = background();
     await bg.r.readNow(PAGE);
     expect(bg.sent.every((m) => m.visit === undefined)).toBe(true);
+  });
+
+  it("is still a visit when the page's first read didn't get through", async () => {
+    let answer = "waivers: couldn't reach the server";
+    const { r, sent, tick } = reader(
+      "https://fantasy.espn.com/football/team?leagueId=1249989",
+      undefined,
+      () => answer,
+    );
+    await r.check();
+    answer = WAIVERS_SENT;
+    for (let i = 0; i < 2; i += 1) {
+      tick(REFRESH_MS + 1);
+      await r.check();
+    }
+    const waivers = sent.filter((m) => m.route === undefined);
+    expect(waivers.map((m) => m.visit)).toEqual([true, true, undefined]);
   });
 
   it("is a failure when the server does not take the snapshot", async () => {

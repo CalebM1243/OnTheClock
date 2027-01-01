@@ -1,13 +1,14 @@
 /**
  * The demo page: the real panel and store, fed by the made-up draft in scenario.ts
  * instead of a server. `?state=` picks what it shows first (see the links on the
- * page), `?tab=` the tab, `?frozen=1` stops the clock for still pictures.
+ * page), `?room=1` with the pieces only the panel in a draft room has, `?tab=` the tab, `?frozen=1` stops the clock for still pictures.
  */
-import { render } from "preact";
+import { Fragment, render } from "preact";
 
 import { Position_VALUES, type Position, type Presence } from "../core/api.gen";
 import type { FinderState } from "../core/finder";
 import { DraftStore } from "../core/state";
+import { RoomPieces } from "../extension/room-pieces";
 import { LivePanel } from "../ui/LivePanel";
 import type { TabId } from "../ui/Panel";
 import { PANEL_CSS } from "../ui/styles";
@@ -42,6 +43,8 @@ const state = params.get("state") ?? "mine";
 const tabParam = params.get("tab");
 const tab: TabId =
   tabParam === "odds" || tabParam === "opponents" || tabParam === "report" ? tabParam : "advice";
+/** As in a draft room, with the server's "whom you'd get next" (#3248). */
+const room = params.get("room") === "1";
 const frozen = params.get("frozen") === "1";
 /** `?find=jeff&pos=WR`: the finder already filled in (for stills and the browser tests). */
 const posParam = params.get("pos");
@@ -65,6 +68,47 @@ function checkedThrough(advice: ReturnType<typeof demoMessages>[2]) {
   if (!advice.advice.onTheClock) return advice;
   const inner = { ...advice.advice.advice, orderedBy: "planner" as const };
   return { ...advice, advice: { ...advice.advice, advice: inner } };
+}
+
+/** What waiting costs at each position, as the server sends it with the advice. */
+const WAITS = (
+  [
+    ["QB", 318, 306, 0, 1],
+    ["RB", 228, 172, 0, 2],
+    ["WR", 214, 196, 2, 2],
+    ["TE", 176, 151, 0, 1],
+  ] as const
+).map(([position, best, later, have, spots]) => ({
+  position,
+  now: best,
+  later,
+  have,
+  spots,
+  full: have >= spots,
+}));
+
+/** With what only the room's panel is asked to show here: what waiting costs and, on the
+ * person's turn, whom each of the first three leads to. */
+function forRoom(advice: ReturnType<typeof demoMessages>[2]) {
+  if (!room) return advice;
+  const waited = { ...advice, advice: { ...advice.advice, waiting: WAITS } };
+  if (!advice.advice.onTheClock) return waited;
+  const turn = (pickNo: number, position: Position, name: string, times: number) => ({
+    pickNo,
+    position,
+    runs: 100,
+    times,
+    players: [{ playerId: `demo:${name}`, name, times, nflTeam: null }],
+  });
+  const inner = waited.advice.advice;
+  const nextPicks = inner.options.slice(0, 3).map((option, i) => ({
+    playerId: option.playerId,
+    turns: [
+      i === 1 ? turn(42, "WR", "Mike Evans", 44) : turn(42, "TE", "Harold Fannin", 55 - i),
+      turn(55, "RB", "Rhamondre Stevenson", 34 - i),
+    ],
+  }));
+  return { ...waited, advice: { ...waited.advice, advice: { ...inner, nextPicks } } };
 }
 
 /** The quick answer put one player first; the whole-draft check then put the other
@@ -271,7 +315,8 @@ function feed(): void {
     feedAuction(options);
     return;
   }
-  const [live, availability, advice] = demoMessages(options);
+  const [live, availability, plain] = demoMessages(options);
+  const advice = forRoom(plain);
   const special = SPECIAL_STATES[state];
   if (special !== undefined) {
     special(live, options);
@@ -346,6 +391,8 @@ function drawBoard(): void {
 /** The demo's word on each team (a server keeps this per draft). */
 let said: Readonly<Record<number, Presence>> = {};
 
+const Pieces = room ? RoomPieces : Fragment;
+
 function show(): void {
   const host = document.getElementById("overlay");
   if (host === null) return;
@@ -355,40 +402,55 @@ function show(): void {
   render(
     <>
       <style>{DEMO_FONT_CSS + PANEL_CSS}</style>
-      <LivePanel
-        store={store}
-        slot={slot}
-        collapsed={collapsed}
-        initialTab={tab}
-        initialFinder={finderStart}
-        now={now}
-        onChooseSlot={(chosen) => {
-          slot = chosen;
-          feed();
-          show();
-        }}
-        onRetry={() => {
-          store.dispatch({ kind: "status", status: { phase: "open" } });
-          feed();
-        }}
-        onCollapse={(value) => {
-          collapsed = value;
-          show();
-        }}
-        onOpenSettings={() => undefined}
-        onSayPresence={(team, presence) => {
-          // No server here: keep the word as the server would, and answer at once.
-          said = { ...said, [team]: presence };
-          const teams = Object.entries(said)
-            .filter(([, word]) => word !== "auto")
-            .map(([column, word]) => ({ slot: Number(column), presence: word }));
-          store.dispatch({ kind: "saying", slot: team });
-          store.dispatch({ kind: "said", teams });
-        }}
-      />
+      <Pieces>
+        {" "}
+        <LivePanel
+          waitCosts={room}
+          store={store}
+          slot={slot}
+          collapsed={collapsed}
+          initialTab={tab}
+          initialFinder={finderStart}
+          now={now}
+          onChooseSlot={(chosen) => {
+            slot = chosen;
+            feed();
+            show();
+          }}
+          onRetry={() => {
+            store.dispatch({ kind: "status", status: { phase: "open" } });
+            feed();
+          }}
+          onCollapse={(value) => {
+            collapsed = value;
+            show();
+          }}
+          onOpenSettings={() => undefined}
+          tags={NO_MARKS}
+          saveTag={saved}
+          onSayPresence={(team, presence) => {
+            // No server here: keep the word as the server would, and answer at once.
+            said = { ...said, [team]: presence };
+            const teams = Object.entries(said)
+              .filter(([, word]) => word !== "auto")
+              .map(([column, word]) => ({ slot: Number(column), presence: word }));
+            store.dispatch({ kind: "saying", slot: team });
+            store.dispatch({ kind: "said", teams });
+          }}
+        />
+      </Pieces>{" "}
     </>,
     host,
   );
+}
+
+/** Nothing kept yet; the panel offers stars once it has the tags. */
+const NO_MARKS = new Map<string, never>();
+
+/** No server here: a star is kept as the server would keep it. The same function at every
+ * draw, so the stars hold their state. */
+function saved(): Promise<boolean> {
+  return Promise.resolve(true);
 }
 
 if (state === "connecting") {

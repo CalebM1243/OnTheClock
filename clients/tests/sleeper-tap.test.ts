@@ -239,6 +239,18 @@ describe("news that the draft itself changed (#1213)", () => {
     expect(heard?.news.nominatingSlot).toBe(4);
   });
 
+  it("is not told as a pick as well, though the draft speaks of its pick timer", () => {
+    const page = new Page();
+    installSleeperTap(page, () => page.now);
+    const body = { draft_id: DRAFT, status: "paused", settings: { pick_timer: 90 } };
+    page.open().hear(JSON.stringify([null, null, `draft:${DRAFT}`, "draft_updated", body]));
+    expect(page.posted.filter((p) => readPickSeen(p.message) !== null)).toEqual([]);
+    // (A pick's own copy of the draft still is.)
+    const picked = JSON.stringify([null, null, `draft:${DRAFT}`, "draft_updated_by_pick", body]);
+    page.open().hear(picked);
+    expect(page.posted.filter((p) => readPickSeen(p.message) !== null)).toHaveLength(1);
+  });
+
   it("is passed on by the tap", () => {
     const page = new Page();
     installSleeperTap(page, () => page.now);

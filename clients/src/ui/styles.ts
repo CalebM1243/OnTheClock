@@ -279,8 +279,8 @@ export const PANEL_CSS = `
   .otc-table[data-turn="true"] .otc-head-short { display: inline; }
   .otc-table[data-turn="true"] .otc-head-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .otc-table[data-cols^="options"][data-turn="true"] .otc-row-head { white-space: nowrap; }
-  .otc-table[data-cols="options"][data-turn="true"] :is(.otc-row, .otc-row-head) { grid-template-columns: calc(4px + 12 * var(--otc-u)) minmax(0, 1fr) calc(24px + 28 * var(--otc-u)) calc(24px + 28 * var(--otc-u)); }
-  .otc-table[data-cols="options-plain"][data-turn="true"] :is(.otc-row, .otc-row-head) { grid-template-columns: calc(4px + 12 * var(--otc-u)) minmax(0, 1fr) calc(24px + 28 * var(--otc-u)); }
+  .otc-table[data-cols="options"][data-turn="true"] :is(.otc-row, .otc-row-head) { grid-template-columns: minmax(0, 1fr) calc(24px + 28 * var(--otc-u)) calc(24px + 28 * var(--otc-u)); }
+  .otc-table[data-cols="options-plain"][data-turn="true"] :is(.otc-row, .otc-row-head) { grid-template-columns: minmax(0, 1fr) calc(24px + 28 * var(--otc-u)); }
   .otc-notice[data-turn="true"] { margin-top: 8px; padding-block: 10px; }
   .otc-notice[data-turn="true"] .otc-notice-short { display: inline; flex: 1 1 12em; min-width: 0; }
   .otc-notice[data-turn="true"] .otc-notice-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; flex: none; }
@@ -308,10 +308,9 @@ export const PANEL_CSS = `
 .otc-reasons li::before { content: ""; flex-shrink: 0; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--accent-mark); }
 
 .otc-plan-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.otc-plan-row { display: grid; grid-template-columns: 14px minmax(0, 1fr) 72px; gap: 0 8px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.otc-plan-row { display: grid; grid-template-columns: minmax(0, 1fr) 72px; gap: 0 8px; align-items: start; padding: 10px 0; border-top: 1px solid var(--line-soft); }
 .otc-plan-row:first-child { border-top: 0; padding-top: 0; }
 .otc-plan-row:last-child { padding-bottom: 0; }
-.otc-plan-row > .otc-rank { line-height: 40px; }
 .otc-plan-odds { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-height: 40px; justify-content: center; }
 .otc-plan-odds .otc-chance { width: 100%; }
 .otc-plan-apart { grid-column: 1 / -1; font-size: calc(13 * var(--otc-u)); color: var(--muted); padding-bottom: 8px; }
@@ -330,25 +329,23 @@ export const PANEL_CSS = `
 .otc-row, .otc-row-head { display: grid; gap: 0 10px; align-items: center; padding: 9px 4px; }
 .otc-row { min-height: 60px; border-top: 1px solid var(--line-soft); }
 .otc-row-head { padding: 0 4px 8px; align-items: end; }
-.otc-row-head > :first-child, .otc-table[data-cols^="options"] .otc-row-head > :nth-child(2) { font-size: calc(15 * var(--otc-u)); font-weight: 700; color: var(--soft); }
+.otc-row-head > :first-child { font-size: calc(15 * var(--otc-u)); font-weight: 700; color: var(--soft); }
 .otc-row-head > * { line-height: 1.2; }
-.otc-table[data-cols="options"] .otc-row, .otc-table[data-cols="options"] .otc-row-head { grid-template-columns: calc(4px + 12 * var(--otc-u)) minmax(0, 1fr) calc(28px + 16 * var(--otc-u)) calc(52px + 12 * var(--otc-u)); }
-.otc-table[data-cols="options-plain"] .otc-row, .otc-table[data-cols="options-plain"] .otc-row-head { grid-template-columns: calc(4px + 12 * var(--otc-u)) minmax(0, 1fr) calc(20px + 20 * var(--otc-u)); }
+.otc-table[data-cols="options"] .otc-row, .otc-table[data-cols="options"] .otc-row-head { grid-template-columns: minmax(0, 1fr) calc(28px + 16 * var(--otc-u)) calc(52px + 12 * var(--otc-u)); }
+.otc-table[data-cols="options-plain"] .otc-row, .otc-table[data-cols="options-plain"] .otc-row-head { grid-template-columns: minmax(0, 1fr) calc(20px + 20 * var(--otc-u)); }
 .otc-table[data-cols="odds"] .otc-row, .otc-table[data-cols="odds"] .otc-row-head { grid-template-columns: minmax(0, 1fr) calc(16px + 20 * var(--otc-u)) calc(34px + 26 * var(--otc-u)) calc(34px + 26 * var(--otc-u)); }
 .otc-table[data-cols="odds-one"] .otc-row, .otc-table[data-cols="odds-one"] .otc-row-head { grid-template-columns: minmax(0, 1fr) calc(24px + 20 * var(--otc-u)) calc(54px + 30 * var(--otc-u)); }
 .otc-table[data-cols="auction"] .otc-row, .otc-table[data-cols="auction"] .otc-row-head { grid-template-columns: minmax(0, 1fr) calc(24px + 24 * var(--otc-u)) calc(34px + 30 * var(--otc-u)); }
 /* Large text: the player takes the whole line, his numbers stand under it with their headings. */
 .otc-table { container-type: inline-size; }
 @container (max-width: 16em) {
-  .otc-table[data-cols^="options"] > * > :nth-child(2) { grid-column: 2 / -1; }
-  .otc-table:not([data-cols^="options"]) > * > :nth-child(1) { grid-column: 1 / -1; }
-  .otc-table:not([data-cols^="options"]) > * > :nth-child(2) { grid-column: 2; }
+  .otc-table > * > :nth-child(1) { grid-column: 1 / -1; }
+  .otc-table > * > :nth-child(2) { grid-column: 2; }
   .otc-table > * > :nth-child(3) { grid-column: 3; }
-  .otc-table[data-cols="options"] > * > :nth-child(4) { grid-column: 4; }
 }
 .otc-right, .otc-row-head > :last-child:not(:first-child) { text-align: right; }
 .otc-table[data-cols^="options"] .otc-row { align-items: start; }
-.otc-table[data-cols^="options"] .otc-row > [role="cell"]:not(:nth-child(2)) { min-height: 40px; display: flex; align-items: center; }
+.otc-table[data-cols^="options"] .otc-row > [role="cell"]:not(:first-child) { min-height: 40px; display: flex; align-items: center; }
 .otc-table[data-cols^="options"] .otc-row > .otc-right { justify-content: flex-end; }
 .otc-table[data-cols^="options"] .otc-row > [role="cell"] > .otc-chance { flex: 1 1 auto; }
 .otc-money { font-family: var(--ot-font-head, inherit); font-size: calc(20 * var(--otc-u)); font-weight: 700; color: var(--text); }
@@ -412,7 +409,6 @@ export const PANEL_CSS = `
 .otc-nominate { display: flex; flex-direction: column; gap: 4px; padding: 0 4px; }
 .otc-nominate h3 { margin: 0; font-size: calc(20 * var(--otc-u)); font-weight: 700; line-height: 1.15; }
 .otc-nominate p { margin: 0 0 8px; font-size: calc(13 * var(--otc-u)); line-height: 1.35; color: var(--muted); }
-.otc-rank { font-size: calc(13 * var(--otc-u)); color: var(--faint); }
 .otc-player { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 40px; }
 .otc-player-text { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .otc-sofar { font-size: calc(13 * var(--otc-u)); font-weight: 600; color: var(--muted); }
@@ -455,6 +451,7 @@ export const PANEL_CSS = `
    one line on the Advice tab. */
 .otc-starred { display: flex; align-items: center; gap: 2px; min-width: 0; }
 .otc-starred > .otc-player { flex: 1 1 auto; }
+.otc-starred .otc-player-name { -webkit-line-clamp: 3; }
 ${STAR_CSS}
 .otc-star { width: 36px; height: 40px; margin-right: -6px; border-radius: 10px; color: var(--muted); }
 .otc-star:hover { color: var(--text); }
@@ -463,6 +460,15 @@ ${STAR_CSS}
 .otc-star[data-failed="true"] { color: var(--bad); }
 /* The narrowest phones with two chance columns: the name needs the picture's room more than the picture does. */
 @container (max-width: 21em) { .otc-table[data-cols="odds"] .otc-starred .op-lead { display: none; } }
+/* The tightest panel beside a draft room: the name and its star need the usual pick's place too. Under 16em the numbers stand under the name (above), one place further left. */
+@container (max-width: 17.5em) {
+  .otc-table[data-cols="odds"]:has(.otc-star) :is(.otc-row, .otc-row-head) { grid-template-columns: minmax(0, 1fr) calc(34px + 26 * var(--otc-u)) calc(34px + 26 * var(--otc-u)); }
+  .otc-table[data-cols="odds"]:has(.otc-star) > * > :nth-child(2) { display: none; }
+}
+@container (max-width: 16em) {
+  .otc-table[data-cols="odds"]:has(.otc-star) > * > :nth-child(3) { grid-column: 2; }
+  .otc-table[data-cols="odds"]:has(.otc-star) > * > :nth-child(4) { grid-column: 3; }
+}
 .otc-star:focus-visible, .otc-mine-line:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .otc-going { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 10px 4px 2px; font-size: calc(13 * var(--otc-u)); line-height: 1.4; color: var(--muted); }
 .otc-going-head { font-weight: 600; }
@@ -488,17 +494,15 @@ ${STAR_CSS}
 .otc-wait-row small:empty { display: none; }
 .otc-wait-note, .otc-waitline { margin: 4px 0 0; color: var(--muted); }
 .otc-waitline { padding: 0 var(--ot-space-3) var(--ot-space-2); font-size: calc(13 * var(--otc-u)); }
-/* A phone starts with one row: each position and its drop, so the players stay on screen. */
-@media (max-width: 600px) {
-.otc-wait { margin-top: 0; gap: 0; }
+@media (max-width: 600px) { .otc-wait { margin-top: 0; gap: 0; } }
+/* Folded, where the panel is narrow: one row, each position and its drop, so the players stay on screen. */
 .otc-wait-show { align-self: flex-end; margin-block: 0; }
-.otc-wait[data-open="false"] { flex-direction: row; align-items: center; }
+.otc-wait[data-open="false"] { margin-top: 0; gap: 0; flex-direction: row; align-items: center; }
 .otc-wait[data-open="false"] .otc-wait-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .otc-wait[data-open="false"] ul { display: flex; flex: 1; min-width: 0; gap: 4px; margin: 0; overflow-x: auto; scrollbar-width: none; }
 .otc-wait[data-open="false"] li { flex: 1 0 auto; }
 .otc-wait[data-open="false"] .otc-wait-row { display: flex; justify-content: center; gap: 4px; }
 .otc-wait[data-open="false"] :is(.otc-wait-bars, .otc-wait-num, .otc-wait-row small, .otc-wait-note) { display: none; }
-}
 .otc-find-mine { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-right: 6px; }
 .otc-find-mine[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .otc-find-mine svg { width: 14px; height: 14px; fill: none; }

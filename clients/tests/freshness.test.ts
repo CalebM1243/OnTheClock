@@ -40,6 +40,7 @@ import {
   remoteSource,
   type FreshnessDeps,
 } from "../src/extension/freshness";
+import { DEFAULT_SERVER_URL, serverFor } from "../src/extension/settings";
 import {
   AUTH_PROBLEM,
   ENABLED_KEY,
@@ -165,6 +166,11 @@ describe("the source fingerprint", () => {
         stdio: "ignore",
       });
       expect(readFileSync(join(out, "background.js"), "utf8")).toContain(sourceFingerprint(root));
+      // Pictures in ESPN's room alone (#2810): the Sleeper script holds no picture address.
+      const script = (name: string): string => readFileSync(join(out, name), "utf8");
+      expect(script("content.js")).not.toMatch(/espncdn|sleepercdn/);
+      expect(script("espn.js")).toContain("https://a.espncdn.com");
+      expect(script("espn.js")).not.toContain("sleepercdn");
       execFileSync("node", ["scripts/build-extension.mjs", "--store", "--out", out], {
         cwd: root,
         stdio: "ignore",
@@ -565,6 +571,12 @@ describe("what the worker asks the server", () => {
     const fetchFn = vi.fn();
     expect(await fetchAccessStatus({ ...ok, token: "" }, fetchFn)).toBe(NO_KEY);
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it("knows that nobody is signed in on Handcuff's own server, so nothing was refused", async () => {
+    const signedOut = serverFor({ serverUrl: DEFAULT_SERVER_URL, token: "" });
+    const server = signedOut.ok ? { ...signedOut, token: "" } : signedOut;
+    expect(await fetchAccessStatus(server, vi.fn())).toBe(NO_KEY);
   });
 
   it("ignores a fingerprint in a failed answer", async () => {

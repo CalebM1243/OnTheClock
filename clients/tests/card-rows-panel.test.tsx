@@ -18,18 +18,19 @@ function show(far: readonly number[], unknown: readonly number[] = []) {
     option.stays = far.includes(i) ? 1 : 0.5;
   });
   const view = buildView({ ...state, advice }, 7, NOW);
+  rankOf = new Map(view.advice.listed.map((row) => [row.name, row.rank]));
   render(<Panel view={view} onChooseSlot={() => undefined} onRetry={() => undefined} />);
 }
 
 const table = (): HTMLElement => screen.getByRole("table", { name: "Other options" });
-const ranks = (): number[] =>
-  within(table())
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) => Number(row.querySelector(".otc-rank")?.textContent));
+/** Each row's rank, looked up by the name in it: the rows draw no number (issue #2804). */
+let rankOf = new Map<string, number>();
+const rank = (row: Element | null): number =>
+  rankOf.get(row?.querySelector(".otc-player-name")?.getAttribute("title") ?? "") ?? 0;
+const ranks = (): number[] => within(table()).getAllByRole("row").slice(1).map(rank);
 
 describe("rows that wait under Show more", () => {
-  it("gives their places to the next rows and keeps every number", () => {
+  it("gives their places to the next rows and keeps every true rank", () => {
     show([2, 3]);
     expect(ranks()).toEqual([2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
   });
@@ -38,7 +39,7 @@ describe("rows that wait under Show more", () => {
     show([2, 3]);
     fireEvent.click(screen.getByRole("button", { name: "Show more" }));
     expect(ranks()).toEqual(ranks().map((_, i) => i + 2));
-    expect(document.activeElement?.querySelector(".otc-rank")?.textContent).toBe("3");
+    expect(rank(document.activeElement)).toBe(3);
     expect(screen.queryByRole("button", { name: "Show more" })).toBeNull();
   });
 

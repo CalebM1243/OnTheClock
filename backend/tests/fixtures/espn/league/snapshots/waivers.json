@@ -33,6 +33,15 @@
  },
  "faabBudget": null,
  "faabSpent": 0,
+ "positionLimits": {
+  "1": 4,
+  "2": 8,
+  "3": 8,
+  "4": 3,
+  "5": 3,
+  "16": 3
+ },
+ "minimumBid": 1,
  "teams": [
   {
    "id": 1,

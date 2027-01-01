@@ -14,8 +14,9 @@
 //
 // --webstore is the store build as the Chrome Web Store takes it
 // (`npm run package:webstore`): no "key" (the store gives the item its own id and
-// refuses a manifest with one) and the localhost addresses, which only a developer's
-// own server uses, asked for when needed instead of at install (see webstore.mjs).
+// refuses a manifest with one), no host it could ask for but ESPN's data host (only for
+// keeping leagues current with no tab open), and a settings page with no server address
+// (see webstore.mjs and src/extension/store-page.ts).
 //
 // A content script and a service worker are each one classic script file, so each
 // entry is bundled alone (Vite's library mode, one build per entry).
@@ -74,7 +75,8 @@ for (const [name, entry, format] of [
             __OTC_DEV_BUILD__: JSON.stringify(buildId),
             __OTC_SOURCE__: JSON.stringify(sourceId),
             __OTC_EXT__: JSON.stringify(extensionId),
-            // The extension never shows player pictures: their addresses are built out.
+            __OTC_WEBSTORE__: JSON.stringify(webstore),
+            // The players' picture addresses are built out; ESPN's room adds ESPN's own (#2810).
             __OTC_NO_PICTURES__: "true",
         },
         build: {
@@ -106,6 +108,9 @@ for (const size of ICON_SIZES)
 mkdirSync(`${out}/fonts`, { recursive: true });
 for (const file of ["OFL.txt", "barlow-condensed-600-v1.woff2", "barlow-condensed-700-v1.woff2"])
     copyFileSync(`${source}/../dashboard/public/fonts/${file}`, `${out}/fonts/${file}`);
+// The settings page's Google button, in Google's font as their rules ask.
+for (const file of ["OFL-google-sans.txt", "google-sans-500-signin-v1.woff2"])
+    copyFileSync(`${source}/fonts/${file}`, `${out}/fonts/${file}`);
 const page = readFileSync(`${source}/options.html`, "utf8");
 if (!page.includes('src="./options.ts"'))
     throw new Error("options.html no longer loads ./options.ts");

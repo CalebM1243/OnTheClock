@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 import { sourceFingerprint } from "../../scripts/source-fingerprint.mjs";
+import { agreeFirst } from "./agreed.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const WAIT = 20_000;
@@ -93,6 +94,7 @@ async function main() {
             context.pages().find((page) => page.url().endsWith("/options.html")),
         );
         await welcome.waitForLoadState();
+        await agreeFirst(worker);
         await worker.evaluate(
             ([url, token, builtAs]) =>
                 globalThis.chrome.storage.local.set({

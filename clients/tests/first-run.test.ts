@@ -49,7 +49,7 @@ describe("checking the setup", () => {
     const d = rig(200, 200, { account: "jake", version: "0.1.0" });
     expect(await checkSetup(d, DEFAULT_SERVER_URL, ` ${KEY} `, false)).toEqual({
       kind: "good",
-      text: "Ready. Connected as jake. Open a draft room to see the panel, or in the season your ESPN league page (Sleeper: the website).",
+      text: "Ready, jake. Now open your ESPN league, or your draft room.",
       ready: true,
     });
     expect(d.calls).toEqual([
@@ -61,14 +61,14 @@ describe("checking the setup", () => {
   it("is ready without an account name for the shared token", async () => {
     const result = await checkSetup(rig(200, 200, { account: null }), "", KEY, false);
     expect(result).toMatchObject({ kind: "good", ready: true });
-    expect(result.text).toMatch(/^Ready\. The server answered and let you in/);
+    expect(result.text).toMatch(/^Ready\. Now open your ESPN league/);
   });
 
   it("asks for a sign-in on Handcuff's own server before asking it anything else", async () => {
     const d = rig(200);
     const result = await checkSetup(d, DEFAULT_SERVER_URL, "  ", false);
     expect(result).toMatchObject({ kind: "bad", ready: false });
-    expect(result.text).toMatch(/not signed in yet/);
+    expect(result.text).toMatch(/sign in with Google in step 1 first/);
     expect(d.calls).toHaveLength(1);
   });
 
@@ -81,7 +81,12 @@ describe("checking the setup", () => {
   it.each<[string, string, boolean, RegExp]>([
     ["a wrong key", KEY, false, /didn't accept that access key\. Check you copied all of it/],
     ["something that is not a key", "hunter2", false, /Access keys start with otc_/],
-    ["an ended sign-in", `ots_${"s".repeat(43)}`, true, /sign-in has ended.*sign in again/],
+    [
+      "an ended sign-in",
+      `ots_${"s".repeat(43)}`,
+      true,
+      /^Your sign-in has ended\. Sign in again\.$/,
+    ],
   ])("says what to do about %s", async (_name, key, signedIn, expected) => {
     for (const status of [401, 403]) {
       const result = await checkSetup(rig(200, status), DEFAULT_SERVER_URL, key, signedIn);
@@ -91,9 +96,9 @@ describe("checking the setup", () => {
   });
 
   it.each<[string, number | Error, number | Error, RegExp]>([
-    ["no network", new Error("offline"), 200, /Can't reach the server\. Check this computer's/],
+    ["no network", new Error("offline"), 200, /We can't connect\. Check your internet/],
     ["a server in trouble", 502, 200, /having trouble \(error 502\)/],
-    ["the key check failing", 200, new Error("reset"), /Can't reach the server/],
+    ["the key check failing", 200, new Error("reset"), /We can't connect/],
     ["too many tries", 200, 429, /Too many tries.*Wait a minute/],
     ["a server that lets nobody in", 200, 503, /isn't letting anyone in yet/],
     ["an unexpected answer", 200, 500, /having trouble \(error 500\)/],
@@ -117,7 +122,7 @@ describe("checking the setup", () => {
           ? answer(200)
           : { ok: true, status: 200, json: () => Promise.reject(new Error("not json")) },
       );
-    expect((await checkSetup(d, DEFAULT_SERVER_URL, KEY, false)).text).toMatch(/let you in/);
+    expect((await checkSetup(d, DEFAULT_SERVER_URL, KEY, false)).text).toMatch(/^Ready\. Now open/);
   });
 
   it("refuses an address it would never use, without asking anything", async () => {
@@ -248,7 +253,7 @@ describe("a server without Sign in with Google", () => {
   it("still offers Google when the server has it or can't tell", async () => {
     for (const google of [true, null]) {
       const result = await checkSetup(rig(200), DEFAULT_SERVER_URL, "", false, google);
-      expect(result.text).toMatch(/Sign in with Google above/);
+      expect(result.text).toMatch(/sign in with Google in step 1/);
     }
   });
 

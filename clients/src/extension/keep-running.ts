@@ -1,5 +1,5 @@
 /**
- * The settings page's switch "Keep my ESPN leagues current when Chrome is closed".
+ * The settings page's switch "Also when no Chrome window is open".
  *
  * Chrome's `background` permission makes Chrome start when the person signs in to the
  * computer and keep running, with no window, in the tray; the background reads of
@@ -37,7 +37,10 @@ export async function isOn(deps: KeepRunningDeps): Promise<boolean> {
 }
 
 /** Turn on: ask Chrome. "No" (or an error) leaves it off, with a line saying so. */
-export async function turnOn(deps: KeepRunningDeps): Promise<KeepRunningResult> {
+export async function turnOn(
+  deps: KeepRunningDeps,
+  denied = DENIED_TEXT,
+): Promise<KeepRunningResult> {
   // The request comes first, with nothing awaited before it: Chrome wants the click.
   const asked = deps.request().then(
     (granted) => ({ granted, failed: false }),
@@ -45,7 +48,7 @@ export async function turnOn(deps: KeepRunningDeps): Promise<KeepRunningResult> 
   );
   const { granted, failed } = await asked;
   if (granted) return { on: true, message: "" };
-  return { on: await isOn(deps), message: failed ? FAILED_TEXT : DENIED_TEXT };
+  return { on: await isOn(deps), message: failed ? FAILED_TEXT : denied };
 }
 
 /** Turn off: give the permission back. If Chrome keeps it, the switch stays on. */
