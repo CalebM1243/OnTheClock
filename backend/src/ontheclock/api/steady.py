@@ -20,7 +20,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.seasons import obj
@@ -388,13 +388,22 @@ async def espn_steady(
     calendar = await _calendar(service)
     under_way = calendar is None or calendar.under_way
     # Out of season the league is read for its scoring alone, so an old read will do.
-    kept, snapshot = await _espn_kept(request, league_id, finished_ok=not under_way)
+    try:
+        kept, snapshot = await _espn_kept(request, league_id, finished_ok=not under_way)
+    except HTTPException as error:
+        if error.status_code != 409:
+            raise
+        # The league's season is over with the NFL's still on: its scoring, and no owners.
+        kept, snapshot = await _espn_kept(request, league_id, finished_ok=True)
+        stats = await _season(service, calendar, _nearest(league_scoring_of(snapshot))[0])
+    else:
+        stats = None
     scoring, counted_in = _nearest(league_scoring_of(snapshot))
     seasons, listed = await _seasons(request, calendar, position, season, scoring, counted_in)
     turns = turns_of(request.app)
     caller = _caller_key(request)
-    if not under_way:
-        return await turns.run(caller, _answer, None, position, listed, seasons)
+    if not under_way or stats is not None:
+        return await turns.run(caller, _answer, stats, position, listed, seasons)
     games = await lines.week(kept.season, kept.period)
     byes = await lines.byes(kept.season)
     read = await _espn_read(request, service, kept)
