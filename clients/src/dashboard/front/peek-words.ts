@@ -58,6 +58,11 @@ export function placeLine(facts: SeasonFacts): string {
   return `${ordinal(facts.place)} of ${facts.teams}`;
 }
 
+/** A guillotine league has no wins or places: only who is still in. */
+export function choppedLine(chopped: { readonly outWeek: number | null }): string {
+  return chopped.outWeek === null ? "Still in" : `Out in week ${chopped.outWeek}`;
+}
+
 export function pointsLine(facts: SeasonFacts): string {
   const rank = facts.pointsRank === 1 ? "the most" : `${ordinal(facts.pointsRank)} most`;
   return `${points(facts.points)} points, ${rank} in the league.`;
@@ -117,11 +122,15 @@ export function bestLine(best: WeekFact, topScores: number): string {
 export function chartLabel(weeks: readonly WeekFact[]): string {
   const played = weeks.filter((week) => week.result !== null);
   const won = played.filter((week) => week.result === "won").length;
-  return `Your score each week, ${weeks.length} weeks. Won ${won} of ${played.length}.`;
+  const results = played.length === 0 ? "" : ` Won ${won} of ${played.length}.`;
+  return `Your score each week, ${weeks.length} weeks.${results}`;
 }
 
 /** Green and red look alike to some eyes: the line above or below the bar says it too. */
 export const CHART_KEY = "Bars are your score, green for a win. The line is your opponent's.";
+
+/** For weeks without an opponent (a guillotine league): no colors or line to explain. */
+export const SCORES_KEY = "Bars are your score each week.";
 
 export function weekTitle(week: WeekFact): string {
   const versus = week.against === null ? "" : `, ${week.result} against ${points(week.against)}`;

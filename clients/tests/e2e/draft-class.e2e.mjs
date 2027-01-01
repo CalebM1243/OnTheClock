@@ -101,6 +101,15 @@ try {
         await teammate.click();
         await page.getByRole("dialog").waitFor();
         check(true, `${name}: a teammate's name opens his page`);
+        // With no class to show, a phone draws the page's title over the words that say so.
+        await page.unroute("**/api/**");
+        await page.route("**/api/**", (route) =>
+            route.fulfill({ json: { year: null, years: [], players: [] } }),
+        );
+        await page.reload();
+        await page.getByText("isn't read yet").waitFor();
+        const title = await page.getByRole("heading", { level: 1 }).boundingBox();
+        check(title.height > 20, `${name}: an unread class keeps its title`);
         await context.close();
     }
     console.log("e2e: passed");

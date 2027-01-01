@@ -273,6 +273,8 @@ def espn_practice_context(
             read.league_kind is LeagueKind.KEEPER or bool(keeper_picks(league))
         )
         left_out.traded_picks = bool(read.traded_picks) and not carry
+        listed = {(pick_no, espn_id) for pick_no, _, espn_id, _ in keeper_picks(league)}
+        left_out.unread_keepers = max(0, len(listed) - len(keepers)) if carry else 0
     ids = sorted(m.platform_id for m in read.managers)
     if len(ids) < MIN_TEAMS:
         raise LeagueNotUsableError("this league's teams can't be read")

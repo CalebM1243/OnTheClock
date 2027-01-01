@@ -48,6 +48,7 @@ class Fakes:
     def __init__(self, store: PushStore) -> None:
         self.store = store
         self.slate: int | None = 6
+        self.done: int | None = None
         self.facts: Weekly | None = Weekly(2027, 5, "Alpha escapes Beta")
         self.sent: list[dict[str, str]] = []
         self.outcome = Delivery.SENT
@@ -56,6 +57,9 @@ class Fakes:
 
     async def upcoming(self) -> Slate | None:
         return None if self.slate is None else Slate(2027, self.slate, {})
+
+    async def ended(self) -> Slate | None:
+        return None if self.done is None else Slate(2027, self.done, {})
 
     async def read(self, account: int, league: League) -> Weekly | None:
         self.reads.append((account, current_turn()))
@@ -112,6 +116,16 @@ async def test_once_on_tuesday_from_nine_in_every_zone(store: PushStore, zone: s
     assert fakes.sent[0]["title"] == "Alpha escapes Beta"
     assert fakes.sent[0]["body"] == "Week 5 recap is ready."
     assert fakes.sent[0]["url"] == "/app/league/#week-recap/sleeper/1/jo"
+
+
+async def test_the_seasons_last_week_gets_its_recap(store: PushStore) -> None:
+    zone = "America/Chicago"
+    on(store, zone)
+    fakes = Fakes(store)
+    fakes.slate, fakes.done = None, 19
+    fakes.facts = Weekly(2027, 18, "Champions")
+    assert await run(fakes, at(zone, 14, 8), at(zone, 14, 12)) == [at(zone, 14, 9)]
+    assert fakes.sent[0]["body"] == "Week 18 recap is ready."
 
 
 async def test_not_before_the_week_is_finished(store: PushStore) -> None:

@@ -92,6 +92,7 @@ def test_a_season_of_odd_digits_is_no_nfl_state() -> None:
         check_state({"season": "²⁰²⁶", "season_type": "regular", "week": 3})
 
 
+@pytest.mark.rule
 def test_no_new_isdigit_checks() -> None:
     found = {
         path.relative_to(SRC).as_posix()

@@ -12,6 +12,8 @@ from ontheclock import privacy
 from ontheclock.prediction.corpus import UserHasher
 from ontheclock.privacy import ExclusionList
 
+pytestmark = pytest.mark.rule
+
 ANNA, BEN = "800000000000000001", "800000000000000002"
 
 

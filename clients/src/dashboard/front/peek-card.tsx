@@ -149,7 +149,7 @@ function Weeks(props: { readonly weeks: readonly WeekFact[] }): JSX.Element | nu
         ))}
       </div>
       <p class="otp-key" aria-hidden="true">
-        {words.CHART_KEY}
+        {weeks.some((week) => week.against !== null) ? words.CHART_KEY : words.SCORES_KEY}
       </p>
     </>
   );
@@ -212,11 +212,17 @@ function Season(props: {
         <Disc team={facts.me} />
         <p>
           <small>{facts.me.name}</small>
-          <strong>{words.placeLine(facts)}</strong>
+          <strong>
+            {facts.chopped === null ? words.placeLine(facts) : words.choppedLine(facts.chopped)}
+          </strong>
         </p>
         <p class="otp-record">
-          <small>Record</small>
-          <strong>{words.record(facts.wins, facts.losses, facts.ties)}</strong>
+          <small>{facts.chopped === null ? "Record" : "Teams left"}</small>
+          <strong>
+            {facts.chopped === null
+              ? words.record(facts.wins, facts.losses, facts.ties)
+              : `${facts.chopped.left} of ${facts.teams}`}
+          </strong>
         </p>
       </div>
       {facts.champion && <p class="otp-champion">League champion</p>}

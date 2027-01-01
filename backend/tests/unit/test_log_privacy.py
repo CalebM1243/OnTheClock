@@ -14,6 +14,8 @@ from ontheclock.config import Settings
 from ontheclock.log_privacy import RedactLogLines, redact, redact_server_logs
 from ontheclock.main import create_app
 
+pytestmark = pytest.mark.rule
+
 SLEEPER_DRAFT = "1180123456789012345"
 SLEEPER_LEAGUE = "1179000000000000001"
 ESPN_LEAGUE = "24681357"
