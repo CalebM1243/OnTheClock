@@ -58,6 +58,11 @@ export function placeLine(facts: SeasonFacts): string {
   return `${ordinal(facts.place)} of ${facts.teams}`;
 }
 
+/** A guillotine league has no wins or places: only who is still in. */
+export function choppedLine(chopped: { readonly outWeek: number | null }): string {
+  return chopped.outWeek === null ? "Still in" : `Out in week ${chopped.outWeek}`;
+}
+
 export function pointsLine(facts: SeasonFacts): string {
   const rank = facts.pointsRank === 1 ? "the most" : `${ordinal(facts.pointsRank)} most`;
   return `${points(facts.points)} points, ${rank} in the league.`;

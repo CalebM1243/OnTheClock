@@ -131,6 +131,18 @@ describe("See your league", () => {
     expect(screen.getByText("the way in")).toBeTruthy();
   });
 
+  it("shows who is still in for a guillotine league, not a record of 0-0", async () => {
+    const made = world({
+      [`/user/${ME}/leagues/nfl/2026`]: [league({ settings: { type: 3, last_scored_leg: 5 } })],
+    });
+    box(made);
+    ask("me_myself");
+    expect(await screen.findByText("Still in")).toBeTruthy();
+    expect(screen.getByText("Teams left")).toBeTruthy();
+    expect(screen.getByText("4 of 4")).toBeTruthy();
+    expect(screen.queryByText("Record")).toBeNull();
+  });
+
   it("asks only Sleeper, and never our own server", async () => {
     const made = world();
     const ours = vi.fn();

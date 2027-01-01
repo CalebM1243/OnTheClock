@@ -138,6 +138,23 @@ describe("a season's facts", () => {
     expect(bench?.leagueAverage).toBeCloseTo((75.5 + 44 + 20 + 20) / 4, 6);
   });
 
+  it("says who is still in a guillotine league, which has no record", async () => {
+    const cut = rosters().map((roster, at) => {
+      const settings = roster.settings as Record<string, number>;
+      return at < 2 ? roster : { ...roster, settings: { ...settings, eliminated: at + 1 } };
+    });
+    const made = {
+      [leaguesAt]: [league({ settings: { type: 3, last_scored_leg: 5 } })],
+      [`/league/${LEAGUE}/rosters`]: cut,
+    };
+    const { data, state } = await read(made);
+    expect(seasonFacts(data, state, ME)?.chopped).toEqual({ outWeek: null, left: 2 });
+    const third = "999999999999999992";
+    expect(seasonFacts(data, state, third)?.chopped).toEqual({ outWeek: 3, left: 2 });
+    const plain = await read();
+    expect(seasonFacts(plain.data, plain.state, ME)?.chopped).toBeNull();
+  });
+
   it("says nothing of the bench in best ball, or where Sleeper does not count it", async () => {
     const bestBall = await read({
       [leaguesAt]: [
