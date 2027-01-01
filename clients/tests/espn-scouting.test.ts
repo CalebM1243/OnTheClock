@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Digest } from "../src/core/espn";
 import {
   LeagueReader,
+  PRACTICE_SENT,
   SCOUTING_SENT,
   sendSnapshot,
   snapshotMessage,
@@ -96,7 +97,10 @@ describe("readScouting", () => {
 });
 
 describe("the reader sends past drafts to the scouting report", () => {
-  function run(reply: () => string) {
+  function run(
+    reply: () => string,
+    { period = 1, practice = PRACTICE_SENT }: { period?: number; practice?: string } = {},
+  ) {
     const urls: string[] = [];
     const sent: SnapshotMessage[] = [];
     let now = 0;
@@ -104,7 +108,7 @@ describe("the reader sends past drafts to the scouting report", () => {
     // Enough of a league for the waivers read that comes first.
     const current = {
       ...drafted,
-      scoringPeriodId: 1,
+      scoringPeriodId: period,
       settings: { ...drafted.settings, rosterSettings: { lineupSlotCounts: { "2": 1 } } },
       teams: drafted.teams.map((t) => ({ ...t, roster: { entries: [] } })),
     };
@@ -123,6 +127,7 @@ describe("the reader sends past drafts to the scouting report", () => {
       fetch,
       send: (m) => {
         sent.push(m);
+        if (m.route === "practice") return Promise.resolve(practice);
         return Promise.resolve(m.route === "scouting" ? reply() : "other");
       },
       setTimeout: () => 0,
@@ -136,6 +141,21 @@ describe("the reader sends past drafts to the scouting report", () => {
     const espnReads = () => urls.filter((u) => u.includes("view=mTeam&view=mDraftDetail")).length;
     return { reader, sent, espnReads, tick: (ms: number) => (now += ms) };
   }
+
+  it("sends them before ESPN has a week, when there is no weekly part (#2436)", async () => {
+    const { reader, sent } = run(() => SCOUTING_SENT, { period: 0 });
+    await reader.check();
+    expect(reader.outcome).toBe("waivers: no current week in the league");
+    expect(reader.scoutingOutcome).toBe(SCOUTING_SENT);
+    expect(sent.map((m) => m.route)).toEqual(["practice", "scouting"]);
+  });
+
+  it("reads no past drafts with no week when the server didn't take the league", async () => {
+    const practice = "practice: the server answered 500";
+    const { reader, sent } = run(() => SCOUTING_SENT, { period: 0, practice });
+    await reader.check();
+    expect(sent.map((m) => m.route)).toEqual(["practice"]);
+  });
 
   it("reads ESPN again only after six hours, and sends the kept drafts in between", async () => {
     const { reader, sent, espnReads, tick } = run(() => SCOUTING_SENT);
