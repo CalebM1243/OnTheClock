@@ -15,7 +15,7 @@ from ontheclock.rivalry.compute import Game
 from ontheclock.story import preview as words
 from tests.conftest import FakeSleeperAPI
 from tests.unit.test_lineup_api import _api, _matchups
-from tests.unit.test_trades_api import LEAGUE, ROUTE, league
+from tests.unit.test_trades_api import LEAGUE, PROJECTED, ROUTE, league
 
 __all__ = ["league"]  # the Sleeper fixture, used by name
 
@@ -116,6 +116,23 @@ def test_the_route_tells_my_matchup(league: FakeSleeperAPI) -> None:
     assert body["sentences"][0].startswith(("Mine has", "It is close"))
     assert [p["position"] for p in body["positions"]][:2] == ["QB", "RB"]
     assert body["swapOpen"] is True
+
+
+def test_a_doubtful_starter_counts_as_on_the_lineup_page(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The preview's expected score is the one its win chance was made from."""
+    monkeypatch.setitem(next(r for r in PROJECTED if r["player_id"] == "r1")["player"],
+                        "injury_status", "Questionable")  # fmt: skip
+    league.responses[f"/league/{LEAGUE}/matchups/9"] = _matchups(
+        ["q1", "r1", "w1", "0"], ["q2", "r2", "w2", "0"]
+    )
+    _, body = _read()
+    with _api() as api:
+        lineup = api.get(f"{ROUTE}/lineup", params={"user": "me_user"}).json()
+    (back,) = [s["player"] for s in lineup["best"] if s["slot"] == "RB"]
+    assert back["counted"] < back["projected"]
+    assert sum(p["mine"] for p in body["positions"]) == pytest.approx(lineup["pointsSet"], abs=0.11)
 
 
 def test_a_week_without_an_opponent(league: FakeSleeperAPI) -> None:
