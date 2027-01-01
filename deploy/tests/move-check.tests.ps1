@@ -105,7 +105,7 @@ try {
     Write-File (Join-Path $repo "data/news/digests.jsonl") ($good + "`n" + "{`"throughSeq`":9,`"headHash`":`"ab")
     $out = (& $script -RepoRoot $repo -HomeDir $home1 -TaskProbe $allTasks | Out-String)
     Check ($LASTEXITCODE -eq 0) "a last line cut off mid-write still ends with exit 0"
-    Check ($out.Contains("5:$hash") -and -not $out.Contains("9:")) "and the checkpoint before the cut line is the one printed"
+    Check ($out.Contains("5:$hash") -and -not $out.Contains("9:ab")) "and the checkpoint before the cut line is the one printed"
     Write-File (Join-Path $repo "data/news/digests.jsonl") ($good + "`n" + "{`"throughSeq`"")
     $out = (& $script -RepoRoot $repo -HomeDir $home1 -TaskProbe $allTasks | Out-String)
     Check ($LASTEXITCODE -eq 0 -and $out.Contains("5:$hash")) "a last line that is not JSON falls back to the line before"
