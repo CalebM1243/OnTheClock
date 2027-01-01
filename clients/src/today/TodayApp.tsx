@@ -243,6 +243,18 @@ function Changes(props: {
   );
 }
 
+/** The filters, where there is anything to filter. */
+function Filters({
+  rows,
+  read,
+  ...picks
+}: Parameters<typeof Picks>[0] & {
+  readonly rows: number;
+  readonly read: Read | null;
+}): JSX.Element | null {
+  return rows + (read?.headlines.length ?? 0) > 0 ? <Picks {...picks} /> : null;
+}
+
 /** One day: what changed, and under it the headlines. */
 function Day(props: {
   readonly day: string;
@@ -298,9 +310,13 @@ function News(props: {
   const now = Date.now();
   return (
     <>
-      {(news.rows.length > 0 || (read?.headlines.length ?? 0) > 0) && (
-        <Picks picked={picked} noHeadlines={headlines === "off"} onPick={setPicked} />
-      )}
+      <Filters
+        rows={news.rows.length}
+        read={read}
+        picked={picked}
+        noHeadlines={headlines === "off"}
+        onPick={setPicked}
+      />
       {missing.length > 0 && (
         <p class="otl-note" role="status">
           {missingWords(missing)}
