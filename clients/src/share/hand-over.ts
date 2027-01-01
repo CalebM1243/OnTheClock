@@ -29,10 +29,13 @@ export const onIphoneHomeScreen = (): boolean =>
 
 export function downloadFile(file: File): void {
   // There a download opens a preview with no way back to the app: the share sheet saves it.
-  if (onIphoneHomeScreen() && canShareFile(file)) {
-    void shareFile(file).catch(() => undefined);
-    return;
-  }
+  // A sheet that won't open (the tap too long ago) still leaves the download.
+  if (onIphoneHomeScreen() && canShareFile(file))
+    void shareFile(file).catch(() => linkDownload(file));
+  else linkDownload(file);
+}
+
+function linkDownload(file: File): void {
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;

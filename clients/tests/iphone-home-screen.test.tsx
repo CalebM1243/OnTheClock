@@ -32,6 +32,21 @@ describe("a file on an iPhone's home screen", () => {
     expect(click).not.toHaveBeenCalled();
   });
 
+  it("is downloaded when the share sheet refuses to open", async () => {
+    const { share, click } = phone(true, true);
+    share.mockRejectedValueOnce(new DOMException("too late", "NotAllowedError"));
+    downloadFile(file);
+    await vi.waitFor(() => expect(click).toHaveBeenCalledOnce());
+  });
+
+  it("is not downloaded when the person closes the sheet", async () => {
+    const { share, click } = phone(true, true);
+    share.mockRejectedValueOnce(new DOMException("closed", "AbortError"));
+    downloadFile(file);
+    await new Promise((done) => setTimeout(done));
+    expect(click).not.toHaveBeenCalled();
+  });
+
   it("is still downloaded where the share sheet takes no such file", () => {
     const { share, click } = phone(true, false);
     downloadFile(file);
