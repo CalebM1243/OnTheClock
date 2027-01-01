@@ -22,6 +22,7 @@ from ontheclock.alerts_push.final_score import (
 from ontheclock.alerts_push.loop import Read
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.webpush import Delivery
+from ontheclock.domain.enums import Position
 from ontheclock.lineups.league import LineupTeam, LineupWeek, Playoffs
 from ontheclock.sealing import DataKey
 from ontheclock.waivers.matchup import Game, WeekLines
@@ -107,6 +108,20 @@ def test_the_feed_can_say_sooner_and_a_long_game_waits_for_it() -> None:
 def test_a_starter_ruled_out_before_his_game_is_not_waited_for() -> None:
     late = ends(BUF=SUNDAY, MIA=MONDAY_NIGHT)
     assert decided(matchup(theirs=0.0, injury="Out"), late, EVENING) is not None
+
+
+@pytest.mark.parametrize(("position", "waited"), [("WR", True), ("QB", False)])
+def test_a_bench_player_who_can_still_take_an_out_starters_slot_is_waited_for(
+    position: str, waited: bool
+) -> None:
+    """The slot is still open until the bench player's game: "You lost" could be wrong."""
+    late = ends(BUF=SUNDAY, MIA=MONDAY_NIGHT)
+    base = matchup(theirs=0.0, injury="Out")
+    spare = replace(player("C", "MIA", 9.0), position=Position(position))
+    side = replace(base.opponent, active=("B", "C"))  # type: ignore[type-var]
+    week_ = replace(base, players={**base.players, "C": spare}, opponent=side)
+    assert (decided(week_, late, EVENING) is None) is waited
+    assert decided(week_, late, MONDAY_NIGHT + timedelta(hours=5)) is not None
 
 
 def test_a_game_moved_to_tuesday_is_waited_for() -> None:
