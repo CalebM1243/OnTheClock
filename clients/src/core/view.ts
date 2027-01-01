@@ -29,7 +29,7 @@ import type {
 } from "./api.gen";
 import { steadied, waitWords } from "./wait-time";
 import type { AuctionBlock, BlockNews } from "./auction-block";
-import { latestSale, moneyWords, soldView, teamMoney } from "./auction-floor";
+import { bidLimits, latestSale, moneyWords, soldView, teamMoney } from "./auction-floor";
 import type { SoldView, TeamMoney } from "./auction-floor";
 import type { ChannelStatus, StopReason } from "./channel";
 import {
@@ -2137,8 +2137,11 @@ function auctionView(
   const fresh = served.advice.engineVersion === snapshot.version;
   const taken = takenPlayers(snapshot);
   const injury = injuryLookup(served);
-  const row = (option: AuctionOption): AuctionRow =>
-    auctionRow(option, nflTeams, injury, served.dynasty);
+  const limits = bidLimits(sheet, snapshot, served.advice.managerId, fresh);
+  const row = (option: AuctionOption): AuctionRow => ({
+    ...auctionRow(option, nflTeams, injury, served.dynasty),
+    bidUpTo: fresh ? option.bidUpTo : Math.min(option.bidUpTo, limits.mine),
+  });
   const rows = withoutTaken(sheet.options, fresh, taken);
   // Emptied only by the picks since: the new sheet is on its way.
   if (rows.length === 0) return noAdvice("pending", CATCHING_UP, notes);
@@ -2150,8 +2153,8 @@ function auctionView(
     title: "Worth to you",
     dynasty: dynastyBanner(served.dynasty),
     auction: {
-      maxBid: sheet.maxBid,
-      othersMaxBid: Number.isFinite(sheet.othersMaxBid) ? sheet.othersMaxBid : null,
+      maxBid: limits.mine,
+      othersMaxBid: limits.others,
       heat: heatLine(sheet.roomHeat),
       rows: rows.map(row),
       injured: injuredPlayers(served),
