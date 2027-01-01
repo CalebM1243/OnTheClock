@@ -3750,9 +3750,8 @@ export function soldBy(team: string, pick: DraftPick, auction: boolean, teams: n
   return `${team}, ${pickLabel(pick.pickNo, teams)}`;
 }
 
-/** Going on by hand is offered for a board that is behind, in a snake draft with no keepers
- * that is not over, for a team that is in it. An auction or a keeper draft has no way to
- * be entered by hand. */
+/** Going on by hand is offered for a board that is behind, in a snake draft or an auction
+ * that is not over, for a team that is in it. */
 export function byHandOffer(
   snapshot: DraftSnapshot,
   slot: number | null,
@@ -3761,8 +3760,9 @@ export function byHandOffer(
 ): ByHandOffer | null {
   const { context } = snapshot;
   if (!behind || slot === null || managerId === null) return null;
-  if (context.settings.draftType !== "snake" || context.keepers.length > 0) return null;
-  if (snapshot.status === "complete" || snapshot.picks.some((pick) => pick.isKeeper)) return null;
+  const { draftType } = context.settings;
+  if (draftType !== "snake" && draftType !== "auction") return null;
+  if (snapshot.status === "complete") return null;
   return { draftId: context.draftId, slot };
 }
 

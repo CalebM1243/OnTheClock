@@ -116,8 +116,10 @@ on the page is the live one, fed by the same `PracticeSource`.
   already follows into a new by-hand draft: settings, teams, order, traded picks, scoring and every
   pick so far, in one request. A pick the list doesn't have goes in as someone not on the list.
   Same ownership as the live channel: another account's feed, or a draft the server isn't
-  following, is a 404 (the same answer); an auction, an order not set, a
-  board with a missing pick, or a draft that is over is a 422. The followed draft keeps running
+  following, is a 404 (the same answer); an order not set, a snake
+  board with a missing pick, or a draft that is over is a 422. An auction goes on as an auction by
+  hand: every sale with its team and price, kept players as the league has them (they can't be
+  changed or undone), and the same advice as the followed draft. The followed draft keeps running
   (`PracticeDrafts.from_board`, `tests/unit/test_practice_from_board.py`). The panel offers it as
   **Go on by hand** on the phone page and in the extension once the board has been behind for 20
   seconds (`useBehindFor` in `ui/LivePanel.tsx`): it opens `/app/practice/?from=<draft>&slot=<n>`
@@ -144,8 +146,8 @@ nominated.
   it stands. **Undo** takes the last sale back. Neither works once every spot is sold.
 - **Start again**: the browser keeps the sales, and "Start again from your N sales" posts the
   setup with `sales` (all or nothing).
-- Not covered: going on from a followed auction draft, and reading kept players into a
-  by-hand auction.
+- Not covered: reading kept players into an auction started by hand from a league (a followed
+  auction carries them), and the bidding in progress when you go on.
 
 ## ESPN leagues
 
