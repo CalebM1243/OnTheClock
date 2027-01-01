@@ -32,6 +32,14 @@ import { PicturesFrom } from "./pics";
 import type { LeagueTab, TabProps } from "./types";
 import { useWeekLineup } from "./use-week-lineup";
 
+/** Whether whose players are where has come, or never will: nobody's while there is no
+ * league, or its lineup couldn't be read. `lineup`: it has answered; `matchup`: it has, or
+ * there is none to wait for. */
+function sidesSettled(chosen: unknown, lineup: boolean, matchup: boolean): boolean {
+  if (chosen === undefined) return false;
+  return typeof chosen !== "string" || (lineup && matchup);
+}
+
 /** Whose players are where. Nothing while no league is chosen or its answers aren't here:
  * the games stand without them. */
 function useSides(
@@ -54,11 +62,7 @@ function useSides(
     pace: () => (lineup === null ? null : livePaceMs(lineup, platform, now())),
     pull: false,
   });
-  // Whether whose players are where has come, or never will: nobody's while there is no
-  // league, or its lineup couldn't be read.
-  const settled =
-    chosen !== undefined &&
-    (leagueId === "" || (read.loaded !== null && (!paired || both.loaded !== null)));
+  const settled = sidesSettled(chosen, read.loaded !== null, !paired || both.loaded !== null);
   // Another week's players belong to other games.
   if (lineup === null || lineup.week !== week) return { sides: NOBODY, leagueId, settled };
   const matchup = both.loaded?.kind === "ok" ? both.loaded.both : null;
