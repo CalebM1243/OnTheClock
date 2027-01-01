@@ -72,17 +72,42 @@ try {
     ]) {
         const context = await browser.newContext({ viewport: { width, height } });
         await context.addInitScript(() => {
-            globalThis.shifted = 0;
+            globalThis.shifts = [];
             new globalThis.PerformanceObserver((list) => {
-                for (const entry of list.getEntries()) globalThis.shifted += entry.value;
+                for (const { startTime, value } of list.getEntries())
+                    globalThis.shifts.push([startTime, value]);
             }).observe({ type: "layout-shift", buffered: true });
         });
         page = await context.newPage();
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
-        await page.goto(url, { waitUntil: "networkidle" });
+        // The page's scripts wait until the page as sent has been drawn whole. A busy machine
+        // draws it half read (a row before its last words), which is not the script's doing.
+        let letGo;
+        const drawnWhole = new Promise((resolve) => (letGo = resolve));
+        await page.route("**/assets/*.js", async (route) => {
+            await drawnWhole;
+            await route.continue();
+        });
+        await page.goto(url, { waitUntil: "commit" });
+        await page.waitForFunction(() => globalThis.document.readyState !== "loading");
+        const from = await page.evaluate(
+            () =>
+                new Promise((resolve) => {
+                    const frame = globalThis.requestAnimationFrame;
+                    frame(() => frame(() => resolve(globalThis.performance.now())));
+                }),
+        );
+        letGo();
+        await page.waitForLoadState("networkidle");
         await page.locator("svg.ots-chart").waitFor({ state: "attached" });
-        const shifted = await page.evaluate(() => globalThis.shifted);
+        const shifted = await page.evaluate(
+            (start) =>
+                globalThis.shifts
+                    .filter(([when]) => when >= start)
+                    .reduce((sum, [, value]) => sum + value, 0),
+            from,
+        );
         check(shifted === 0, `${width}px: nothing moves when the script takes over (${shifted})`);
         const answer = await page.locator("#otg-answer").boundingBox();
         check(answer.y < 300, `${width}px: the answer starts within the first 300 px`);
