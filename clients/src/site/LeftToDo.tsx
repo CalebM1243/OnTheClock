@@ -384,7 +384,7 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
  * for settings that were only typed, or a league that has drafted. */
 export function SavedList(props: Pick<LeftToDoProps, "storage" | "read" | "token">) {
   const setup = loadSetup(props.storage);
-  if (waitsForSummer(setup, props.storage)) return <p class="ots-league-note">{OPENS_IN_SUMMER}</p>;
+  if (waitsForSummer(setup, props.storage)) return <p class="ots-league-note ots-league-waits">{OPENS_IN_SUMMER}</p>;
   const league = leagueKey(setup.source);
   if (league === null || readyFor({ setup, ready: loadReady(props.storage) }) === null) return null;
   return (
