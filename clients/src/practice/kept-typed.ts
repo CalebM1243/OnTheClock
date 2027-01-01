@@ -117,8 +117,9 @@ export function withKept(
   listed: number,
   typed: readonly TypedKept[],
 ): PracticeSettings {
-  if (!(body.sleeperLeague || body.espnLeague) || body.mode === "byHand") return body;
-  if (without && listed > 0) return { ...body, withoutKept: true };
+  if (!(body.sleeperLeague || body.espnLeague)) return body;
+  // Entering a real draft by hand, there is no practising without them.
+  if (without && listed > 0 && body.mode !== "byHand") return { ...body, withoutKept: true };
   if (typed.length === 0) return body;
   return { ...body, kept: typed.map(({ player, team, round }) => ({ player, team, round })) };
 }

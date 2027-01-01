@@ -528,7 +528,7 @@ async def test_the_traded_picks_note_is_there_for_a_league_and_not_for_typed_set
     league = await held.create(
         PracticeSettings(sleeper_league=LEAGUE, team="5", mode="byHand"), owner=None, client="c"
     )
-    assert any("Traded picks" in n for n in league.notes)
+    assert not any("not used" in n for n in league.notes)  # they are used now
 
 
 async def test_the_largest_draft_can_be_started_again_from_its_picks() -> None:

@@ -189,7 +189,8 @@ function useEntry(
     wanted.current = false;
     setQuery("");
     sender.send(
-      () => makePick(api, draft.draftId, playerId, draft.picksMade + 1),
+      // Kept players are on the board already, so the next pick is the clock's.
+      () => makePick(api, draft.draftId, playerId, draft.clock?.pickNo ?? draft.picksMade + 1),
       async (failed) => giveBack(await fresh(failed), draft.picksMade, typedText, setQuery),
     );
   };
@@ -292,7 +293,7 @@ function EndDraft(props: {
   readonly onEnded: () => void;
 }): JSX.Element {
   const [asking, setAsking] = useState(false);
-  const n = props.draft.picksMade;
+  const n = props.draft.entered.length; // kept players are the league's, not typed here
   const end = (): void => {
     void endPractice(props.api, props.draft.draftId).then(() => props.onEnded());
   };

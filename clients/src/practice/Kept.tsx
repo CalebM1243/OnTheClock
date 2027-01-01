@@ -221,8 +221,11 @@ export function KeptPlayers(props: {
   readonly onTyped: (list: readonly TypedKept[]) => void;
   readonly without: boolean;
   readonly onWithout: (without: boolean) => void;
+  /** A real draft entered by hand: its kept players can't be left in it. */
+  readonly byHand?: boolean;
 }): JSX.Element | null {
-  const { league, typed, onTyped, without } = props;
+  const { league, typed, onTyped } = props;
+  const without = props.without && props.byHand !== true;
   if (!league.keeperLeague && league.kept.length === 0 && typed.length === 0) return null;
   const rows = rowsOf(league, typed);
   const count = rows.filter((row) => row.team !== null).length;
@@ -245,7 +248,7 @@ export function KeptPlayers(props: {
           ) : null}
         </details>
       )}
-      {league.kept.length > 0 ? (
+      {league.kept.length > 0 && props.byHand !== true ? (
         <label>
           <input
             type="checkbox"
