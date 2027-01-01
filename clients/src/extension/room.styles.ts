@@ -90,6 +90,8 @@ button.otc-foot { position: relative; }
   .otc-plan-row { grid-template-columns: minmax(0, 1fr) 72px; }
   .otc-budget { grid-template-columns: 1fr 1fr; }
   .otc-lineup td.num { white-space: normal; }
+  /* "17.9" over "a week", so his name has the width. */
+  .otc-lineup td.num b { max-width: 4em; }
   .otc-plan-who > .otc-dynasty-line, [role="cell"] > .otc-dynasty-line, .otc-plan-who > .otc-why, [role="cell"] > .otc-why, .otc-plan-who > .otc-news, [role="cell"] > .otc-news { margin-left: 36px; }
 }
 @container room (max-width: 310px) {

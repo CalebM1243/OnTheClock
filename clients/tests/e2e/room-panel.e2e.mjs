@@ -94,7 +94,21 @@ function measure() {
         const seen = !back && element.closest("thead.otc-sr") === null;
         return seen && box.width > 1 && box.height > 1 && box.right > edge + 1;
     });
+    // A name wraps between its words; a word on two lines is one broken in the middle.
+    const broken = [...panel.querySelectorAll(".otc-lineup-name")].flatMap((name) => {
+        const text = name.firstChild;
+        if (text?.nodeType !== 3) return [];
+        return [...text.textContent.matchAll(/[^\s-]+/g)]
+            .filter((word) => {
+                const range = document.createRange();
+                range.setStart(text, word.index);
+                range.setEnd(text, word.index + word[0].length);
+                return range.getClientRects().length > 1;
+            })
+            .map((word) => word[0]);
+    });
     return {
+        broken,
         // A word wider than its own place pushes nothing out: ask each tab.
         cut: [...panel.querySelectorAll(".otc-tab")]
             .filter((tab) => tab.scrollWidth > tab.clientWidth)
@@ -169,6 +183,7 @@ try {
             check(seen.out.length === 0, `${what}: nothing runs out of the panel ${seen.out}`);
             check(seen.sideways <= 0, `${what}: it doesn't scroll sideways (${seen.sideways} px)`);
             check(seen.cut.length === 0, `${what}: every tab's name fits ${seen.cut}`);
+            check(seen.broken.length === 0, `${what}: no name breaks inside a word ${seen.broken}`);
         }
         // Opponents: a short row a team, nothing cut. On the clock, a team that picks before
         // the next turn also has a line of likely players a pick (#2463), twice here.
