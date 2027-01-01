@@ -53,6 +53,7 @@ from ontheclock.waivers import steady as counting
 from ontheclock.waivers import steady_past
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.live_form import SEASON_OVER
+from ontheclock.waivers.season_end import season_over_text
 from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.swap_espn import kept_context
@@ -395,7 +396,11 @@ async def espn_steady(
         if error.status_code != 409:
             raise
         # The league's season is over with the NFL's still on: its scoring, and no owners.
+        # Any other 409 (last week's read) stands: last_read_of raises it or it is raised here.
         kept, snapshot = await _espn_kept(request, league_id, finished_ok=True)
+        final = snapshot.final_scoring_period
+        if final is None or error.detail != season_over_text(final):
+            raise
         finished = True
         stats = await _season(service, calendar, _nearest(league_scoring_of(snapshot))[0])
     else:

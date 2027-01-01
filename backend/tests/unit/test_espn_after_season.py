@@ -10,6 +10,7 @@ import httpx
 import pytest
 
 from ontheclock.api import steady
+from ontheclock.waivers.espn_news import News
 from ontheclock.waivers.service import WaiverService
 from tests.conftest import FakeSleeperAPI
 from tests.unit import test_api_player_view as view
@@ -66,3 +67,25 @@ def test_a_finished_league_marks_nobody_when_the_season_cant_be_read(
         response = api.get(f"{ESPN}/steady?position=RB")
     assert response.status_code == 200, response.text
     assert not any(row["mine"] for row in response.json()["players"])
+
+
+class _MovedOn:
+    """The NFL has passed the week the league was read in."""
+
+    async def read(self, *args: Any) -> News:
+        return News(True, {}, None, None)
+
+    async def week_now(self, season: int) -> None:
+        return None
+
+
+def test_last_weeks_read_of_a_league_still_playing_is_asked_for_again(
+    league: FakeSleeperAPI,
+) -> None:
+    with _api() as api:
+        api.app.state.advice = SimpleNamespace(players=_Players())  # type: ignore[attr-defined]
+        assert api.post(f"{ESPN}/waivers", json=_espn_body()).status_code == 200
+        api.app.state.espn_news = _MovedOn()  # type: ignore[attr-defined]
+        response = api.get(f"{ESPN}/steady?position=RB")
+    assert response.status_code == 409, response.text
+    assert "open it on ESPN again" in response.json()["detail"]
