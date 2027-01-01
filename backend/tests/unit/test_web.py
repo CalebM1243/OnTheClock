@@ -98,7 +98,7 @@ def test_the_dashboard_is_served_with_its_own_policy(dashboard: Path) -> None:
 
 
 def test_only_the_bar_pages_are_kept_and_only_for_a_short_while(dashboard: Path) -> None:
-    pages = ("league", "board", "stats", "account", "strategies", "guide", "practice")
+    pages = ("league", "board", "today", "account", "strategies", "guide", "practice")
     for name in pages:
         (dashboard / name).mkdir()
         (dashboard / name / "index.html").write_text(f"<!doctype html><title>{name}</title>")
@@ -126,7 +126,7 @@ def test_only_the_bar_pages_are_kept_and_only_for_a_short_while(dashboard: Path)
             "/app/league/", headers={"If-None-Match": kept["/app/league/"].headers["etag"]}
         )
         with_query = client.get("/app/?draft=123")
-    assert set(kept) == {"/app/", "/app/league/", "/app/board/", "/app/stats/", "/app/account/"}
+    assert set(kept) == {"/app/", "/app/league/", "/app/board/", "/app/today/", "/app/account/"}
     for path, answer in kept.items():
         assert answer.status_code == 200, path
         assert answer.headers["Cache-Control"] == PAGE_CACHE, path

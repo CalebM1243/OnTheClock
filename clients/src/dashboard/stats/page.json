@@ -6,7 +6,9 @@
     "section": "How it did",
     "order": 80
   },
-  "footer": null,
+  "footer": {
+    "order": 25
+  },
   "search": {
     "order": 80,
     "icon": "trending-up",

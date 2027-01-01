@@ -129,14 +129,28 @@ describe("More", () => {
   it("links to a page beside League, and pins it like the others", () => {
     const store = new Store();
     more(store);
-    const news = screen.getByRole("link", { name: "Player news" });
-    expect(news.getAttribute("href")).toBe("/app/today/");
+    // A page under Players is behind "All about players", and still here to pin (#3154).
+    expect(screen.queryByRole("link", { name: "Player news" })).toBeNull();
     edit();
     press("Player news, not pinned");
     expect(pins(store)).toEqual(["/app/today/"]);
     press("Done");
     expect(screen.getAllByRole("link", { name: "Player news" })).toHaveLength(1);
     expect(screen.getByRole("heading", { name: "Yours" })).toBeTruthy();
+  });
+
+  it("shows three pages beside League at most, then the way to the players' pages", () => {
+    more();
+    const block = screen.getByRole("heading", { name: "Players and the NFL" }).parentElement;
+    const links = [...(block?.querySelectorAll("a") ?? [])];
+    expect(links.length).toBeLessThanOrEqual(4);
+    expect(links.at(-1)?.textContent).toBe("All about players");
+    expect(links.at(-1)?.getAttribute("href")).toBe("/app/today/");
+    const under = ["/app/today/", "/app/player-stats/", "/app/injuries/", "/app/teams/"];
+    for (const link of links.slice(0, -1)) expect(under).not.toContain(link.getAttribute("href"));
+    // Typing still finds one the block leaves out.
+    fireEvent.input(screen.getByRole("searchbox"), { target: { value: "practice report" } });
+    expect(screen.getByRole("link", { name: "Practice report" })).toBeTruthy();
   });
 
   it("shows every page once", () => {

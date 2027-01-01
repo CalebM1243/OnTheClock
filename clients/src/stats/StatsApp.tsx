@@ -47,7 +47,9 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
   };
 
   if (loaded?.kind === "needs-key")
-    return <SignInPage page="stats" current="stats" wrongKey={loaded.wrongKey} onKey={useKey} />;
+    return (
+      <SignInPage page="stats" current="/app/stats/" wrongKey={loaded.wrongKey} onKey={useKey} />
+    );
 
   return (
     <div class="ots-frame">
@@ -62,7 +64,7 @@ export function StatsApp(props: StatsAppProps): JSX.Element {
           Lineup record
         </a>
       </p>
-      <SiteFooter />
+      <SiteFooter current="/app/stats/" />
     </div>
   );
 }

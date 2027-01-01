@@ -102,7 +102,7 @@ _COMMON = {
 
 
 BAR_PAGES = frozenset(
-    DASHBOARD_PATH + page for page in ("/", "/league/", "/board/", "/stats/", "/account/")
+    DASHBOARD_PATH + page for page in ("/", "/league/", "/board/", "/today/", "/account/")
 )
 """The five places of the bottom bar. Each is a file the build made, the same for everybody
 and for as long as this server runs: no setting changes it and nothing of a person is in it."""

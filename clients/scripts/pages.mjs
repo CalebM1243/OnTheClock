@@ -19,7 +19,9 @@ import * as league from "../src/site/league-row-lists.mjs";
 const addressOfFolder = (folder) => (folder === "" ? "/app/" : `/app/${folder}/`);
 
 export const PAGES_ROOT = resolve(import.meta.dirname, "../src/dashboard");
-export const SECTIONS = ["League", "Draft", "Prep", "How it did", "Guide"];
+/** The menu's groups, then "How it did": a group with its own row of links and no place in the
+ * menu (src/ui/SiteNav.tsx). */
+export const SECTIONS = ["League", "Draft", "Prep", "Players", "Guide", "How it did"];
 /** Everything's groups (src/everything/entries.ts draws them in this order). */
 export const GROUPS = [
     "This week",
@@ -43,7 +45,12 @@ const flag = (value) => typeof value === "boolean";
 const REQUIRED = {
     label: text,
     report: text,
-    menu: (v) => v === null || (order(v) && (v.section === null || SECTIONS.includes(v.section))),
+    /** `label`: a shorter name for the row of links, where the page's own is too long for it. */
+    menu: (v) =>
+        v === null ||
+        (order(v) &&
+            (v.section === null || SECTIONS.includes(v.section)) &&
+            (v.label === undefined || text(v.label))),
     footer: (v) => v === null || order(v),
     search: (v) => v === null || (order(v) && text(v.icon) && typeof v.words === "string"),
     everything: (v) => v === null || (GROUPS.includes(v.group) && text(v.line)),

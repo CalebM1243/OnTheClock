@@ -2,6 +2,7 @@
  * Where each page stands in More (issue #2536): what stands on top now, by the date, and the
  * groups. Each page names its group in its own file.
  */
+import { SITE_PAGES } from "../ui/SiteNav";
 import { LIST } from "../site/league-list-rows";
 import { BESIDE } from "../site/page-more-rows";
 import { isSeasonOn, openingThursday, timeOf, weekOf } from "./kickoff";
@@ -52,6 +53,18 @@ export function besidePages(
     icon,
   }));
 }
+
+/** How many of the pages beside League its own block shows. */
+export const BESIDE_SHOWN = 3;
+
+/** The pages under Players in the menu, and the first of them, where "All about players" goes. */
+const PLAYERS = SITE_PAGES.find((section) => section.label === "Players");
+export const PLAYERS_HREF = PLAYERS?.href ?? "/app/today/";
+
+/** A page under Players: one tap away in the menu and behind "All about players", so the block
+ * leaves it out. A search in More still finds it, and it can be pinned. */
+export const underPlayers = (id: string): boolean =>
+  PLAYERS?.pages.some((page) => page.href === id) ?? false;
 
 /** The week of the NFL season from which fantasy playoffs are on. */
 const PLAYOFF_WEEK = 15;

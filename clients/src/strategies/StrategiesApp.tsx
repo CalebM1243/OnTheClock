@@ -55,7 +55,9 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
 
   if (loaded?.kind === "needs-key") {
     const { wrongKey } = loaded;
-    return <SignInPage page="strategies" current="strategies" wrongKey={wrongKey} onKey={useKey} />;
+    return (
+      <SignInPage page="strategies" current="/app/strategies/" wrongKey={wrongKey} onKey={useKey} />
+    );
   }
 
   return (
@@ -68,7 +70,7 @@ export function StrategiesApp(props: StrategiesAppProps): JSX.Element {
       />
       <AuctionLine storage={storage} />
       <Body loaded={loaded} onRetry={() => setAttempt((n) => n + 1)} />
-      <SiteFooter from="strategies" />
+      <SiteFooter current="/app/strategies/" from="strategies" />
     </div>
   );
 }

@@ -1,13 +1,18 @@
 {
   "label": "Practice report",
   "report": "Practice report",
-  "related": ["/app/teams/", "/app/how-long-out/", "/app/today/"],
-  "menu": null,
+  "related": ["/app/how-long-out/", "/app/roles/", "/app/start/"],
+  "menu": {
+    "section": "Players",
+    "order": 73,
+    "label": "Injuries"
+  },
   "footer": null,
   "search": {
     "order": 157,
     "icon": "clock",
-    "words": "injuries practice hurt questionable doubtful out who plays"
+    "words": "injuries practice hurt questionable doubtful out who plays",
+    "where": "Players"
   },
   "everything": {
     "group": "Players",

@@ -15,7 +15,7 @@ const PAGES_SHOWN = 3;
 
 /** A row of the box: a place, a player, or "Clear opened lately". */
 export interface Row extends Place {
-  readonly face?: { readonly player: PicPlayer; readonly source: PicSource };
+  readonly face?: { readonly player: PicPlayer & Opened; readonly source: PicSource };
   readonly clear?: true;
   /** The heading that stands before this row. */
   readonly head?: string;
@@ -92,6 +92,21 @@ function untyped(asked: Asked, places: readonly Row[]): readonly Row[] {
   if (opened.length === 0)
     return yours.length === 0 ? places : [...yours, ...headed(rest, "Pages")];
   return [...yours, ...headed([...opened, CLEAR], "Opened lately"), ...headed(rest, "Pages")];
+}
+
+/** Players only ("Find a player"): those that fit, or the ones opened lately. Only Sleeper's
+ * numbers, which every page can open him by; another site's needs the league they are from. */
+export function playersFor(
+  asked: Pick<Asked, "typed" | "find" | "lately" | "store">,
+): readonly Row[] {
+  const { typed, find, lately, store } = asked;
+  if (typed.trim() !== "")
+    return (find?.(typed) ?? []).map((one) => playerRow({ ...one, platform: "sleeper" }, store));
+  const known = lately.filter((one) => one.platform === "sleeper");
+  return headed(
+    known.map((one) => playerRow(one, store)),
+    "Opened lately",
+  );
 }
 
 export function rowsFor(asked: Asked): readonly Row[] {

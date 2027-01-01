@@ -55,6 +55,8 @@ describe("the site's addresses", () => {
       ...menu,
       ...rows,
       ...footer,
+      // How it did is in the footer; its row has the page about your own past draft.
+      ...(sectionOf("stats")?.pages.map((p) => p.href) ?? []),
       SITE_ACCOUNT.href,
       "/app/next-season/",
     ]);
@@ -69,7 +71,7 @@ describe("the site's addresses", () => {
       // The draft order draw (#2068), what your scoring changes (#2138) and the NFL schedule
       // (#2073) have room in neither row: the Board links to them, and so does search. The
       // best of the week (#2205) and score corrections (#2220) are linked from the Week
-      // recap, Trending (#2199) from Waivers and Your career (#2224) from League history. The
+      // recap, and Your career (#2224) from League history. The
       // playoff pool (#2221) and the NFL standings (#2210) are found by search and links; the Board
       // links to next season's picks (#2260).
       const linked = [
@@ -78,7 +80,6 @@ describe("the site's addresses", () => {
         "schedule",
         "leaders",
         "corrections",
-        "trending",
         "career",
         "next-season",
         "playoff-pool",
@@ -90,8 +91,6 @@ describe("the site's addresses", () => {
         "season-values",
         // The sample league (#2533): the League page of someone with no league links to it.
         "sample",
-        // Player stats (#2879): Everything, search and the player view.
-        "player-stats",
       ].includes(p.page ?? "");
       const placed = sectionOf(p.page) !== null || inFooter || p === SITE_ACCOUNT || linked;
       expect(placed, p.href).toBe(true);

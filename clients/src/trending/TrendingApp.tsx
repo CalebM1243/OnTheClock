@@ -23,6 +23,7 @@ import {
 import { myUsername } from "../league/league-count";
 import { Loading } from "../league/Loading";
 import { PlayerOpener, Tap, TapName, type TapPlayer } from "../player/Tap";
+import { FindPlayer } from "../site/FindPlayer";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
@@ -331,6 +332,7 @@ export function TrendingApp(props: TrendingAppProps): JSX.Element {
     <div class="ots-frame">
       <PageHeader
         page="trending"
+        under={<FindPlayer />}
         heading="Trending"
         line="Whom everybody is adding and dropping today."
       />

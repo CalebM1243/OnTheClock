@@ -24,7 +24,7 @@ export interface PlotProps {
   readonly line: Line | null;
   readonly x: string;
   readonly y: string;
-  /** "Find a player": whose dot is ringed. */
+  /** "Name in this list": whose dot is ringed. */
   readonly find: string;
   readonly faces: ReadonlySet<string>;
   readonly before: ReadonlyMap<string, { readonly x: number; readonly y: number }>;

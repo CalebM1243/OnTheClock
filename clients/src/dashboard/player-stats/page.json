@@ -1,16 +1,18 @@
 {
   "label": "Player stats",
   "report": "Player stats",
-  "related": ["/app/rankings/", "/app/roles/", "/app/seasons/"],
+  "related": ["/app/roles/", "/app/seasons/", "/app/near-the-goal/"],
   "menu": {
-    "section": null,
-    "order": 150
+    "section": "Players",
+    "order": 72,
+    "label": "Stats"
   },
   "footer": null,
   "search": {
     "order": 165,
     "icon": "list-ordered",
-    "words": "stats yards carries targets touchdowns snaps sort table history spreadsheet"
+    "words": "stats yards carries targets touchdowns snaps sort table history spreadsheet",
+    "where": "Players"
   },
   "preview": false,
   "everything": {
