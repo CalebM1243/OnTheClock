@@ -342,6 +342,10 @@ TRIED: dict[Route, Ask] = {
     ("POST", f"{ESPN}/lineup/orders/{{order_id}}/result"): Ask(
         body={"outcome": "refused", "reason": "changed"}
     ),
+    ("GET", f"{API}/espn/lineup-computer"): NOTHING,
+    ("POST", f"{API}/espn/lineup-orders/next"): Ask(body={"leagues": [SHARED_LEAGUE]}),
+    ("POST", f"{ESPN}/lineup/orders/{{order_id}}/send"): NOTHING,
+    ("POST", f"{ESPN}/lineup/orders/{{order_id}}/cancel"): NOTHING,
     ("GET", f"{API}/yahoo/account"): NOTHING,
     ("DELETE", f"{API}/yahoo/account"): NOTHING,
 }
@@ -780,6 +784,8 @@ class World:
         version = self.send(who, "GET", "/espn/lineup-notice")["version"]
         self.send(who, "PUT", "/espn/lineup-notice", {"version": version})
         who.ids["notice"] = version
+        # The first look makes the computer ask more often, which the page then says.
+        self.send(who, "GET", "/espn/lineup-computer")
 
     def _lineup_change(self, who: Person, league: str) -> None:
         """An ESPN lineup change that waits for the extension."""
@@ -995,7 +1001,8 @@ def two_people(tmp_path: Path) -> Iterator[World]:
             "profile_exclusions_file": exclusions,
             "yahoo_client_id": "client",
             "yahoo_client_secret": SecretStr("client-secret"),
-            "features": "yahoo_leagues=all,recap_link=all,grade_draft=all,espn_lineup_write=all",
+            "features": "yahoo_leagues=all,recap_link=all,grade_draft=all,espn_lineup_write=all,"
+            "espn_lineup_phone=all",
             "espn_lineup_notice": "Read this first.",
         }
     )
