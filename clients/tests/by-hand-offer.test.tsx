@@ -211,7 +211,7 @@ describe("in an auction", () => {
       let now = NOW;
       const made = new DraftStore();
       const live = behind(auctionState()).live!;
-      made.dispatch({ kind: "message", message: { type: "live", ...live } as never });
+      made.dispatch({ kind: "message", message: { ...live, type: "live" } as never });
       render(
         <LivePanel
           store={made}
