@@ -1039,6 +1039,12 @@ order is enforced: baseline, choice model, archetypes, and a model only "beats" 
 before if its log-loss gain survives a paired bootstrap over drafts and its availability
 score is not worse. `ontheclock predict train` runs all of it.
 
+The report also gives the pick scores and the availability error for rounds 1 to 8, for
+9 on, and for rounds 1 to 4 pooled, because early rounds matter most and a whole-draft
+average can hide a loss there. Each comparison adds the rounds 1 to 4 differences with
+their own 95% intervals, and starts that line with `WORSE IN ROUNDS 1-4` when either is
+reliably worse. That is a warning to read; it does not change what "beats" means.
+
 Scoring replays and simulates every held-out draft on its own, and it is about half of
 a training run, so `predict train --workers N` scores the drafts in `N` processes.
 Each draft has its own random streams and the totals are added up in the drafts'
@@ -2854,7 +2860,8 @@ Step by step: `docs/DEPLOY.md`. The decisions:
   bundle folder (`deploy/bundle/`) that the entrypoint keeps on the volume
   (`/data/bundle`) for every later code-only deploy, and new models can be swapped in
   without a deploy through `/api/v1/admin/models` (`model_upload.py`; the PC's model
-  promote task does it). Settings point at what the bundle holds unless a variable says
+  promote task does it, after `model_replay.py` found nothing broken and, for more than
+  a retrain, `model_proof.py` saw a large run). Settings point at what the bundle holds unless a variable says
   otherwise (docs/DEPLOY.md). Railway settings as Infrastructure as Code:
   `.railway/railway.ts` (Dockerfile path, `/healthz` health check, restart on failure,
   draining, one replica, the volume at `/data`), applied with `railway config apply`; the deploy script
