@@ -982,7 +982,9 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
               <InjuryTag key={block.playerId} injury={block.injury} />
             </span>
             <span class="otc-best-meta num">
-              <Pos position={block.position} /> {block.nflTeam}
+              {/* A player with no row yet keeps the line's height, so the card doesn't jump. */}
+              {block.position === null ? "\u00a0" : <Pos position={block.position} />}{" "}
+              {block.nflTeam}
             </span>
             <HighBid block={block} />
             <LimitNote position={block.position} />

@@ -257,3 +257,11 @@ describe("the most to bid, while the sheet for the latest sale is worked out", (
     expect(auction.rows.map((r) => r.bidUpTo)).toEqual([60, 30, 5]);
   });
 });
+
+it("shows no question mark for the position of a player who has no row yet", () => {
+  render(panel(moment([], { up: { player: "zz", bid: 1, bidder: 3 } })));
+  const card = screen.getByRole("region", { name: "On the block" });
+  expect(card.querySelector(".otc-best-name")!.textContent).toBe("A player not on our list");
+  expect(card.querySelector(".otc-pos")).toBeNull();
+  expect(card.textContent).not.toContain("?");
+});
