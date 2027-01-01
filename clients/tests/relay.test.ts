@@ -592,6 +592,43 @@ describe("DraftRelay telling the page what the diagnostics need", () => {
 });
 
 describe("DraftRelay when the page moves on while a watch is being set up", () => {
+  it("reads and sends nothing more when the agreement is withdrawn during the first hand-over", async () => {
+    const timers = new FakeTimers();
+    const urls: string[] = [];
+    let agreed = true;
+    let answer = (): void => undefined;
+    const relay = new DraftRelay({
+      loadSettings: () =>
+        Promise.resolve({ serverUrl: "https://example.test", token: "tok", agreed }),
+      openSettings: () => undefined,
+      createClient: (options) => new Client(options),
+      feed: {
+        fetch: (url) => {
+          urls.push(url);
+          return new Promise((resolve) => {
+            answer = () => resolve({ ok: true, status: 200, text: () => Promise.resolve("[]") });
+          });
+        },
+        setTimeout: (callback, ms) => timers.set(callback, ms),
+        clearTimeout: (handle) => timers.clear(handle),
+        now: () => timers.now(),
+      },
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCH);
+    await settle();
+    expect(urls).toHaveLength(1);
+    agreed = false;
+    relay.settingsChanged();
+    await settle();
+    answer();
+    await settle();
+    timers.advance(60_000);
+    await settle();
+    expect(urls).toHaveLength(1);
+  });
+
   it("opens a new channel for another draft followed from the same team", async () => {
     const r = rig();
     const page = new Page();

@@ -2,6 +2,7 @@
  * espn-league-content.ts on ESPN's league pages): whose messages they believe, which logins
  * they send where, and when they run at all. What they start has tests of its own and is
  * stood in for here, except the watch for sign-ins. */
+import { CONSENT_MESSAGE } from "../src/extension/consent";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SLEEPER_BLOCK } from "../src/core/auction-block";
@@ -52,7 +53,10 @@ beforeEach(() => {
       connect,
       getManifest: () => ({ version: "9.9.9" }),
       getURL: (path: string) => `chrome-extension://abc/${path}`,
-      sendMessage: vi.fn(() => Promise.resolve({ first: false })),
+      // The person has agreed; the worker's other answer is the welcome question's.
+      sendMessage: vi.fn((message: { kind?: string }) =>
+        Promise.resolve(message.kind === CONSENT_MESSAGE ? { agreed: true } : { first: false }),
+      ),
       lastError: undefined,
     },
     storage: {

@@ -1,6 +1,8 @@
 /** ESPN football pages other than draft rooms: glue between the page, `chrome`, the
  * waiver helper's league reader (`espn-league.ts`) and the "Share past drafts" button
  * (`espn-share-panel.ts`). */
+import { leaguePageFromUrl } from "../core/espn-waivers";
+import { askAgreed, whenAgreed } from "./consent";
 import { LeagueReader, READ_TIMEOUT_MS, type SnapshotMessage } from "./espn-league";
 import type { ShareAnswer, ShareRequest } from "./espn-share";
 import {
@@ -33,9 +35,13 @@ function connectWorker(): WatchPort | null {
   }
 }
 
+/** Whether the person has agreed (asked before every read, so withdrawing stops them). */
+const mayRead = (): Promise<boolean> => askAgreed((request) => chrome.runtime.sendMessage(request));
+
 /** One ESPN read with the page's login; null when it fails or takes too long. */
 async function read(url: string, headers: Record<string, string>): Promise<unknown> {
   try {
+    if (!(await mayRead())) return null;
     const reply = await fetch(url, {
       credentials: "include",
       headers,
@@ -63,7 +69,10 @@ if (window.top === window) {
   const reader = new LeagueReader({
     href: () => location.href,
     cookies: () => document.cookie,
-    fetch: (url, init) => fetch(url, init),
+    fetch: async (url, init) => {
+      if (!(await mayRead())) throw new Error("not agreed to yet");
+      return fetch(url, init);
+    },
     send: (message: SnapshotMessage) =>
       chrome.runtime.sendMessage<SnapshotMessage, string>(message),
     setTimeout: (callback, ms) => setTimeout(callback, ms),
@@ -88,5 +97,21 @@ if (window.top === window) {
   }, 20_000);
   // The panel first, so a note has somewhere to go when the first read ends.
   panel.start();
-  reader.start();
+  // Nothing is read before the person has agreed: the note says what is left to do.
+  let told: string | null = null;
+  const report = (kind: "agree" | null): void => {
+    const page = leaguePageFromUrl(location.href);
+    if (page === null || (kind !== null && told === page.leagueId)) return;
+    told = kind === null ? null : page.leagueId;
+    void notes.reported(page.leagueId, page.season, kind);
+  };
+  void whenAgreed({
+    ask: mayRead,
+    start: () => {
+      if (told !== null) report(null);
+      reader.start();
+    },
+    waiting: () => report("agree"),
+    setTimeout: (callback, ms) => setTimeout(callback, ms),
+  });
 }
