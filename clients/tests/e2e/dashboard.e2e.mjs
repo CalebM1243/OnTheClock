@@ -310,15 +310,38 @@ async function main() {
         ]) {
             await page.setViewportSize({ width, height });
             await page.locator(".otc-player-sub", { hasText: "Bye" }).first().waitFor();
-            const said = await page.evaluate(() => ({
-                lines: [...document.querySelectorAll(".otc-player-sub")].filter((e) =>
-                    e.textContent.includes("Bye"),
-                ).length,
-                ranks: document.querySelectorAll(".otc-rank").length,
-            }));
+            const look = async () => ({
+                ...(await page.evaluate(() => ({
+                    lines: [...document.querySelectorAll(".otc-player-sub")].filter((e) =>
+                        e.textContent.includes("Bye"),
+                    ).length,
+                    ranks: document.querySelectorAll(".otc-rank").length,
+                    cut: [...document.querySelectorAll(".otc-player-sub")]
+                        .filter(
+                            (e) =>
+                                e.scrollWidth > e.clientWidth + 1 ||
+                                e.scrollHeight > e.clientHeight + 1,
+                        )
+                        .map(
+                            (e) =>
+                                `${e.textContent} ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${e.clientHeight}`,
+                        ),
+                }))),
+                fits: await fits(page),
+            });
+            const good = (said) =>
+                said.lines > 0 && said.ranks === 0 && said.fits && said.cut.length === 0;
+            // The panel lays itself out again a moment after the window changes size.
+            let said = await look();
+            for (let tries = 0; !good(said) && tries < 50; tries += 1) {
+                await page.waitForTimeout(100);
+                said = await look();
+            }
             check(
-                said.lines > 0 && said.ranks === 0 && (await fits(page)) && (await uncut(page)),
-                `at ${width} px the byes are shown whole and no rank is drawn (${said.lines})`,
+                good(said),
+                `at ${width} px the byes are shown whole and no rank is drawn (${
+                    good(said) ? said.lines : JSON.stringify(said)
+                })`,
             );
         }
         // A live mock (12-16) showed a role line cut off ("NYG · Could start ...") at
