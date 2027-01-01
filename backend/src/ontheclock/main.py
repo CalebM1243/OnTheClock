@@ -3143,12 +3143,16 @@ def _live_day(app: FastAPI, settings: Settings, reader: SleeperClient) -> live_d
 
 def _live_day_health(app: FastAPI) -> dict[str, dict[str, str | int]]:
     """``liveDay``: the next Sunday of live scores and how it is going. ``liveDayShort``:
-    only when one due today or tomorrow has no room."""
+    only when one due today or tomorrow has no room. ``liveDayFailing``: only while the
+    day being kept is being lost."""
     loop: live_day.LiveDay | None = getattr(app.state, "live_day", None)
     if loop is None:
         return {}
     status = loop.status()
     found: dict[str, dict[str, str | int]] = {} if status is None else {"liveDay": status}
+    lost = loop.failing()
+    if lost is not None:
+        found["liveDayFailing"] = {"day": lost[0].isoformat(), "why": lost[1]}
     try:
         short = loop.short_of_room()
     except OSError as exc:

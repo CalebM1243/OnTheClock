@@ -48,6 +48,14 @@ MARGIN = 1_000_000
 """More than one read packs to: a day under way needs this much over the floor."""
 FETCH_SECONDS = 120.0
 MAX_LINE_BYTES = 10_000_000
+BAD_LOOKS = 3
+"""So many looks in a row (18 minutes) that kept nothing on a named day: the owner is
+told, as what isn't read now can't be read later."""
+WHY_NOT = {
+    "failed": "Sleeper's answer could not be read",
+    "no games": "Sleeper lists no games for the day",
+    "no room": "there is no room for it",
+}
 
 
 class Reader(Protocol):
@@ -164,6 +172,10 @@ class LiveDay:
         self._did = "not looked yet"
         self._kept: tuple[date, int, str] | None = None
         """The day last written to, how many reads its file holds and when the last was."""
+        self._bad: tuple[date, int] | None = None
+        """The named day being looked at and its looks in a row that kept nothing."""
+        self._cut: date | None = None
+        """A day whose file hit its size before the games were over."""
 
     def status(self) -> dict[str, str | int] | None:
         """The next day to be kept (today's included) and how it is going, so it can be
@@ -174,6 +186,36 @@ class LiveDay:
             return None
         _, reads, at = self._kept if self._kept and self._kept[0] == day else (day, 0, "")
         return {"day": day.isoformat(), "did": self._did, "reads": reads, "lastReadAt": at}
+
+    def failing(self) -> tuple[date, str] | None:
+        """The day being kept now that is being lost, and why."""
+        now = self.clock()
+        today = now.astimezone(EASTERN).date()
+        if self._cut == today:
+            return self._cut, "its file reached its size limit"
+        if self._bad is None or self._bad[1] < BAD_LOOKS or self._bad[0] != self._due(now):
+            return None
+        return self._bad[0], WHY_NOT.get(self._did, WHY_NOT["failed"])
+
+    async def look(self) -> str:
+        """A :meth:`tick` that never raises, counted for :meth:`failing`."""
+        day = self._due(self.clock())
+        try:
+            did = await self.tick()
+        except Exception:  # one bad answer must not end the day
+            did = "failed"
+            log.exception("live day: a read failed")
+        self._did = did
+        if did == "full":
+            self._cut = day
+        if day is None or did not in WHY_NOT:
+            self._bad = None
+        else:
+            before = self._bad[1] if self._bad is not None and self._bad[0] == day else 0
+            self._bad = (day, before + 1)
+        if did not in ("off", "waiting"):
+            log.info("live day: %s", did)
+        return did
 
     def path(self, day: date) -> Path:
         return self.folder / f"{day.isoformat()}{SUFFIX}"
@@ -287,13 +329,7 @@ class LiveDay:
 
     async def run(self) -> None:
         while True:
-            try:
-                did = self._did = await self.tick()
-                if did not in ("off", "waiting"):
-                    log.info("live day: %s", did)
-            except Exception:  # one bad answer must not end the day
-                self._did = "failed"
-                log.exception("live day: a read failed")
+            await self.look()
             await asyncio.sleep(EVERY_SECONDS)
 
 

@@ -242,6 +242,15 @@ class WhatIsWrong(unittest.TestCase):
         self.assertEqual(sa.problems_in({**HEALTHY, "liveDayShort": {"day": 3}}), [])
         self.assertEqual(sa.problems_in({**HEALTHY, "liveDayShort": True}), [])
 
+    def test_a_sunday_being_lost_alerts_and_is_told_at_once(self) -> None:
+        lost = {"day": "2027-01-03", "why": "Sleeper's answer could not be read"}
+        (found,) = sa.problems_in({**HEALTHY, "liveDayFailing": lost})
+        self.assertTrue(found.startswith(f"{sa.LOST_SUNDAY}: "))
+        self.assertIn("2027-01-03", found)
+        self.assertIn("could not be read", found)
+        self.assertEqual(sa.urgent_in([found]), {sa.LOST_SUNDAY})
+        self.assertEqual(sa.problems_in({**HEALTHY, "liveDayFailing": {"day": 3}}), [])
+
     def test_an_older_server_without_alerts_is_fine(self) -> None:
         self.assertEqual(sa.problems_in({"status": "ok", "commit": "abc"}), [])
 
