@@ -51,7 +51,9 @@ February to April an empty projections list is normal and not looked at.
 has stopped without failing another check: average picks, dynasty values or early picks
 failing every hour for a day; club, depth chart or injury changes not looked at for 3 days
 (`keepersStopped` on `/healthz`); in the regular season, no betting lines kept for 48 hours;
-from 5 August to 5 September, no ESPN analysts' ranks for 72 hours.
+from 5 August to 5 September, no ESPN analysts' ranks for 72 hours; from 5 August to 15
+September, no draft prices from Fantasy Football Calculator for 72 hours (in July only once
+it has served the season).
 
 **Dated reminders.** The few things only the owner can do, with their days, are in
 `deploy/reminders.json`. `reminders.yml` opens one issue (label `reminder`) on each day, or

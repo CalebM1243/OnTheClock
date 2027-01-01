@@ -523,6 +523,8 @@ RANKS_STALE_HOURS = 72
 RANKS_DAYS = ((8, 5), (9, 5))
 """When ESPN's analysts' ranks are surely owed: read daily from 1 August to the first
 kickoff (about 9 September)."""
+PRICES_DAYS = ((8, 5), (9, 15))
+"""When draft prices are surely owed. In July the site may not serve the season yet."""
 _IN_SEASON = re.compile(r"\d{4} week \d+")
 
 
@@ -548,6 +550,14 @@ def _keeping_alerts(body: dict[str, Any], now: datetime) -> list[str]:
         age = _hours_old(body.get("capturesRankersAt"), now)
         if age is None or age >= RANKS_STALE_HOURS:
             lost.append("ESPN analysts' ranks")
+    if "capturesPricesAt" in body:
+        today = (now.month, now.day)
+        age = _hours_old(body.get("capturesPricesAt"), now)
+        # Once a copy was made, it must go on; from 5 August there must be one.
+        owed = PRICES_DAYS[0] <= today <= PRICES_DAYS[1]
+        began = (7, 1) <= today <= PRICES_DAYS[1] and body.get("capturesPricesAt")
+        if (began and (age is None or age >= RANKS_STALE_HOURS)) or (owed and age is None):
+            lost.append("draft prices (Fantasy Football Calculator)")
     if not lost:
         return []
     return [

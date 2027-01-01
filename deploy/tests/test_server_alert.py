@@ -273,6 +273,20 @@ class WhatIsWrong(unittest.TestCase):
         self.assertEqual(found("2027-07-10T00:00:00+00:00", capturesRankersAt=""), [])
         self.assertEqual(found("2027-08-10T00:00:00+00:00"), [])
 
+    def test_draft_prices_that_stop_alert(self) -> None:
+        def found(day: str, at: str) -> list[str]:
+            now = datetime.fromisoformat(f"{day}T00:00:00+00:00")
+            return sa.problems_in({**HEALTHY, "capturesPricesAt": at}, now)
+
+        # July: the site may not serve the season yet; once it has, copies must go on.
+        self.assertEqual(found("2027-07-20", ""), [])
+        (stopped,) = found("2027-07-20", "2027-07-10T00:00+00:00")
+        self.assertIn("draft prices", stopped)
+        (never,) = found("2027-08-06", "")
+        self.assertIn("draft prices", never)
+        self.assertEqual(found("2027-08-06", "2027-08-05T00:00+00:00"), [])
+        self.assertEqual(found("2027-10-01", "2027-09-15T00:00+00:00"), [])
+
     def test_an_older_server_without_alerts_is_fine(self) -> None:
         self.assertEqual(sa.problems_in({"status": "ok", "commit": "abc"}), [])
 
