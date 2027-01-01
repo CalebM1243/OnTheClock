@@ -253,12 +253,18 @@ class SeatResult(ReportModel):
     ``BacktestConfig.season_worlds``). Not written with the report: it is only what
     the comparisons' season luck is worked out from."""
     plans: dict[str, tuple[int, int, int]] = Field(
-        default_factory=dict, exclude_if=lambda value: not value
+        default_factory=dict,
+        exclude_if=lambda value: not value,
+        json_schema_extra={"x-omitted": True},
     )
     """``advice-planned`` only. Strategy -> (picks planned, picks the server makes no plan
     for, picks whose plan failed) at this seat. Left out of the report for every other
     run, so older rows stay byte for byte the same."""
-    roster: dict[str, list[str]] = Field(default_factory=dict, exclude_if=lambda value: not value)
+    roster: dict[str, list[str]] = Field(
+        default_factory=dict,
+        exclude_if=lambda value: not value,
+        json_schema_extra={"x-omitted": True},
+    )
     """Only when ``advice-planned`` ran. Strategy -> the players it drafted (platform ids; the
     real manager's too), for the pooled "without the most helpful player" row
     (:mod:`ontheclock.backtest.pooled`)."""
@@ -341,7 +347,9 @@ class BacktestReport(ReportModel):
     advice_fell_back: int = 0
     """Seat picks the advice had no option for (the ADP drafter made them)."""
     planner_picks: dict[str, int] | None = Field(
-        default=None, exclude_if=lambda value: value is None
+        default=None,
+        exclude_if=lambda value: value is None,
+        json_schema_extra={"x-omitted": True},
     )
     """``advice-planned`` only: seat picks \"planned\", \"not_planned\" (the server makes no
     plan for the draft, or there are no pick odds) and \"failed\" (the plan raised); in
