@@ -149,7 +149,7 @@ function Weeks(props: { readonly weeks: readonly WeekFact[] }): JSX.Element | nu
         ))}
       </div>
       <p class="otp-key" aria-hidden="true">
-        {words.CHART_KEY}
+        {weeks.some((week) => week.against !== null) ? words.CHART_KEY : words.SCORES_KEY}
       </p>
     </>
   );

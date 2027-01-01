@@ -141,6 +141,21 @@ describe("See your league", () => {
     expect(screen.getByText("Teams left")).toBeTruthy();
     expect(screen.getByText("4 of 4")).toBeTruthy();
     expect(screen.queryByText("Record")).toBeNull();
+    // Without matchups there is no opponent's line to explain.
+    cleanup();
+    const alone = world({
+      [`/user/${ME}/leagues/nfl/2026`]: [league({ settings: { type: 3, last_scored_leg: 5 } })],
+      ...Object.fromEntries(
+        [1, 2, 3, 4, 5, 6].map((week) => [
+          `/league/${LEAGUE}/matchups/${week}`,
+          matchups(week).map((entry) => ({ ...entry, matchup_id: null })),
+        ]),
+      ),
+    });
+    box(alone);
+    ask("me_myself");
+    expect(await screen.findByText(words.SCORES_KEY)).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Your score each week, 5 weeks." })).toBeTruthy();
   });
 
   it("asks only Sleeper, and never our own server", async () => {
