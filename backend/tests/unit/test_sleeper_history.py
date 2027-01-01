@@ -129,6 +129,25 @@ async def test_the_main_draft_of_a_season_is_chosen(
     assert history.drafts[0].rounds == 6
 
 
+async def test_a_longer_draft_nobody_picked_in_is_passed_over(
+    fake: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    """A draft set up and never held is "complete" with no picks: the real one is used."""
+    main = fake.add_past_season(SCENARIO, league_id=LAST_YEAR, season="2026")
+    full = fake.responses[f"/draft/{main}"]
+    empty = full | {"draft_id": "777", "settings": full["settings"] | {"rounds": 20}}
+    fake.responses[f"/league/{LAST_YEAR}/drafts"] = [empty, full]
+    fake.responses["/draft/777"] = empty
+    fake.responses["/draft/777/picks"] = []
+    (draft,) = (await load_league_history(sleeper_client, LEAGUE)).drafts
+    assert draft.draft_hash == main
+    assert len(draft.picks) == 72
+
+    fake.responses[f"/league/{LAST_YEAR}/drafts"] = [empty]
+    history = await load_league_history(sleeper_client, LEAGUE)
+    assert (history.drafts, history.notes) == ((), ("2026: no finished draft",))
+
+
 async def test_a_draft_without_an_order_takes_its_managers_from_the_rosters(
     fake: FakeSleeperAPI, sleeper_client: SleeperClient
 ) -> None:
