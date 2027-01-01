@@ -1,0 +1,8 @@
+{
+  "name": "NFL schedule",
+  "href": "/app/schedule/",
+  "answers": "Who every club plays, its bye and weeks 15 to 17.",
+  "read": "A row is a club; read across for its opponents.",
+  "source": "The NFL's published schedule.",
+  "limits": "It doesn't say how hard a game will be."
+}

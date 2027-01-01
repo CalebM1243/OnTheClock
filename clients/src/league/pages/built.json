@@ -1,0 +1,23 @@
+{
+  "id": "built",
+  "label": "How teams were built",
+  "needsOpponents": false,
+  "order": 240,
+  "group": "back",
+  "section": "The season so far",
+  "about": "Where each team's points came from.",
+  "icon": "users",
+  "search": {
+    "order": 190,
+    "icon": "users",
+    "words": "drafted picked up share of points",
+    "group": "Your league",
+    "line": "How was each team built?"
+  },
+  "linked": true,
+  "on": "not-yahoo",
+  "what": "how teams were built",
+  "before": "This page will add up where each team's points came from.",
+  "early": ["{league}/built{user}"],
+  "related": ["draft", "moves", "managers"]
+}

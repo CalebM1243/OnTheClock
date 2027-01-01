@@ -30,6 +30,15 @@ signed in, one at a time, and is stopped after 45 minutes.
 .\deploy\captures-task.ps1 -Action Register    # register it (or update it)
 .\deploy\captures-task.ps1 -Action RunNow      # copy what is new now and print what happened
 .\deploy\captures-task.ps1 -Action Unregister  # remove it (the copy stays)
+.\deploy\captures-task.ps1 -Action RunNow -NewRecord  # ONLY if the server lost its disk (see below)
+
+A server that lost its disk starts a new record, and the pull then refuses it every day
+("fewer than ... known here", exit 1) while still copying the ESPN numbers and Wednesday
+files. If, and only if, you know the server's disk was lost, run once by hand with
+-NewRecord: it keeps the old copy as data\server-captures\before-<date>\ (still readable
+and checkable) and starts a new copy of the server's new record beside it. The daily task
+never does this by itself: a record that was cut is exactly what the check must catch.
+(Better: put the old copy back on it; docs\DEPLOY.md, "Server back with an empty disk".)
 #>
 [CmdletBinding()]
 param(
@@ -37,6 +46,9 @@ param(
     [string]$Action = "Show",
     [ValidatePattern('^([01]\d|2[0-3]):[0-5]\d$')]
     [string]$At = "11:00",
+    # Only with -Action RunNow, only after the server lost its disk: close the held copy
+    # as before-<date>\ and start a new one. The scheduled task never passes it.
+    [switch]$NewRecord,
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path,
     [ValidatePattern('^https://[A-Za-z0-9.-]+(:\d+)?/?$')]
     [string]$Server = "https://ontheclock-production.up.railway.app",
@@ -95,7 +107,7 @@ function Read-ModelsToken {
 function Invoke-Pull {
     # Runs the pull with the token in its environment only, appends what it printed to
     # the log, and returns its exit code. Bounded: killed after $runMinutes.
-    param([string]$Token, [string]$Python)
+    param([string]$Token, [string]$Python, [switch]$NewRecord)
     New-Item -ItemType Directory -Force -Path $out | Out-Null
     $start = New-Object Diagnostics.ProcessStartInfo
     $start.FileName = $Python
@@ -103,6 +115,7 @@ function Invoke-Pull {
     # holds a double quote: the server is checked by the parameter's pattern, and a
     # Windows path can't contain one.
     $words = @("-I", "-m", "ontheclock.cli", "admin", "captures", "pull", "--out", $out, "--server", $Server)
+    if ($NewRecord) { $words += "--new-record" }
     $start.Arguments = ($words | ForEach-Object { '"' + $_.TrimEnd("\") + '"' }) -join " "
     $start.UseShellExecute = $false
     $start.RedirectStandardOutput = $true
@@ -158,14 +171,18 @@ function Register-CapturesTask {
     Write-Output "Registered '$TaskName': daily at $At. The copy goes in $out; output goes to $log."
 }
 
-function Invoke-Run([switch]$Print) {
-    $code = Invoke-Pull -Token (Read-ModelsToken) -Python (Get-Python)
+function Invoke-Run([switch]$Print, [switch]$NewRecord) {
+    $code = Invoke-Pull -Token (Read-ModelsToken) -Python (Get-Python) -NewRecord:$NewRecord
     if ($Print) { Get-Content -Path $log -Tail 5 | Write-Host }
     return $code
 }
 
 # Dot-sourced (the tests): define the functions, run nothing.
 if ($MyInvocation.InvocationName -eq ".") { return }
+
+if ($NewRecord -and $Action -ne "RunNow") {
+    throw "-NewRecord works only with -Action RunNow, by hand, after the server lost its disk."
+}
 
 switch ($Action) {
     "Show" { Show-Plan }
@@ -179,6 +196,6 @@ switch ($Action) {
         }
         else { Write-Output "No task named '$TaskName'; nothing to remove." }
     }
-    "RunNow" { exit (Invoke-Run -Print) }
+    "RunNow" { exit (Invoke-Run -Print -NewRecord:$NewRecord) }
     "Run" { exit (Invoke-Run) }
 }

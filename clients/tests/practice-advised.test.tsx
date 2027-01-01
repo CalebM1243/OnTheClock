@@ -3,7 +3,8 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { buildView } from "../src/core/view";
-import { AdvisedButton, advisedPlayer, practiceId } from "../src/practice/Advised";
+import { bareId } from "../src/core/player-id";
+import { AdvisedButton, advisedPlayer } from "../src/practice/Advised";
 import type { Client, PracticeState } from "../src/practice/load";
 import { NOW, auctionState, demoState } from "./helpers";
 
@@ -61,15 +62,15 @@ function client(): { api: Client; fetch: ReturnType<typeof vi.fn> } {
 
 describe("the advised player", () => {
   it("drops the key's prefix", () => {
-    expect(practiceId("sleeper:4046")).toBe("4046");
-    expect(practiceId("4046")).toBe("4046");
+    expect(bareId("sleeper:4046")).toBe("4046");
+    expect(bareId("4046")).toBe("4046");
   });
 
   it("is the panel's best pick, on the person's turn only", () => {
     const view = snakeView();
     const best = view.advice.best!;
     expect(advisedPlayer(view, practice(), 30)).toMatchObject({
-      playerId: practiceId(best.playerId),
+      playerId: bareId(best.playerId),
       name: best.name,
     });
     expect(advisedPlayer(view, practice({ yourTurn: false }), 30)).toBeNull();
@@ -139,8 +140,9 @@ describe("the button", () => {
     expect(String((fetch.mock.calls[0] as unknown[])[0])).toContain("/pick");
   });
 
-  it("is off while a pick is being sent", () => {
+  it("is off while a pick is being sent, and keeps the keyboard's place", () => {
     const { api } = client();
+    const send = vi.fn();
     render(
       <AdvisedButton
         api={api}
@@ -148,10 +150,14 @@ describe("the button", () => {
         view={snakeView()}
         boardPicks={30}
         busy
-        onSend={vi.fn()}
+        onSend={send}
       />,
     );
-    expect(screen.getByRole<HTMLButtonElement>("button").disabled).toBe(true);
+    const button = screen.getByRole<HTMLButtonElement>("button");
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    expect(button.disabled).toBe(false);
+    fireEvent.click(button);
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("is not there when it is not the person's turn", () => {

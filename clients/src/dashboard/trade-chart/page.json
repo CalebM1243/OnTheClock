@@ -1,0 +1,17 @@
+{
+  "label": "Trade values",
+  "report": "Trade values",
+  "related": ["/app/trade-check/", "/app/rankings/", "/app/season-values/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 156,
+    "icon": "arrow-left-right",
+    "words": "trade chart value values rankings who to trade calculator analyzer offer deal check"
+  },
+  "everything": {
+    "group": "Players",
+    "line": "What is each player worth, and is a trade fair?"
+  },
+  "description": "Fantasy football trade values and trade check: one number for every player, and who gets more in your trade."
+}

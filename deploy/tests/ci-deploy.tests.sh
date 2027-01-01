@@ -104,7 +104,7 @@ run() {
     set +e
     out="$(cd "$repo" && env RAILWAY_TOKEN=test-token OTC_URL="http://127.0.0.1:$port/" \
         OTC_COMMIT="$commit" RAILWAY_BIN="$work/railway" OTC_HEALTH_TIMEOUT=2 \
-        OTC_POLL_SECONDS=0.2 OTC_UP_TIMEOUT=20 "$@" timeout 60 bash "$script" 2>&1)"
+        OTC_POLL_SECONDS=0.2 OTC_UP_TIMEOUT=20 OTC_BEFORE_WAIT=0.1 "$@" timeout 60 bash "$script" 2>&1)"
     code=$?
     set -e
 }
@@ -262,13 +262,61 @@ echo "$out" | grep -q "2 draft(s) under way" || p+=("should say it waits for the
   "$(echo "$out" | grep -n "uploading" | cut -d: -f1)" ] || p+=("uploaded before the draft ended")
 check "a draft under way: waits for it to end, then deploys" "${p[@]}"
 
+# After the wait, a push-triggered run leaves the commit to the quiet-hour run (exit 3).
 scenario "$(live "$c1" 1)" "$(h NEW present)"
 run "$c2" OTC_DRAFT_POLL=0.2 OTC_DRAFT_WAIT=1
 p=()
+[ "$code" = 3 ] || p+=("exit $code, expected 3 (waiting for a quiet hour)")
+echo "$out" | grep -q "quiet-hour run" || p+=("should say the quiet-hour run deploys it")
+[ "$(calls 'railway up ')" = 0 ] || p+=("uploaded mid-draft")
+check "a draft that never ends: a push run does not deploy, exit 3" "${p[@]}"
+
+# The quiet-hour run (OTC_NIGHT=1).
+scenario "$(live "$c1" 0)" "$(h NEW present)"
+run "$c2" OTC_NIGHT=1 OTC_NIGHT_WAIT=1 OTC_DRAFT_POLL=0.2
+p=()
 [ "$code" = 0 ] || p+=("exit $code, expected 0")
-echo "$out" | grep -q "deploying anyway" || p+=("should warn that it deploys mid-draft after the wait")
 [ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
-check "a draft that never ends (a tab left open): deploys after the longest wait" "${p[@]}"
+check "quiet hour, zero drafts: deploys at once" "${p[@]}"
+
+scenario "$(live "$c1" 3)" "$(h NEW present)"
+run "$c2" OTC_NIGHT=1 OTC_NIGHT_WAIT=1 OTC_DRAFT_POLL=0.2
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+echo "$out" | grep -q "3 draft(s) still under way" || p+=("should say it goes ahead with 3")
+[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
+check "quiet hour, always 3 drafts: deploys after the short wait" "${p[@]}"
+
+scenario "$(live "$c1" 5)" "$(h NEW present)"
+run "$c2" OTC_NIGHT=1 OTC_NIGHT_WAIT=1 OTC_DRAFT_POLL=0.2
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0 (five is still allowed)")
+check "quiet hour, exactly 5 drafts: deploys" "${p[@]}"
+
+scenario "$(live "$c1" 50)" "$(h NEW present)"
+run "$c2" OTC_NIGHT=1 OTC_NIGHT_WAIT=1 OTC_DRAFT_POLL=0.2
+p=()
+[ "$code" = 3 ] || p+=("exit $code, expected 3")
+echo "$out" | grep -q "next night" || p+=("should say it tries again the next night")
+[ "$(calls 'railway up ')" = 0 ] || p+=("uploaded with 50 drafts under way")
+check "quiet hour, always 50 drafts: never deploys, exit 3" "${p[@]}"
+
+scenario "$(live "$c1" 2)" "$(h NEW present)"
+(sleep 1.5; live "$c1" 0 >"$state/health.tmp"; mv "$state/health.tmp" "$state/health") &
+ender=$!
+run "$c2" OTC_NIGHT=1 OTC_NIGHT_WAIT=30 OTC_DRAFT_POLL=0.2
+wait "$ender"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(echo "$out" | grep -c "not deploying")" = 0 ] || p+=("should have deployed once the drafts ended")
+check "quiet hour: drafts that end during the wait: deploys without going over the limit" "${p[@]}"
+
+scenario "$(printf '{"status":"ok","commit":"%s","models":"present"}' "$c1")" "$(h NEW present)"
+run "$c2" OTC_NIGHT=1 OTC_NIGHT_WAIT=1 OTC_DRAFT_POLL=0.2
+p=()
+[ "$code" = 3 ] || p+=("exit $code, expected 3: an unreadable count is not 'five or fewer'")
+[ "$(calls 'railway up ')" = 0 ] || p+=("uploaded without knowing the count")
+check "quiet hour, count not readable: does not deploy" "${p[@]}"
 
 scenario "$(live "$c1" 1)" "$(h NEW present)"
 run "$c2" OTC_FORCE=1 OTC_DRAFT_POLL=30
@@ -282,18 +330,18 @@ for nonsense in '"two"' '-3' 'null' '1.5' 'true'; do
     scenario "$(live "$c1" "$nonsense")" "$(h NEW present)"
     run "$c2" OTC_DRAFT_POLL=0.2 OTC_DRAFT_WAIT=1
     p=()
-    [ "$code" = 0 ] || p+=("exit $code, expected 0")
+    [ "$code" = 3 ] || p+=("exit $code, expected 3")
     echo "$out" | grep -q "doesn't say how many drafts" || p+=("should wait as for a draft")
-    echo "$out" | grep -q "deploying anyway" || p+=("should deploy only after the longest wait")
-    [ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
-    check "liveDrafts $nonsense: waited on like a draft (issue #225)" "${p[@]}"
+    [ "$(calls 'railway up ')" = 0 ] || p+=("uploaded without knowing the count")
+    check "liveDrafts $nonsense: waited on like a draft, then left to the quiet hour (issue #225)" "${p[@]}"
 done
 
 scenario "$(printf '{"status":"ok","commit":"%s","models":"present"}' "$c1")" "$(h NEW present)"
 run "$c2" OTC_DRAFT_POLL=0.2 OTC_DRAFT_WAIT=1
 p=()
 echo "$out" | grep -q "doesn't say how many drafts" || p+=("a missing count should be waited on")
-[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload after the wait")
+[ "$code" = 3 ] || p+=("exit $code, expected 3")
+[ "$(calls 'railway up ')" = 0 ] || p+=("uploaded without knowing the count")
 check "no liveDrafts at all: waited on like a draft" "${p[@]}"
 
 # A server with a status token (issue #225).
@@ -331,6 +379,82 @@ for bad in main "${c2:0:12}" "$(printf 'f%.0s' $(seq 1 40))"; do
     [ ! -e "$state/calls" ] || p+=("called Railway")
     check "commit '$bad' (not a full id in this checkout): stops" "${p[@]}"
 done
+
+# --- a stopped server (Railway trial ended) brought back: #1021 ---------------------
+# Nothing answers before the deploy; "none" makes the stand-in's server answer 503.
+scenario none "$(h NEW missing)"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back a healthy restart with an empty disk")
+[ "$(calls 'railway up ')" = 1 ] || p+=("expected one upload")
+echo "$out" | grep -q "::warning::" || p+=("should print a GitHub warning")
+echo "$out" | grep -q "railway-deploy.ps1 -Models" || p+=("should say how to load the models")
+check "stopped server, empty disk: accepted without models, warns, no rollback" "${p[@]}"
+
+scenario none "$(h NEW present)"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back")
+echo "$out" | grep -q "::warning::" && p+=("warned although the models are there")
+check "stopped server, disk kept: deployed as before, no warning" "${p[@]}"
+
+scenario none "$(h NEW unreadable)"
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 1 ] || p+=("expected a rollback for unreadable models")
+check "stopped server, models unreadable: still rolls back" "${p[@]}"
+
+for disk in missing present; do
+    scenario none "$(h NEW $disk)" 1
+    run "$c2"
+    p=()
+    [ "$code" = 0 ] || p+=("exit $code, expected 0")
+    [ "$(calls 'railway api')" = 0 ] || p+=("rolled back a server that answers")
+    echo "$out" | grep -q "railway up exited 1" || p+=("should name the exit code of railway up")
+    check "stopped server, models $disk, railway up exits 1: kept with a warning" "${p[@]}"
+done
+
+# Only a REMOVED deployment in the list: nothing to roll back to, exit must still be 0.
+scenario none "$(h NEW missing)"
+echo '[{"id":"dep-removed","status":"REMOVED"}]' >"$state/list"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("tried a rollback")
+check "stopped server, empty disk, list holds only a REMOVED deployment: exit 0" "${p[@]}"
+
+scenario none "$(h NEW missing)"
+echo '[{"id":"dep-removed","status":"REMOVED"},{"id":"dep-old","status":"SUCCESS"}]' >"$state/list"
+run "$c2"
+p=()
+[ "$code" = 0 ] || p+=("exit $code, expected 0")
+[ "$(calls 'railway api')" = 0 ] || p+=("rolled back")
+check "stopped server, empty disk, list holds REMOVED and SUCCESS: exit 0, no rollback" "${p[@]}"
+
+# A live server before: a failed up still rolls back.
+scenario "$(h "$c1" present)" "$(h NEW present)" 1
+run "$c2"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 1 ] || p+=("expected a rollback when a server was live and up failed")
+check "live server before, railway up failed: rolls back as today" "${p[@]}"
+
+# Live with models then new without: rolls back (see above); same when it answered
+# without saying ("unknown", the old-server test above). One failed request before a
+# live server that had models must not switch the guard off:
+scenario "$(h "$c1" present)" "$(h NEW missing)"
+rm -f "$state/health"
+(sleep 0.25; cp "$state/before-health" "$state/health") &
+blip=$!
+run "$c2"
+wait "$blip"
+p=()
+[ "$code" = 1 ] || p+=("exit $code, expected 1")
+[ "$(calls 'railway api')" = 1 ] || p+=("a failed first request switched the models guard off")
+check "one failed health request, then a live server with models: still live, rolls back" "${p[@]}"
 
 echo
 if [ "$failures" -gt 0 ]; then

@@ -39,7 +39,7 @@ from types import MappingProxyType
 
 import httpx
 
-from ontheclock import __version__
+from ontheclock import __version__, outside
 from ontheclock.adapters.grib2 import GribError, values_at
 from ontheclock.adapters.read_status import ReadStatus
 from ontheclock.sessions.tasks import looked_at
@@ -225,7 +225,7 @@ class Hrrr:
         self._kept: dict[datetime, _Kept] = {}
         self._reading: dict[datetime, asyncio.Task[Weather | None]] = {}
         self._failed: float | None = None
-        self.status = ReadStatus(clock)
+        self.status = ReadStatus(clock, source=outside.RAIN)
         """Whether the last read worked (``/healthz``)."""
         self._decoding = asyncio.Semaphore(1)
         """One set of fields is decoded at a time: each needs about 21 MB while it is."""

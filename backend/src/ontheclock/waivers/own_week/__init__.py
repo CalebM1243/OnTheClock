@@ -1,8 +1,9 @@
 """Our own forecast of this week's points, a stand-in for Sleeper's weekly number (#619).
 
 A fixed linear formula per position over free data (nflverse, ffopportunity, DynastyProcess).
-It beat the season-long estimate (``FORM``) on 2025 and 2026; it was never compared with
-Sleeper's own weekly number, so it only stands in when that one can't be read.
+It beat the season-long estimate (``FORM``) on 2025 and 2026 and was level with Sleeper's
+own weekly number on both (squared error 41.79 against 41.75, #620), so it only stands in
+when that one can't be read.
 
 * :mod:`~ontheclock.waivers.own_week.model` -- the formula and the chance to play
 * :mod:`~ontheclock.waivers.own_week.features` -- what was known before the week

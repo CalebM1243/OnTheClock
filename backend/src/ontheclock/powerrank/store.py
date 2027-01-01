@@ -10,11 +10,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.powerrank.service import LeagueWeeks
 
 KEEP_SECONDS = 7 * 24 * 3600.0
 MAX_LEAGUES_PER_CALLER = 10
-MAX_CALLERS = 1000
+MAX_CALLERS = MAX_ACCOUNTS_LIMIT
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,14 @@ class KeptWeeks:
     keep: float = KEEP_SECONDS
     final_week: int = 0
     """The league's own last week (0: not known), for "ended after week N"."""
+    name: str | None = None
+    """The league's own name; ``None``: not said (an older extension)."""
+    team: int | None = None
+    """The person's own team in ``season``; ``None``: not said."""
+    teams: int | None = None
+    """How many teams the league had."""
+    keepers: int | None = None
+    """How many players each team keeps; ``None``: not said."""
 
 
 class PowerStore:
@@ -43,11 +52,24 @@ class PowerStore:
         age: float = 0.0,
         keep: float = KEEP_SECONDS,
         final_week: int = 0,
+        name: str | None = None,
+        team: int | None = None,
+        teams: int | None = None,
+        keepers: int | None = None,
     ) -> None:
         leagues = self._by_caller.setdefault(caller, OrderedDict())
         self._by_caller.move_to_end(caller)
         leagues[league_id] = KeptWeeks(
-            league, season, read_at, self._monotonic() - age, keep, final_week
+            league,
+            season,
+            read_at,
+            self._monotonic() - age,
+            keep,
+            final_week,
+            name,
+            team,
+            teams,
+            keepers,
         )
         leagues.move_to_end(league_id)
         while len(leagues) > MAX_LEAGUES_PER_CALLER:
@@ -82,3 +104,13 @@ class PowerStore:
 
     def forget(self, caller: str) -> int:
         return len(self._by_caller.pop(caller, {}))
+
+    def drop_league(self, caller: str, league_id: str) -> bool:
+        """Let one league go from memory (it comes back from its saved copy). Whether it
+        was kept."""
+        leagues = self._by_caller.get(caller)
+        if leagues is None or leagues.pop(league_id, None) is None:
+            return False
+        if not leagues:
+            del self._by_caller[caller]
+        return True

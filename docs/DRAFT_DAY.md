@@ -17,8 +17,18 @@ at 6.2 s from the saved copy of its projections.
    coming season yet; then it says so (or says Ready with an OLD copy, naming its date),
    and trying it that early is only a rehearsal.
 2. Print the cheat sheet (`/app/cheatsheet/` on the server). It works on paper whatever
-   happens to any server.
-3. **No merges on draft day.** A merge to main deploys automatically (the server is
+   happens to any server. No printer: on your phone, make the sheet, press **Keep on this
+   phone**, and on draft day open it once to check; with no signal, open Handcuff and tap
+   **Open your cheat sheet**.
+3. Save your notes: on the Prep page, My list, press **Save my notes to a file** and keep
+   the file (on an iPhone, Save to Files). The tags and notes you typed by hand are the one
+   thing on the server that can't be made again if its disk is lost. After a loss, make a new
+   account, open My list and press **Load notes from a file**.
+4. Join a mock draft on ESPN for a few picks, then look at the Get ready list on the
+   Board: it says when your computer last read a draft room. If it says
+   none was read, run **Check my setup** in the extension and try another mock now, not on
+   draft night.
+5. **No merges on draft day.** A merge to main deploys automatically (the server is
    restarted and drafts under way are waited for, but don't test it). On GitHub:
    Actions, "deploy", the **...** menu, Disable workflow. Enable it again afterwards.
 
@@ -58,6 +68,13 @@ Enter the picks yourself:
 5. The panel beside the box is the live one (advice, who lasts, opponents), on the board you
    make. The advice equals what the live draft gives for the same picks.
 
+If the panel stays **Behind** for 20 seconds, it offers **Go on by hand** (phone page and
+extension; snake drafts without keepers). It opens the Practice page in a new tab with the board
+the server already has, every pick so far included, so only the next picks are typed. The live
+draft keeps running in the first tab, so nothing is lost if the feed comes back. The picks
+entered after going on are not kept in the browser (the page says so): after a server restart,
+press the button again. Pressing it twice makes a second copy of the board as it was.
+
 A league whose draft order isn't set yet is refused (use Settings and your draft spot), and traded
 picks and keepers are not read: the pick on the clock may then belong to another team than shown.
 
@@ -80,3 +97,19 @@ the old image for only 24 hours on the free plan (72 on Hobby). See "Roll back b
 in [DEPLOY.md](DEPLOY.md#automatic-deploys).
 
 Its first real run on the owner's PC is a step in the July rehearsal (issue #244).
+
+## After the draft: "Did we call it?"
+
+When a followed snake draft ends, the server goes through its picks once more and counts how many
+of the other teams' picks were among our first three names just before they were made, beside the
+next three players by average pick who fit the team (`backend/src/ontheclock/called.py`). The card
+is in the draft's **Report** tab on the website, for the account that followed it.
+
+- It waits while any draft is under way, then takes about 2 seconds of computing for 12 teams and 16
+  rounds (measured 29 December 2026), with half a second of rest after each round.
+- Only picks made since the server began to follow are counted: after a restart in the middle, the
+  card says from which pick on. Your own picks, kept players and picks Sleeper says it made for
+  someone are left out; ESPN doesn't say, so there they count.
+- No card: an auction, a dynasty or practice draft, a draft whose models changed on the way, or one
+  followed without an account.
+- The totals over all drafts are on `/admin/usage`.

@@ -72,3 +72,14 @@ export function streakText(streak: number): string {
   if (streak === 0) return "-";
   return `${streak > 0 ? "W" : "L"}${Math.abs(streak)}`;
 }
+
+/** Opponents with enough games for a share card, most games first. */
+export const rivals = (rows: readonly VersusRow[]): readonly VersusRow[] =>
+  rows.filter((row) => row.games >= 2);
+
+/** The record against everyone together. */
+export function overall(rows: readonly VersusRow[]): Pick<VersusRow, "wins" | "losses" | "ties"> {
+  const sum = (of: "wins" | "losses" | "ties"): number =>
+    rows.reduce((all, row) => all + row[of], 0);
+  return { wins: sum("wins"), losses: sum("losses"), ties: sum("ties") };
+}

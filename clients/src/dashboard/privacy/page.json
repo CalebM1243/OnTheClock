@@ -1,0 +1,16 @@
+{
+  "label": "Privacy",
+  "report": "Privacy",
+  "related": ["/app/terms/", "/app/account/", "/app/problem/"],
+  "menu": null,
+  "footer": {
+    "order": 30
+  },
+  "search": { "order": 151, "icon": "book-open", "words": "policy data", "where": "Page" },
+  "everything": null,
+  "listed": {
+    "order": 30
+  },
+  "description": "What Handcuff keeps about you and your fantasy football leagues, how long, and how to have it removed.",
+  "open": true
+}

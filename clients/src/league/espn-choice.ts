@@ -5,13 +5,8 @@
  */
 import { useEffect, useState } from "preact/hooks";
 
-import {
-  ESPN_CHOICE_KEY,
-  loadEspnLeagues,
-  rememberEspnLeagues,
-  type Failure,
-  type LeagueFetch,
-} from "./load";
+import { ESPN_CHOICE_KEY, rememberEspnLeagues, type Failure, type LeagueFetch } from "./load";
+import { loadListedEspn } from "./espn-listed";
 
 /** What the list of ESPN leagues came to. `none` is a good answer with no league in it. */
 export type EspnChoice =
@@ -26,6 +21,20 @@ export function chosenEspnLeague(store: { getItem(key: string): string | null })
   return kept !== null && /^\d{1,12}$/.test(kept) ? kept : null;
 }
 
+/** Keeps the league a tab opens by itself. Once its read expires the list is empty, and the
+ * button to open it on ESPN still needs its number. */
+export function keepOpenedEspnLeague(
+  store: { getItem(key: string): string | null; setItem(key: string, value: string): void },
+  leagueId: string,
+): void {
+  if (chosenEspnLeague(store) !== null) return;
+  try {
+    store.setItem(ESPN_CHOICE_KEY, leagueId);
+  } catch {
+    // A full or blocked store only loses the number.
+  }
+}
+
 export function useEspnChoice(props: {
   readonly serverUrl: string;
   readonly storage: {
@@ -37,12 +46,19 @@ export function useEspnChoice(props: {
   readonly platform: string;
 }): EspnChoice {
   const { serverUrl, storage, fetch, token, platform } = props;
-  const [choice, setChoice] = useState<EspnChoice>({ kind: "looking" });
+  // A league this browser already chose is asked for at once, beside the list (issue #1008).
+  const [choice, setChoice] = useState<EspnChoice>(() => {
+    const kept = platform === "espn" ? chosenEspnLeague(storage) : null;
+    return kept === null ? { kind: "looking" } : { kind: "league", leagueId: kept };
+  });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (platform !== "espn") return undefined;
     let live = true;
-    void loadEspnLeagues(fetch, serverUrl, token).then((result) => {
+    void loadListedEspn(fetch, serverUrl, token, {
+      shown: chosenEspnLeague(storage),
+      quick: true,
+    }).then((result) => {
       if (!live) return;
       rememberEspnLeagues(storage, result, token);
       const kept = chosenEspnLeague(storage);
@@ -60,6 +76,7 @@ export function useEspnChoice(props: {
         return;
       }
       const league = result.leagues.find((k) => k.leagueId === kept) ?? result.leagues[0];
+      if (league !== undefined) keepOpenedEspnLeague(storage, league.leagueId);
       setChoice(
         league === undefined ? { kind: "none" } : { kind: "league", leagueId: league.leagueId },
       );

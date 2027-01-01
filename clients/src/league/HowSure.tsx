@@ -3,9 +3,8 @@
  * the Sleeper lineup advice has been shown to beat the most active managers. Everything
  * else says what it is: not proven, estimates only, or tested only on made-up leagues.
  */
-import type { JSX } from "preact";
-
 import type { Platform } from "./load";
+import { siteName } from "./platform-link";
 
 export type Sureness =
   | {
@@ -19,19 +18,15 @@ export type Sureness =
 export function howSureText(what: Sureness): string {
   if (what.tab === "waivers") {
     return what.lateBid
-      ? "How sure: the bid rule was tested on made-up leagues, not yet on real ones."
+      ? "How sure: the bid rule was tested on made-up leagues and replayed 2025 Sleeper leagues. Not tested on ESPN managers, and real managers who bid this way early haven't won more."
       : "How sure: not proven to beat competitive managers.";
   }
   // Stand-in numbers (our own estimate, or season averages) were never tested this way.
   if (what.guillotine || what.weeklySource === "own" || what.weeklySource === "form") {
     return "How sure: estimates only.";
   }
-  if (what.platform === "espn") {
-    return "How sure: the same method gained about 0.9 points a week on Sleeper leagues. Not tested on ESPN leagues.";
+  if (what.platform === "espn" || what.platform === "yahoo") {
+    return `How sure: the same method gained about 0.7 points a week on Sleeper leagues. Not tested on ${siteName(what.platform)} leagues.`;
   }
-  return "How sure: tested. About +0.9 points a week against competitive managers, if you check before every kickoff.";
-}
-
-export function HowSure(props: { readonly what: Sureness }): JSX.Element {
-  return <p class="otl-sure">{howSureText(props.what)}</p>;
+  return "How sure: tested. About +0.7 points a week against competitive managers, if you check before every kickoff.";
 }

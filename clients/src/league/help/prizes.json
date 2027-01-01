@@ -1,0 +1,8 @@
+{
+  "name": "Prizes",
+  "href": "/app/league/#prizes",
+  "answers": "Who has paid, and who has won what.",
+  "read": "Type the fee and prizes once, then tick who has paid.",
+  "source": "What you typed, and your league's results.",
+  "limits": "The app holds and moves no money."
+}

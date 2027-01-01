@@ -16,8 +16,9 @@ from typing import Any
 
 import pytest
 
-from ontheclock.domain.enums import DraftType, LeagueKind, RosterSlot
+from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.prediction.live import LivePredictor, RebuildMemo
+from ontheclock.prediction.simulate import SimulationStopped
 from ontheclock.sessions import planning as planning_module
 from ontheclock.sessions.advice import AdviceLimits, AdviceService, ProjectionStore, ServedAdvice
 from ontheclock.sessions.planning import MAX_WAITING, Plan, PlanRequest, not_planned, reordered
@@ -55,7 +56,7 @@ class PlannerOdds(Odds):
         self.generation = 0
         self.memo = RebuildMemo()
 
-    def planning_basis(self, session: object) -> PlanningBasis:
+    def planning_basis(self, session: object, client: str | None = None) -> PlanningBasis:
         return PlanningBasis(
             lambda context: LivePredictor(best_or_worst(), make_table(), runs=100, team_range=None),
             {},
@@ -109,6 +110,7 @@ def without_order(served: ServedAdvice) -> dict[str, Any]:
     del data["plan_pending"]  # only says whether the planner's order is still on its way
     advice = data["advice"]["advice"]
     del advice["ordered_by"]
+    advice.pop("next_picks", None)  # whom the plan led to: there only with one
     for option in advice["options"]:
         del option["score"], option["behind_best"]
     advice["options"] = sorted(advice["options"], key=lambda o: o["player_id"])
@@ -763,3 +765,124 @@ async def test_a_plan_whose_request_cannot_be_built_is_started_and_failed(room: 
     health = counted(planning)
     assert health["plannerStarted"] == int(before["plannerStarted"]) + 1
     assert health["plannerFailed"] == int(before["plannerFailed"]) + 1
+
+
+@pytest.mark.parametrize("way", ["done", "failed", "late", "dropped", "shutdown"])
+async def test_every_way_a_plan_can_end_ends_the_hold(
+    monkeypatch: pytest.MonkeyPatch, room: Room, way: str
+) -> None:
+    release = threading.Event()
+
+    def work(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+        assert release.wait(30)
+        if way == "failed":
+            raise RuntimeError("no")
+        if way == "late":
+            raise SimulationStopped
+        return Plan((), {})
+
+    stand_in(monkeypatch, work)
+    planning = room.service.planning
+    told: list[bool] = []
+    planning.on_end(lambda: told.append(planning.busy))
+    assert not planning.busy
+    await room.advice()
+    assert planning.busy
+    assert not told
+    try:
+        if way == "shutdown":
+            await room.service.close()
+        else:
+            if way == "dropped":
+                room.followed.pick()
+            release.set()
+            await room.planned()
+    finally:
+        release.set()
+    assert not planning.busy
+    assert told
+    assert told[-1] is False
+
+
+async def test_the_final_answer_is_the_same_with_and_without_the_hold() -> None:
+    held, free = Room(), Room()
+    free.service._gate.held = None
+    try:
+        got: list[ServedAdvice] = []
+        for each in (held, free):
+            await each.advice()
+            await each.planned()
+            got.append(await each.advice())
+        assert got[0].advice.advice.ordered_by == "planner"
+        assert got[0].advice == got[1].advice
+    finally:
+        await held.service.close()
+        await free.service.close()
+
+
+async def test_one_account_has_one_plan_at_a_time_and_its_next_draft_waits_its_turn(
+    monkeypatch: pytest.MonkeyPatch, room: Room
+) -> None:
+    release = threading.Event()
+
+    def work(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+        assert release.wait(30)
+        return Plan((), {})
+
+    stand_in(monkeypatch, work)
+    planning = room.service.planning
+    second = Watched(draft_id="d2")
+
+    async def ask(followed: Watched, client: str) -> ServedAdvice:
+        room.odds.report = report_for(followed, "m1", 0.5)
+        return await room.service.advice(followed.session, "m1", client=client)
+
+    try:
+        assert (await ask(room.followed, "account:1")).plan_pending
+        waiting = await ask(second, "account:1")
+        assert waiting.plan_pending
+        assert planning.plans == 1  # not a second place in the queue
+        assert planning.skipped_busy == 0
+        again = await room.service.advice(second.session, "m1", client="account:1")
+        assert again is waiting  # nothing new to send
+        third = Watched(draft_id="d3")
+        await ask(third, "account:2")
+        assert planning.plans == 2  # another account is not held back
+        woken = second.woken
+        release.set()
+        await room.planned()
+        assert second.woken > woken  # told to ask again
+        await ask(second, "account:1")
+        assert planning.plans == 3
+        await room.planned()
+    finally:
+        release.set()
+
+
+async def test_a_plan_leaves_out_kickers_where_the_league_starts_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    lineup = [RosterSlot.RB, RosterSlot.WR, RosterSlot.BENCH, RosterSlot.BENCH]
+    advice_tests = "tests.unit.test_sessions_advice"
+    monkeypatch.setattr(f"{advice_tests}.LINEUP", lineup)
+    cycle = [Position.K, Position.RB, Position.WR]
+    monkeypatch.setattr(f"{advice_tests}.position_of", lambda n: cycle[n % 3])
+    plans: list[Plan] = []
+
+    def kept(served: ServedAdvice, plan: Plan) -> ServedAdvice:
+        plans.append(plan)
+        return reordered(served, plan)
+
+    monkeypatch.setattr(planning_module, "reordered", kept)
+    room = Room()
+    try:
+        await room.advice()
+        await room.planned()
+        served = await room.advice()
+    finally:
+        await room.service.close()
+    assert served.advice.advice.ordered_by == "planner"
+    position = {option.player_id: option.position for option in served.advice.advice.options}
+    assert set(position.values()) <= {Position.RB, Position.WR}
+    assert plans[0].order
+    assert {key for key, _ in plans[0].order} <= set(position)

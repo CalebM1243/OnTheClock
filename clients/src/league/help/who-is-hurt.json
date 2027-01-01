@@ -1,0 +1,8 @@
+{
+  "name": "Who is hurt",
+  "href": "/app/league/#who-is-hurt",
+  "answers": "Who in your league is hurt, your own players first.",
+  "read": "Each word is your league site's own. A player whose game is over says Played.",
+  "source": "Your league and Sleeper's player list, or your ESPN league as last read. Practice days: nflverse (CC BY 4.0).",
+  "limits": "The list isn't updated minute by minute, and says nothing about whether he plays."
+}

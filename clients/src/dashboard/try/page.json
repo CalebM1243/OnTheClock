@@ -1,0 +1,16 @@
+{
+  "label": "Try a draft",
+  "report": "Try a draft",
+  "related": ["/app/practice/", "/app/extension/", "/app/"],
+  "menu": null,
+  "footer": null,
+  "search": null,
+  "everything": null,
+  "preview": false,
+  "checks": {
+    "phone": false,
+    "a11y": false
+  },
+  "description": "A short fantasy football mock draft, no sign-up: make four picks in a 12-team draft and see how they turn out. About a minute.",
+  "open": true
+}

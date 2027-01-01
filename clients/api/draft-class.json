@@ -1,0 +1,354 @@
+{
+ "paths": {
+  "/api/v1/draft-class": {
+   "get": {
+    "operationId": "draft_class_api_v1_draft_class_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "year",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 2000,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Year"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftClass"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Draft Class",
+    "tags": [
+     "draft class"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "Alike": {
+   "additionalProperties": false,
+   "properties": {
+    "club": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Club"
+    },
+    "games": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Games"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "pick": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pick"
+    },
+    "proBowls": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Probowls"
+    },
+    "round": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Round"
+    },
+    "sleeperId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Sleeperid"
+    },
+    "starts": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Starts"
+    },
+    "year": {
+     "title": "Year",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "name",
+    "year",
+    "round",
+    "pick",
+    "club",
+    "games",
+    "starts",
+    "proBowls"
+   ],
+   "title": "Alike",
+   "type": "object"
+  },
+  "ClassPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "alike": {
+     "items": {
+      "$ref": "#/components/schemas/Alike"
+     },
+     "title": "Alike",
+     "type": "array"
+    },
+    "club": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Club"
+    },
+    "college": {
+     "title": "College",
+     "type": "string"
+    },
+    "height": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Height"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "pick": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pick"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "round": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Round"
+    },
+    "sleeperId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Sleeperid"
+    },
+    "teammateIds": {
+     "default": [],
+     "items": {
+      "type": "string"
+     },
+     "title": "Teammateids",
+     "type": "array"
+    },
+    "teammates": {
+     "default": [],
+     "items": {
+      "type": "string"
+     },
+     "title": "Teammates",
+     "type": "array"
+    },
+    "tests": {
+     "items": {
+      "$ref": "#/components/schemas/ClassTest"
+     },
+     "title": "Tests",
+     "type": "array"
+    },
+    "weight": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Weight"
+    }
+   },
+   "required": [
+    "name",
+    "position",
+    "college",
+    "height",
+    "weight",
+    "round",
+    "pick",
+    "club",
+    "tests",
+    "alike"
+   ],
+   "title": "ClassPlayer",
+   "type": "object"
+  },
+  "ClassTest": {
+   "additionalProperties": false,
+   "properties": {
+    "betterThan": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Betterthan"
+    },
+    "test": {
+     "title": "Test",
+     "type": "string"
+    },
+    "value": {
+     "title": "Value",
+     "type": "number"
+    }
+   },
+   "required": [
+    "test",
+    "value",
+    "betterThan"
+   ],
+   "title": "ClassTest",
+   "type": "object"
+  },
+  "DraftClass": {
+   "additionalProperties": false,
+   "properties": {
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/ClassPlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "year": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Year"
+    },
+    "years": {
+     "items": {
+      "type": "integer"
+     },
+     "title": "Years",
+     "type": "array"
+    }
+   },
+   "required": [
+    "year",
+    "years",
+    "players"
+   ],
+   "title": "DraftClass",
+   "type": "object"
+  }
+ }
+}

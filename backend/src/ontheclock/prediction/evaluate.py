@@ -13,13 +13,17 @@ For every model, on every held-out draft, replayed pick by pick with the true hi
   :mod:`ontheclock.prediction.calibration`) is scored twice on the same simulations:
   as simulated, and corrected. Both are also broken down by how many picks ahead the
   window looks and by how overdue the player already was, to show where odds go wrong.
+* **By round**: the pick scores and the availability error of rounds 1 to 8 and 9 on,
+  and of rounds 1 to :data:`EARLY_ROUNDS` pooled, since early rounds matter most and
+  a whole-draft average can hide a loss there. An availability window counts for the
+  round of the user's pick that opened it.
 * **Run tests**: after a team took 2, 3, 4 or 5+ players of one position in a row, the
   predicted chance it takes that position again, against how often it really did.
 
 All models see the same picks, so the numbers are directly comparable. :func:`compare`
 says one model beats another only if its log-loss is lower by more than resampling the
 held-out drafts can explain (a paired bootstrap), and its availability Brier score is no
-worse.
+worse. It also says whether the challenger is reliably worse in the early rounds.
 """
 
 from __future__ import annotations
@@ -28,7 +32,7 @@ import hashlib
 import math
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 import numpy as np
@@ -60,6 +64,9 @@ AWAY_LABELS = ("no account", "account")
 """Picks by whether the platform recorded an account for them."""
 RUN_LENGTHS = (2, 3, 4, 5)
 BOOTSTRAP_SAMPLES = 2000
+EARLY_ROUNDS = 4
+"""Rounds 1 to this are also pooled and compared on their own."""
+ROUND_LABELS = ("1", "2", "3", "4", "5", "6", "7", "8", "9+")
 
 
 @dataclass(frozen=True)
@@ -75,6 +82,13 @@ class DraftTotals:
     ``brier_sum`` for a model without one)."""
     teams: int = 0
     """The draft's league size (0: not recorded)."""
+    early_nll: float = 0.0
+    early_picks: int = 0
+    """Log-loss sum and count of the picks in rounds 1 to :data:`EARLY_ROUNDS`."""
+    early_brier_sum: float = 0.0
+    early_brier_n: int = 0
+    """Error sum, of the odds as shown (corrected, if the model has a correction), and
+    count of the availability points of windows opened in those rounds."""
 
 
 @dataclass(frozen=True)
@@ -112,6 +126,12 @@ class _Acc:
     away: Array = field(default_factory=lambda: np.zeros((2, 2)))
     """For a model with switching, per pick without (row 0) and with (row 1) a recorded
     account: sum of the chance the manager was away, judged before the pick; count."""
+    round_picks: Array = field(default_factory=lambda: np.zeros((len(ROUND_LABELS), 4)))
+    """Per :data:`ROUND_LABELS` row: log-loss sum, first-guess hits, first-five hits,
+    picks."""
+    round_odds: Array = field(default_factory=lambda: np.zeros((len(ROUND_LABELS), 5)))
+    """Per row: squared error as simulated, squared error corrected, sum of odds as
+    shown, sum of outcomes, count."""
     run_p: dict[int, float] = field(default_factory=lambda: defaultdict(float))
     run_hit: dict[int, float] = field(default_factory=lambda: defaultdict(float))
     run_n: dict[int, int] = field(default_factory=lambda: defaultdict(int))
@@ -140,7 +160,29 @@ _ARRAYS = (
     "ahead",
     "overdue",
     "away",
+    "round_picks",
+    "round_odds",
 )
+
+
+@dataclass(frozen=True)
+class RoundScore:
+    """One model's scores over the picks, and the availability windows, of one round
+    or a run of rounds. ``None`` where there was nothing to score."""
+
+    picks: int
+    log_loss: float | None
+    top1: float | None
+    top5: float | None
+    availability_points: int
+    brier: float | None
+    """Of the odds as simulated."""
+    corrected_brier: float | None
+    """``None`` also for a model without a correction."""
+    said: float | None
+    """Mean odds as shown: corrected, if the model has a correction."""
+    real: float | None
+    """How often those players were in fact still there."""
 
 
 @dataclass(frozen=True)
@@ -179,6 +221,10 @@ class ModelScore:
     """For a model with switching: ``"no account"`` and ``"account"`` -> (mean chance
     the manager was away, judged before the pick; picks). If picks without an account
     are autopicks, the first is high and the second low."""
+    by_round: dict[str, RoundScore] = field(default_factory=dict)
+    """:data:`ROUND_LABELS` -> scores, rounds with nothing scored left out."""
+    early: RoundScore | None = None
+    """Rounds 1 to :data:`EARLY_ROUNDS` pooled."""
 
     @property
     def by_league_size(self) -> dict[int, tuple[float, int, int]]:
@@ -216,6 +262,8 @@ class ModelScore:
             "by_overdue": {k: list(v) for k, v in self.by_overdue.items()},
             "run_tests": {str(k): list(v) for k, v in self.run_tests.items()},
             "by_league_size": {str(k): list(v) for k, v in self.by_league_size.items()},
+            "by_round": {k: asdict(v) for k, v in self.by_round.items()},
+            "early": None if self.early is None else asdict(self.early),
         }
         if self.away_by_account:
             out["away_by_account"] = {k: list(v) for k, v in self.away_by_account.items()}
@@ -256,6 +304,25 @@ def _buckets(
     }
 
 
+def _round_score(picks: Array, odds: Array, corrected: bool) -> RoundScore | None:
+    """From one row (or a sum of rows) of ``round_picks`` and ``round_odds``."""
+    nll, top1, top5, n = (float(x) for x in picks)
+    brier, brier_c, said, real, points = (float(x) for x in odds)
+    if not n and not points:
+        return None
+    return RoundScore(
+        picks=int(n),
+        log_loss=nll / n if n else None,
+        top1=top1 / n if n else None,
+        top5=top5 / n if n else None,
+        availability_points=int(points),
+        brier=brier / points if points else None,
+        corrected_brier=brier_c / points if points and corrected else None,
+        said=said / points if points else None,
+        real=real / points if points else None,
+    )
+
+
 def _finalize(name: str, a: _Acc, corrected: bool) -> ModelScore:
     calib = _bins(np.stack([a.calib_p, a.calib_hit, a.calib_n], axis=1), keep_empty=True)
     runs = {
@@ -266,6 +333,10 @@ def _finalize(name: str, a: _Acc, corrected: bool) -> ModelScore:
         )
         for length in RUN_LENGTHS
         if a.run_n[length]
+    }
+    rounds = {
+        label: _round_score(a.round_picks[i], a.round_odds[i], corrected)
+        for i, label in enumerate(ROUND_LABELS)
     }
     return ModelScore(
         name=name,
@@ -295,6 +366,12 @@ def _finalize(name: str, a: _Acc, corrected: bool) -> ModelScore:
             for label, (total, n) in zip(AWAY_LABELS, a.away, strict=True)
             if n
         },
+        by_round={label: row for label, row in rounds.items() if row is not None},
+        early=_round_score(
+            a.round_picks[:EARLY_ROUNDS].sum(axis=0),
+            a.round_odds[:EARLY_ROUNDS].sum(axis=0),
+            corrected,
+        ),
     )
 
 
@@ -339,6 +416,8 @@ def _score_draft(
     rng = _Rng(config.seed, draft.draft_hash)
     _evaluate_draft(models, accs, draft, universe, spec, config, rng)
     for acc in accs.values():
+        early_picks = acc.round_picks[:EARLY_ROUNDS].sum(axis=0)
+        early_odds = acc.round_odds[:EARLY_ROUNDS].sum(axis=0)
         acc.per_draft.append(
             DraftTotals(
                 acc.nll,
@@ -347,6 +426,10 @@ def _score_draft(
                 acc.brier_n,
                 acc.corrected_brier_sum,
                 teams=spec.teams,
+                early_nll=float(early_picks[0]),
+                early_picks=int(early_picks[3]),
+                early_brier_sum=float(early_odds[1]),
+                early_brier_n=int(early_odds[4]),
             )
         )
     return accs
@@ -459,11 +542,7 @@ def _evaluate_draft(
                     lp = model.log_probs(universe, step.state, step.team, pick_no)
                 if not config.score_picks:
                     continue
-                acc.picks += 1
-                acc.nll -= float(max(lp[step.chosen], -MAX_SURPRISE))
-                order = np.argsort(-lp)
-                acc.top1 += int(order[0] == step.chosen)
-                acc.top5 += int(step.chosen in order[:5])
+                _count_pick(acc, lp, step.chosen, step.pick.round)
                 if run_len is not None:
                     group, length = run_len
                     key = min(length, RUN_LENGTHS[-1])
@@ -527,12 +606,43 @@ def _evaluate_draft(
             np.add.at(acc.fine_late, (late_band[is_late], fine[is_late]), scored[is_late])
             correction = _correction(model)
             pc = p if correction is None else correction.apply(p, late)
-            acc.corrected_brier_sum += float(np.sum((pc - outcome) ** 2))
+            _count_window(acc, p, pc, outcome, step.pick.round)
             rows = np.stack([p, pc, outcome, np.ones_like(p)], axis=1)
             acc.ahead[ahead_bucket] += rows.sum(axis=0)
             np.add.at(acc.overdue, overdue_bucket, rows)
             bins_c = np.minimum((pc * CALIBRATION_BINS).astype(int), CALIBRATION_BINS - 1)
             np.add.at(acc.corrected_calib, bins_c, rows[:, 1:])
+
+
+def _round_row(round_no: int) -> int:
+    """The :data:`ROUND_LABELS` row of a draft round."""
+    return min(round_no, len(ROUND_LABELS)) - 1
+
+
+def _count_pick(acc: _Acc, lp: Array, chosen: int, round_no: int) -> None:
+    """Score the pick really made against the log-probabilities before it."""
+    loss = -float(max(lp[chosen], -MAX_SURPRISE))
+    order = np.argsort(-lp)
+    first = int(order[0] == chosen)
+    in_five = int(chosen in order[:5])
+    acc.picks += 1
+    acc.nll += loss
+    acc.top1 += first
+    acc.top5 += in_five
+    acc.round_picks[_round_row(round_no)] += (loss, first, in_five, 1)
+
+
+def _count_window(acc: _Acc, p: Array, pc: Array, outcome: Array, round_no: int) -> None:
+    """Add one window's corrected error, and both errors to the round it opened in."""
+    error_c = float(np.sum((pc - outcome) ** 2))
+    acc.corrected_brier_sum += error_c
+    acc.round_odds[_round_row(round_no)] += (
+        float(np.sum((p - outcome) ** 2)),
+        error_c,
+        float(pc.sum()),
+        float(outcome.sum()),
+        p.size,
+    )
 
 
 def _current_run(state: BatchState, team: int) -> tuple[int, int] | None:
@@ -559,6 +669,22 @@ def bootstrap_interval(
     return (float(lo), float(hi))
 
 
+def _difference(
+    a: Sequence[DraftTotals], b: Sequence[DraftTotals], total: str, count: str, seed: int
+) -> tuple[float, list[float]]:
+    """(a - b) of the mean ``total`` / ``count`` over the drafts, with its 95%
+    interval. NaN where either model has nothing to score."""
+    sums_a, sums_b, counts_a, counts_b = (
+        np.asarray([getattr(r, name) for r in rows], dtype=np.float64)
+        for name, rows in ((total, a), (total, b), (count, a), (count, b))
+    )
+    if not counts_a.sum() or not counts_b.sum():
+        return math.nan, [math.nan, math.nan]
+    delta = float(sums_a.sum() / counts_a.sum() - sums_b.sum() / counts_b.sum())
+    lo, hi = bootstrap_interval(sums_a - sums_b, counts_a, counts_b, seed)
+    return delta, [lo, hi]
+
+
 def compare(
     scores: Mapping[str, ModelScore], challenger: str, incumbent: str, *, seed: int = 0
 ) -> dict[str, Any]:
@@ -568,6 +694,10 @@ def compare(
     below zero, and its availability Brier score must not be worse by more than
     resampling the held-out drafts can explain (interval not entirely above zero). With
     fewer than two drafts there are no intervals and the plain differences decide.
+
+    ``worse_early`` is true when, over rounds 1 to :data:`EARLY_ROUNDS`, the log-loss or
+    the error of the odds as shown is worse by more than resampling can explain. It
+    does not change ``beats``.
     """
     a, b = scores[challenger], scores[incumbent]
     pa, pb = a.per_draft, b.per_draft
@@ -595,6 +725,8 @@ def compare(
         brier_ok = brier_delta <= 0
     else:
         brier_ok = br_lo <= 0
+    early_ll, early_ll_ci = _difference(pa, pb, "early_nll", "early_picks", seed)
+    early_br, early_br_ci = _difference(pa, pb, "early_brier_sum", "early_brier_n", seed + 1)
     return {
         "challenger": challenger,
         "incumbent": incumbent,
@@ -603,6 +735,11 @@ def compare(
         "brier_delta": brier_delta,
         "brier_delta_ci95": [br_lo, br_hi],
         "beats": bool(ll_better and brier_ok),
+        "early_log_loss_delta": early_ll,
+        "early_log_loss_delta_ci95": early_ll_ci,
+        "early_brier_delta": early_br,
+        "early_brier_delta_ci95": early_br_ci,
+        "worse_early": bool(early_ll_ci[0] > 0 or early_br_ci[0] > 0),
     }
 
 
@@ -641,6 +778,51 @@ def _bucket_line(buckets: Mapping[str, tuple[float, float | None, float, int]]) 
     return "; ".join(parts)
 
 
+def _round_parts(row: RoundScore) -> str:
+    parts = []
+    if row.picks:
+        parts.append(
+            f"log-loss {row.log_loss:.4f}, top-1 {row.top1:.3f}, top-5 {row.top5:.3f} "
+            f"({row.picks} picks)"
+        )
+    if row.availability_points:
+        brier = row.brier if row.corrected_brier is None else row.corrected_brier
+        parts.append(
+            f"brier {brier:.4f}, said {row.said:.0%} -> real {row.real:.0%} "
+            f"(n={row.availability_points})"
+        )
+    return ", ".join(parts)
+
+
+def _round_lines(scores: Mapping[str, ModelScore]) -> list[str]:
+    """Each model's early rounds pooled, then round by round."""
+    lines = []
+    for s in scores.values():
+        if s.early is not None:
+            lines.append(f"rounds 1-{EARLY_ROUNDS} {s.name}: {_round_parts(s.early)}")
+        if s.by_round:
+            rows = "; ".join(f"{k}: {_round_parts(v)}" for k, v in s.by_round.items())
+            lines.append(f"by round {s.name}: {rows}")
+    return lines
+
+
+def _early_lines(c: Mapping[str, Any]) -> list[str]:
+    """A comparison's early-rounds differences as a line; no line if none were scored."""
+    parts = []
+    for label, key in (("log-loss", "early_log_loss_delta"), ("brier", "early_brier_delta")):
+        delta = c.get(key, math.nan)
+        if math.isnan(delta):
+            continue
+        lo, hi = c[f"{key}_ci95"]
+        interval = "no range" if math.isnan(lo) else f"95% interval {lo:+.4f} to {hi:+.4f}"
+        parts.append(f"{label} {delta:+.4f}, {interval}")
+    if not parts:
+        return []
+    flag = f"WORSE IN ROUNDS 1-{EARLY_ROUNDS}: " if c["worse_early"] else ""
+    pair = f"{c['challenger']} minus {c['incumbent']}"
+    return [f"{flag}rounds 1-{EARLY_ROUNDS}, {pair}: " + "; ".join(parts)]
+
+
 def format_report(
     scores: Mapping[str, ModelScore],
     comparisons: Sequence[Mapping[str, Any]],
@@ -665,6 +847,8 @@ def format_report(
             f"brier {c['brier_delta']:+.4f}, 95% interval "
             f"{c['brier_delta_ci95'][0]:+.4f} to {c['brier_delta_ci95'][1]:+.4f})"
         )
+        lines.extend(_early_lines(c))
+    lines.extend(_round_lines(scores))
     for s in scores.values():
         sizes = s.by_league_size
         if len(sizes) > 1:
@@ -719,9 +903,12 @@ def format_report(
 
 
 __all__ = [
+    "EARLY_ROUNDS",
+    "ROUND_LABELS",
     "DraftTotals",
     "EvalConfig",
     "ModelScore",
+    "RoundScore",
     "bootstrap_interval",
     "compare",
     "correction_effect",

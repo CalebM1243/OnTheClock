@@ -1,0 +1,8 @@
+{
+  "name": "Waiver results",
+  "href": "/app/league/#waiver-results",
+  "answers": "Who got whom, and what others bid.",
+  "read": "Each run lists players, winners, other bids and money left.",
+  "source": "Your league's finished waiver claims.",
+  "limits": "Sleeper only. Waiting claims and free adds are left out."
+}

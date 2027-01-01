@@ -1,0 +1,41 @@
+{
+  "clubs": [
+    "49ers.com", "atlantafalcons.com", "azcardinals.com", "baltimoreravens.com", "bengals.com",
+    "buccaneers.com", "buffalobills.com", "chargers.com", "chicagobears.com", "chiefs.com",
+    "clevelandbrowns.com", "colts.com", "commanders.com", "dallascowboys.com",
+    "denverbroncos.com", "detroitlions.com", "giants.com", "houstontexans.com", "jaguars.com",
+    "miamidolphins.com", "neworleanssaints.com", "newyorkjets.com", "packers.com",
+    "panthers.com", "patriots.com", "philadelphiaeagles.com", "raiders.com", "seahawks.com",
+    "steelers.com", "tennesseetitans.com", "therams.com", "vikings.com"
+  ],
+  "sbNation": [
+    "acmepackingcompany.com", "arrowheadpride.com", "baltimorebeatdown.com",
+    "battleredblog.com", "behindthesteelcurtain.com", "bigblueview.com", "bigcatcountry.com",
+    "bleedinggreennation.com", "bloggingtheboys.com", "boltsfromtheblue.com", "bucsnation.com",
+    "buffalorumblings.com", "canalstreetchronicles.com", "catscratchreader.com",
+    "cincyjungle.com", "dailynorseman.com", "dawgsbynature.com", "fieldgulls.com",
+    "ganggreennation.com", "hogshaven.com", "milehighreport.com", "musiccitymiracles.com",
+    "ninersnation.com", "patspulpit.com", "prideofdetroit.com", "revengeofthebirds.com",
+    "sbnation.com", "silverandblackpride.com", "stampedeblue.com", "thefalcoholic.com",
+    "thephinsider.com", "turfshowtimes.com", "windycitygridiron.com"
+  ],
+  "fanSided": [
+    "12thmanrising.com", "arrowheadaddict.com", "blackandteal.com", "bloggingdirty.com",
+    "boltbeat.com", "buffalowdown.com", "catcrave.com", "dawgpounddaily.com",
+    "dawindycity.com", "ebonybird.com", "fansided.com", "gmenhq.com", "horseshoeheroes.com",
+    "insidetheiggles.com", "justblogbaby.com", "lombardiave.com", "musketfire.com",
+    "ninernoise.com", "phinphanatic.com", "predominantlyorange.com", "raisingzona.com",
+    "ramblinfan.com", "riggosrag.com", "section215.com", "sidelionreport.com",
+    "stillcurtain.com", "stripehype.com", "thejetpress.com", "thelandryhat.com",
+    "thepewterplank.com", "thevikingage.com", "titansized.com", "torotimes.com",
+    "whodatdish.com"
+  ],
+  "national": [
+    "49erswebzone.com", "abcnews.com", "aol.com", "apnews.com", "awfulannouncing.com",
+    "bleacherreport.com", "bostonherald.com", "cbssports.com", "clutchpoints.com",
+    "covers.com", "espn.com", "foxsports.com", "heavy.com", "inquirer.com", "nbcsports.com",
+    "nesn.com", "nfl.com", "ocregister.com", "phillyvoice.com", "rotoballer.com", "si.com",
+    "sportingnews.com", "sun-sentinel.com", "totalpackers.com", "tsn.ca", "usatoday.com",
+    "yahoo.com", "yardbarker.com"
+  ]
+}

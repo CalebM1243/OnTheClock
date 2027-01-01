@@ -1,0 +1,23 @@
+{
+  "id": "waiver-results",
+  "label": "Waiver results",
+  "needsOpponents": false,
+  "order": 20,
+  "group": "now",
+  "section": "The league",
+  "about": "Who got whom, and for how much.",
+  "icon": "arrow-left-right",
+  "search": {
+    "order": 180,
+    "icon": "arrow-left-right",
+    "words": "claims bids faab who got",
+    "group": "Your league",
+    "line": "Who won the claims?"
+  },
+  "linked": true,
+  "on": "sleeper",
+  "what": "the waiver results",
+  "before": "This page will show who won each waiver claim in your league.",
+  "early": ["{league}/claims{user}"],
+  "related": ["waivers", "moves", "/app/trending/"]
+}

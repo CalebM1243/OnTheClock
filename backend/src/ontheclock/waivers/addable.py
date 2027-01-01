@@ -186,6 +186,41 @@ def _locked_since(
     return False
 
 
+WEEK_TURNED = timedelta(hours=12)
+"""After a week's first kickoff, no move is filed under the week before any more (Sleeper
+turns the week over days earlier)."""
+
+
+def moves_matter(settings: Mapping[str, float], weeks: Sequence[WeekLines] | None) -> bool:
+    """Whether :func:`sleeper_addable` looks at the league's transactions at all."""
+    return settings.get("disable_adds") != 1 and weeks is not None and _rules(settings) is not None
+
+
+def last_week_moves_matter(
+    settings: Mapping[str, float], this: WeekLines | None, now: datetime
+) -> bool:
+    """Whether a player dropped in the week before ``this`` can still be on waivers for it.
+    By Sunday he can't in most leagues, and the week's moves need no reading."""
+    rules = _rules(settings)
+    first = min((g.kickoff for g in this.games.values()), default=None) if this else None
+    return rules is None or first is None or now < first + WEEK_TURNED + rules.clear
+
+
+def last_week_adds_matter(
+    settings: Mapping[str, float], this: WeekLines | None, moves: Sequence[object], now: datetime
+) -> bool:
+    """With :func:`last_week_moves_matter` false: whether one of this week's drops may be of
+    someone added late last week (:data:`JUST_ADDED`: he doesn't go on waivers)."""
+    rules = _rules(settings)
+    first = min((g.kickoff for g in this.games.values()), default=None) if this else None
+    if rules is None or first is None:
+        return True
+    return any(
+        now < at + rules.clear and at <= first + WEEK_TURNED + JUST_ADDED
+        for at in _recent_drops(moves).values()
+    )
+
+
 def sleeper_addable(
     free: Iterable[str],
     teams: Mapping[str, str | None],
@@ -238,6 +273,39 @@ def sleeper_addable(
     return {p: state(p) for p in players}
 
 
+def sleeper_claim_runs(
+    teams: Mapping[str, str | None],
+    settings: Mapping[str, float],
+    transactions: Sequence[object] | None,
+    weeks: Sequence[WeekLines] | None,
+    now: datetime,
+) -> dict[str, datetime]:
+    """When a claim for each of ``teams`` (player id -> NFL team) runs, for the players
+    where that is sure: put on waivers by a game in a league with one waiver run a week.
+    Left out: daily waivers (Sleeper doesn't say which days run), and a player dropped so
+    lately that he is still held back when the week's run comes."""
+    rules = _rules(settings)
+    if rules is None or rules.daily_days is not None or transactions is None or weeks is None:
+        return {}
+    last = last_run(now, rules.run_day, rules.run_hour)
+    run = next_run(now, rules.run_day, rules.run_hour)
+    dropped = _recent_drops(transactions)
+    return {
+        player: run
+        for player, team in teams.items()
+        if _locked_since(team, weeks, last, now)
+        and (player not in dropped or dropped[player] + rules.clear <= run)
+    }
+
+
+def espn_claim_runs(
+    free: Mapping[str, tuple[str | None, int | None]], now: datetime
+) -> dict[str, datetime]:
+    """The same from ESPN's own ``status`` and ``waiverProcessDate`` for each player."""
+    stamps = {p: _stamp(at) for p, (status, at) in free.items() if status == "WAIVERS"}
+    return {p: run for p, run in stamps.items() if run is not None and run > now}
+
+
 def espn_addable(
     free: Mapping[str, tuple[str | None, int | None, str | None]],
     read_at: datetime,
@@ -276,10 +344,25 @@ def add_now_first(now: datetime, games: WeekLines | None) -> bool:
     )
 
 
-def look_again(now: datetime) -> datetime | None:
-    """From Wednesday to Saturday (Eastern), the coming Sunday's time to look again."""
+def sunday_played(now: datetime, games: WeekLines | None) -> bool:
+    """Whether a Sunday game of this week has kicked off. From then until the week turns,
+    a claim runs after the games."""
+    return games is not None and any(
+        g.kickoff <= now and g.kickoff.astimezone(EASTERN).weekday() == SUNDAY
+        for g in games.games.values()
+    )
+
+
+def look_again(now: datetime, games: WeekLines | None = None) -> datetime | None:
+    """From Wednesday to Saturday (Eastern), the coming Sunday's time to look again.
+    ``games``: the advised week's; then only when one is played that Sunday (the week
+    before the opener has none). ``None``: no readable schedule, the weekday decides."""
     today = now.astimezone(EASTERN)
     if not 2 <= today.weekday() <= 5:
         return None
     sunday = today.date() + timedelta(days=SUNDAY - today.weekday())
+    if games is not None and not any(
+        g.kickoff.astimezone(EASTERN).date() == sunday for g in games.games.values()
+    ):
+        return None
     return datetime.combine(sunday, SUNDAY_LOOK, tzinfo=EASTERN)

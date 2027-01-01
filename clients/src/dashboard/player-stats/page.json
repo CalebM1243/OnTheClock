@@ -1,0 +1,30 @@
+{
+  "label": "Player stats",
+  "report": "Player stats",
+  "related": ["/app/rankings/", "/app/roles/", "/app/seasons/"],
+  "menu": {
+    "section": null,
+    "order": 150
+  },
+  "footer": null,
+  "search": {
+    "order": 165,
+    "icon": "list-ordered",
+    "words": "stats yards carries targets touchdowns snaps sort table history spreadsheet"
+  },
+  "preview": false,
+  "everything": {
+    "group": "Players",
+    "line": "What has every player done?",
+    "added": "2026-12-29"
+  },
+  "description": "Fantasy football player stats for any season since 1999, to sort, filter and save as a spreadsheet.",
+  "early": [
+    "{league}/trade-league{user}",
+    "/api/v1/stats/players?position=all&per=total&scoring=ppr&te_premium=0"
+  ],
+  "more": {
+    "order": 150,
+    "when": ["off"]
+  }
+}

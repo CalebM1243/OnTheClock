@@ -1,0 +1,23 @@
+{
+  "id": "weeks-ahead",
+  "label": "Weeks ahead",
+  "needsOpponents": false,
+  "order": 60,
+  "group": "race",
+  "section": "Your team",
+  "about": "Byes and open spots in the weeks to come.",
+  "icon": "clock",
+  "search": {
+    "order": 110,
+    "icon": "clock",
+    "words": "byes bye week open spots future schedule plan",
+    "group": "Your league",
+    "line": "Which weeks leave me short?"
+  },
+  "linked": true,
+  "on": "not-yahoo",
+  "what": "the weeks ahead",
+  "before": null,
+  "early": ["{league}/weeks-ahead{user}"],
+  "related": ["who-is-hurt", "defenses", "waivers"]
+}

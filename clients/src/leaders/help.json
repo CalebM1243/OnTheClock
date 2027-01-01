@@ -1,0 +1,8 @@
+{
+  "name": "Best of the week",
+  "href": "/app/leaders/",
+  "answers": "Who scored the most in a week, and the best team anyone could have started.",
+  "read": "Pick a week or the whole season. With a league, each player says whether he is yours, taken or free.",
+  "source": "Sleeper's scores for the week, in your league's scoring when one is set.",
+  "limits": "It looks back only. It says nothing about who will score next."
+}

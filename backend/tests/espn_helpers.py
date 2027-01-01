@@ -11,6 +11,9 @@ from __future__ import annotations
 import copy
 from typing import Any
 
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
 # A 10-team, 16-round PPR snake league: QB, 2 RB, 2 WR, TE, FLEX, D/ST, K, 7 bench
 # and one IR slot (not drafted).
 LINEUP = {"0": 1, "2": 2, "4": 2, "6": 1, "23": 1, "16": 1, "17": 1, "20": 7, "21": 1}
@@ -175,6 +178,14 @@ def espn_players() -> list[dict[str, Any]]:
 def whole_list(players: dict[str, Any]) -> dict[str, Any]:
     """``players`` padded to the size of a real list: the server refuses a short one."""
     return {f"filler{n}": {} for n in range(2000)} | players
+
+
+def read_player_list(api: TestClient) -> None:
+    """Have the server hold Sleeper's player list before the next request."""
+    app, portal = api.app, api.portal
+    assert isinstance(app, FastAPI)
+    assert portal is not None
+    portal.start_task_soon(app.state.sleeper_players.index).result(10)
 
 
 def sleeper_players_payload() -> dict[str, Any]:

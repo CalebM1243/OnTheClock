@@ -240,6 +240,7 @@ async def test_missing_or_broken_stats_leave_espns_numbers() -> None:
     assert await _form(Broken(None)).read("a", _snapshot(MINE, [])) is None
 
 
+@pytest.mark.usefixtures("hand_clock")
 async def test_a_slow_read_does_not_hold_the_page() -> None:
     waivers = Waivers(_stats())
     waivers.gate = asyncio.Event()

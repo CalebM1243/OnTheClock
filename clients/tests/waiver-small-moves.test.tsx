@@ -39,6 +39,7 @@ function move(id: string, name: string, gain: number): WaiverMove {
 function view(extra: Partial<WaiverAdvice>): void {
   const advice: WaiverAdvice = {
     week: 5,
+    season: 2026,
     played: [],
     guillotine: null,
     starters: [],
@@ -62,6 +63,7 @@ function view(extra: Partial<WaiverAdvice>): void {
     smallMoves: false,
     wednesdayForecast: false,
     lockHold: "",
+    keepsPlayers: false,
     ...extra,
   };
   render(<AdviceView advice={advice} now={0} onRefresh={() => undefined} />);
@@ -71,11 +73,22 @@ const forecast = /come from our\s+Wednesday forecast/;
 const unproven = /not been shown to beat the most active managers/;
 
 describe("smaller waiver moves", () => {
+  it("shows the first claim large, but never a small gain", () => {
+    view({ smallMoves: true });
+    const large = document.querySelectorAll(".otl-row[data-lead]");
+    expect(large).toHaveLength(1);
+    expect(large[0]?.textContent).toContain("Big Gain");
+    cleanup();
+    view({ smallMoves: true, moves: [move("2", "Little Gain", 2.4)] });
+    expect(document.querySelector(".otl-row[data-lead]")).toBeNull();
+    expect(screen.getByText("Add Little Gain")).toBeTruthy();
+  });
+
   it("says the forecast is used, marks the small gain and keeps the warning", () => {
     view({ smallMoves: true, wednesdayForecast: true });
     expect(screen.getByText(forecast)).toBeTruthy();
-    expect(screen.getAllByText(/small gain/)).toHaveLength(1);
-    expect(screen.getByText(/\+2\.4 pts/).textContent).toContain("small gain");
+    expect(screen.getAllByText("Small gain")).toHaveLength(1);
+    expect(screen.getByText(/\+2\.4 pts/).closest("li")?.textContent).toContain("Small gain");
     expect(screen.getByText(unproven)).toBeTruthy();
   });
 
@@ -88,7 +101,7 @@ describe("smaller waiver moves", () => {
   it("changes nothing for everyone else", () => {
     view({});
     expect(screen.queryByText(forecast)).toBeNull();
-    expect(screen.queryByText(/small gain/)).toBeNull();
+    expect(screen.queryByText("Small gain")).toBeNull();
     expect(screen.getByText(/still being tested against real managers/)).toBeTruthy();
   });
 });

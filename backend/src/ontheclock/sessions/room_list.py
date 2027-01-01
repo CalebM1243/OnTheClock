@@ -26,12 +26,14 @@ from collections.abc import Callable, Mapping
 from datetime import date
 
 from ontheclock.adapters.espn.source import EspnFeeds
-from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_players
+from ontheclock.adapters.sleeper.projections import LIST_FIELDS, listed_places, listed_players
+from ontheclock.adapters.yahoo.source import YahooFeeds
 from ontheclock.domain.enums import Platform
 from ontheclock.domain.models import DraftContext
 from ontheclock.prediction.adp import RoomList
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.sessions.advice import (
+    Payload,
     ProjectionStore,
     ProjectionsUnavailableError,
     current_date,
@@ -39,6 +41,7 @@ from ontheclock.sessions.advice import (
     stand_in_season,
 )
 from ontheclock.sessions.predictions import RoomListSource
+from ontheclock.sessions.sheet import SHEET_DRAFT_PREFIX
 
 log = logging.getLogger(__name__)
 
@@ -46,9 +49,30 @@ MIN_LISTED = 50
 """A payload that places fewer players than this has no list worth the name."""
 
 
+async def listed_payload(
+    store: ProjectionStore, season: str, field: str, today: date
+) -> Payload | None:
+    """The payload whose ``field`` list gives the average picks for ``season``: its own when
+    it can be read and places enough players, else (for a season not started) the one
+    before; ``None`` when neither does. Every page that prints an average pick asks here, so
+    that one player has one."""
+    previous = stand_in_season(season, today)
+    for one in (season,) if previous is None else (season, previous):
+        try:
+            payload = await store.payload(one)
+        except ProjectionsUnavailableError:
+            continue
+        if len(listed_places(payload.rows, field)) >= MIN_LISTED:
+            return payload
+    return None
+
+
 class SleeperRoomList:
     """The list a Sleeper draft room shows for a draft's scoring format (a
-    :data:`~ontheclock.sessions.predictions.RoomListSource`)."""
+    :data:`~ontheclock.sessions.predictions.RoomListSource`). Also for a cheat sheet's
+    made-up draft of any platform: it follows no feed, so no ESPN ranking exists for it,
+    and its odds should stand on this year's list like the prep board's. A live ESPN
+    draft never gets it: its odds were measured with ESPN's list or none."""
 
     def __init__(
         self,
@@ -61,25 +85,20 @@ class SleeperRoomList:
         self._today = today
 
     async def __call__(self, context: DraftContext) -> RoomList | None:
-        if context.platform is not Platform.SLEEPER:
+        if context.platform is not Platform.SLEEPER and not context.draft_id.startswith(
+            SHEET_DRAFT_PREFIX
+        ):
             return None
         bucket = scoring_bucket(context.scoring.points_per_reception, context.roster.is_superflex)
         today = self._today()
         if context.season not in seasons_with_projections(today):
             return None  # which seasons the server reads is not the caller's choice
-        # The same payloads the advice reads for this draft, so no call of its own: the
-        # draft's season, and for one not started the season before (every season's
-        # payload carries the platform's current list).
-        previous = stand_in_season(context.season, today)
-        seasons = (context.season,) if previous is None else (context.season, previous)
-        for season in seasons:
-            try:
-                payload = await self._store.payload(season)
-            except ProjectionsUnavailableError:
-                continue
-            listed = RoomList(listed_players(payload.rows, LIST_FIELDS[bucket]))
-            if len(listed) >= MIN_LISTED:
-                return listed
+        # The same payloads the advice reads for this draft, so no call of its own (every
+        # season's payload carries the platform's current list).
+        field = LIST_FIELDS[bucket]
+        payload = await listed_payload(self._store, context.season, field, today)
+        if payload is not None:
+            return RoomList(listed_players(payload.rows, field))
         log.info("draft %s: no list of the room's could be read", context.draft_id)
         return None
 
@@ -94,6 +113,24 @@ class EspnRoomList:
 
     async def __call__(self, context: DraftContext) -> RoomList | None:
         if context.platform is not Platform.ESPN:
+            return None
+        feeds = self._feeds()
+        feed = feeds.get(context.draft_id) if feeds is not None else None
+        if feed is None or len(feed.room_list) < MIN_LISTED:
+            return None
+        return feed.room_list
+
+
+class YahooRoomList:
+    """The list a Yahoo draft room shows: Yahoo's own rank (or average pick), as the
+    extension sent it with the feed (a :data:`~ontheclock.sessions.predictions.RoomListSource`).
+    ``feeds`` gives the server's Yahoo feeds (``None`` before they exist)."""
+
+    def __init__(self, feeds: Callable[[], YahooFeeds | None]) -> None:
+        self._feeds = feeds
+
+    async def __call__(self, context: DraftContext) -> RoomList | None:
+        if context.platform is not Platform.YAHOO:
             return None
         feeds = self._feeds()
         feed = feeds.get(context.draft_id) if feeds is not None else None

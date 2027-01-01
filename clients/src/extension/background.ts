@@ -1,4 +1,5 @@
 /** The background service worker: glue between `chrome` and `DraftRelay`. */
+import { CARD_FONT_MESSAGE, readCardFonts } from "./card-font";
 import {
   DEV_BUILD_FILE,
   DEV_RELOAD_ALARM,
@@ -9,7 +10,7 @@ import {
 } from "./dev-reload";
 import { BACKGROUND_ALARM, BackgroundLeagues } from "./espn-background";
 import {
-  draftIsOpen,
+  DraftPages,
   ensureAlarm,
   onStorageChange,
   readInBackground,
@@ -41,6 +42,7 @@ import {
 import { LEAGUES_KEY, readLeagues } from "./espn-background-state";
 import { leaguePageFromUrl } from "../core/espn-waivers";
 import { hintForPage, PAGE_HINT_KEY, PAGE_READ_KEY, type PageHint } from "./page-hint";
+import { tellServer } from "./tell-server";
 import { PORT_NAME } from "./protocol";
 import { DraftRelay } from "./relay";
 import { SERVER_KEYS, loadServerSettings, serverFor } from "./settings";
@@ -51,7 +53,7 @@ import { SERVER_KEYS, loadServerSettings, serverFor } from "./settings";
 void chrome.storage.local
   .setAccessLevel({ accessLevel: "TRUSTED_CONTEXTS" })
   .catch((error: unknown) => {
-    console.warn("OnTheClock: could not close the settings to pages", error);
+    console.warn("Handcuff: could not close the settings to pages", error);
   });
 // Listening for these makes the browser start the worker (and so run the lines
 // above) when the browser starts and when the extension is installed or updated,
@@ -62,10 +64,30 @@ chrome.runtime.onInstalled.addListener((details) => {
   if (details.reason === "install") openSettingsWith("welcome");
 });
 
+/** The draft pages connected now: a development build reloads only when there are none,
+ * and the background reads wait while one of their drafts is going. */
+const draftPages = new DraftPages<chrome.runtime.Port>();
+
 const relay = new DraftRelay({
   loadSettings: () => loadServerSettings(chrome.storage.local),
   openSettings: () => void chrome.runtime.openOptionsPage(),
-  log: (text) => console.warn(`OnTheClock: ${text}`),
+  openPractice: (draftId, slot) =>
+    void serverNow().then((server) => {
+      if (!server.ok) void chrome.runtime.openOptionsPage();
+      else {
+        const ask = new URLSearchParams({ from: draftId, slot: String(slot) });
+        void chrome.tabs.create({ url: `${server.url}/app/practice/?${ask.toString()}` });
+      }
+    }),
+  log: (text) => console.warn(`Handcuff: ${text}`),
+  tell: (message) =>
+    void tellServer(message, {
+      storage: chrome.storage.local,
+      server: serverNow,
+      version: chrome.runtime.getManifest().version,
+      fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+    }),
+  over: (port, over) => draftPages.over(port as chrome.runtime.Port, over),
   fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   fetchTags: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
   // Sleeper's picks are read here, from the person's own address, and handed to the
@@ -81,6 +103,7 @@ const relay = new DraftRelay({
 // ESPN draft rooms: the league and the room's lines go to the server from here, where
 // the token and each feed's write key stay.
 const espn = new EspnRelay({
+  over: (port, over) => draftPages.over(port as chrome.runtime.Port, over),
   loadSettings: () => loadServerSettings(chrome.storage.local),
   fetch: (url, init): Promise<Reply> => fetch(url, init),
   timers: {
@@ -88,7 +111,7 @@ const espn = new EspnRelay({
     clear: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
     now: () => performance.now(),
   },
-  log: (text) => console.warn(`OnTheClock: ${text}`),
+  log: (text) => console.warn(`Handcuff: ${text}`),
 });
 
 const ESPN_LEAGUE_PAGE = /^https:\/\/fantasy\.espn\.com\/football\/(?!draft)/;
@@ -100,9 +123,9 @@ declare const __OTC_DEV_BUILD__: string | null;
 /** The fingerprint of the client source this build was made from (null in a store build;
  * see freshness.ts). */
 declare const __OTC_SOURCE__: string | null;
-
-/** The draft pages connected now: a development build reloads only when there are none. */
-const draftPages = new Set<chrome.runtime.Port>();
+/** The fingerprint of the extension's own code, in a build made to install by hand (the zip
+ * from /app/extension/); null in every other build. */
+declare const __OTC_EXT__: string | null;
 
 const draftTabs = () => chrome.tabs.query({ url: DRAFT_PAGE_PATTERNS });
 
@@ -123,7 +146,7 @@ const background: BackgroundLeagues = new BackgroundLeagues({
   session: chrome.storage.session,
   now: () => Date.now(),
   signedIn: async () => (await serverNow()).ok,
-  draftOpen: () => draftIsOpen(draftPages.size, draftTabs),
+  draftOpen: () => Promise.resolve(draftPages.drafting),
   read: (league, withHistory) =>
     readInBackground(
       {
@@ -135,17 +158,20 @@ const background: BackgroundLeagues = new BackgroundLeagues({
       league,
       withHistory,
     ),
-  log: (text) => console.info(`OnTheClock: ${text}`),
+  log: (text) => console.info(`Handcuff: ${text}`),
 });
 
 // "!" on the toolbar button when the extension needs something from the person.
 const freshness = new Freshness({
   local: chrome.storage.local,
   now: () => Date.now(),
-  builtSource: __OTC_SOURCE__,
+  builtSource: __OTC_EXT__ ?? __OTC_SOURCE__,
+  kind: __OTC_EXT__ === null ? "home" : "hand",
   fetchRemote: async () =>
-    fetchBuildId(await serverNow(), (url, init) =>
-      fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+    fetchBuildId(
+      await serverNow(),
+      (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+      __OTC_EXT__ === null ? "source" : "extension",
     ),
   accessStatus: async () =>
     fetchAccessStatus(await serverNow(), (url, init) =>
@@ -162,6 +188,14 @@ void freshness.show().catch(() => undefined);
 chrome.alarms.onAlarm.addListener((alarm) => {
   onFreshnessAlarm(alarm.name, freshness);
 });
+// The panel asks for its headings' font (see card-font.ts).
+chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
+  if (sender.id !== chrome.runtime.id) return false;
+  if ((message as { kind?: unknown } | null)?.kind !== CARD_FONT_MESSAGE) return false;
+  void readCardFonts((path) => chrome.runtime.getURL(path)).then(reply, () => reply(null));
+  return true; // the answer comes later
+});
+
 // The settings page asks for a look when it opens.
 chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   // Only the extension's own settings page (which opens in a tab), not a content script.
@@ -190,7 +224,7 @@ const devReload = new DevReloader({
   },
   rememberReloadFor: (buildId) => chrome.storage.local.set({ [DEV_RELOAD_KEY]: buildId }),
   reload: () => chrome.runtime.reload(),
-  log: (text) => console.warn(`OnTheClock: ${text}`),
+  log: (text) => console.warn(`Handcuff: ${text}`),
 });
 
 // The alarm wakes the worker every few minutes (see ensureAlarm for why it is only
@@ -381,7 +415,10 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
     if (!server.ok) {
       void chrome.runtime.openOptionsPage();
     } else {
-      const link = `${server.url}/app/league/#lineup/espn/${request.leagueId}`;
+      const link =
+        request.action === "open-board"
+          ? `${server.url}/app/board/`
+          : `${server.url}/app/league/#lineup/espn/${request.leagueId}`;
       void chrome.tabs.create({ url: link });
     }
     reply({ first: false });

@@ -339,6 +339,27 @@ class Keeper(DomainModel):
 # -------------------------------------------------------------------------- context
 
 
+def dynasty_draft_kind(
+    league_kind: LeagueKind,
+    platform_label: str | None,
+    player_pool: PlayerPool,
+    rounds: int,
+    starters: int,
+) -> DynastyDraftKind | None:
+    """:attr:`DraftContext.dynasty_kind` from its parts, for a league read before there
+    is a draft context."""
+    dynasty = league_kind is LeagueKind.DYNASTY or (platform_label or "").lower().startswith(
+        "dynasty"
+    )
+    if player_pool is PlayerPool.ROOKIES:
+        return DynastyDraftKind.ROOKIE
+    if not dynasty:
+        return None
+    if rounds < starters and league_kind is LeagueKind.DYNASTY:
+        return DynastyDraftKind.ROOKIE
+    return DynastyDraftKind.STARTUP
+
+
 class DraftContext(DomainModel):
     """Everything about a draft that isn't a pick."""
 
@@ -360,6 +381,14 @@ class DraftContext(DomainModel):
     carry no pick order (see :attr:`has_pick_order`) but say which team is which."""
     traded_picks: tuple[TradedPick, ...] = ()
     roster: RosterRequirements
+    position_limits: dict[Position, int] = Field(
+        default_factory=dict,
+        exclude_if=lambda limits: not limits,
+        json_schema_extra={"x-omitted": True},
+    )
+    """The most players of a position one team may have, where the league says (ESPN).
+    Information only, shown beside a player: not :attr:`RosterRequirements.position_limits`,
+    which is a hard rule, and whether ESPN's draft room refuses such a pick is unverified."""
     scoring: ScoringSettings
     keepers: tuple[Keeper, ...] = ()
     start_time: datetime | None = None
@@ -422,16 +451,13 @@ class DraftContext(DomainModel):
         startup set up as a mock or a redraft league). It is a rookie draft if the room
         offers only rookies, or if a dynasty league's board is too short to fill one
         lineup (the yearly rookie draft is a few rounds)."""
-        label = (self.scoring.platform_label or "").lower()
-        dynasty = self.league_kind is LeagueKind.DYNASTY or label.startswith("dynasty")
-        if self.settings.player_pool is PlayerPool.ROOKIES:
-            return DynastyDraftKind.ROOKIE
-        if not dynasty:
-            return None
-        short = self.settings.rounds < self.roster.starters
-        if short and self.league_kind is LeagueKind.DYNASTY:
-            return DynastyDraftKind.ROOKIE
-        return DynastyDraftKind.STARTUP
+        return dynasty_draft_kind(
+            self.league_kind,
+            self.scoring.platform_label,
+            self.settings.player_pool,
+            self.settings.rounds,
+            self.roster.starters,
+        )
 
     @property
     def has_pick_order(self) -> bool:

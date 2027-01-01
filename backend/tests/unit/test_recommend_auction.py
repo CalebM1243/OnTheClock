@@ -650,6 +650,76 @@ def test_a_full_roster_has_nothing_to_buy() -> None:
     assert advice.my_dollars_per_point == 0.0
 
 
+def full_team_sheet(leftover: int) -> Any:
+    """The advice to m2, one spot from empty, while m1 is full with ``leftover`` dollars."""
+    last = 100 - 40 - 30 - 20 - leftover
+    engine = sold(
+        auction(), ("q1", "m1", 40), ("r1", "m1", 30), ("w1", "m1", 20), ("q2", "m1", last)
+    )
+    advice, *_ = advise_auction(engine, "m2", BASELINES, adp=ADP)
+    return advice
+
+
+def test_a_full_team_s_leftover_money_changes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The last sale's price differs between the two, so hold the heat still (next test).
+    monkeypatch.setattr(auction_module, "room_heat", lambda *args, **kwargs: 1.0)
+    rich, broke = full_team_sheet(9), full_team_sheet(0)
+    assert rich.room_money == broke.room_money == 100 - len(LINEUP)
+    assert rich == broke
+
+
+def test_a_full_team_s_leftover_money_does_not_set_the_heat() -> None:
+    """What the later sales "should" have cost counts only money that can be spent."""
+    filled = [Sale("m1", "a", 5), Sale("m1", "b", 5), Sale("m1", "c", 5), Sale("m1", "d", 5)]
+
+    def heat_after(budget_of_m1_left: int) -> float:
+        spent = 100 - budget_of_m1_left - 15
+        sales = [*filled[:3], Sale("m1", "d", spent), Sale("m2", "e", 40)]
+        adp = {key: float(rank) for rank, key in enumerate(("e", "f", "g"), start=1)}
+        return room_heat(sales, adp, teams=2, budget=100, roster_size=4)
+
+    # m1's four players are on no list, so only the price of the fifth sale can differ.
+    assert heat_after(60) == heat_after(0)
+
+
+TWO_PASSERS = [RosterSlot.QB, RosterSlot.SUPER_FLEX, RosterSlot.RB, RosterSlot.BENCH]
+"""A second quarterback starts, so he is worth money unless a limit rules him out."""
+
+
+def limited(limit: int | None, *sales: tuple[str, str, int | None]) -> Any:
+    roster = RosterRequirements.from_slot_list(TWO_PASSERS).model_copy(
+        update={"position_limits": {} if limit is None else {QB: limit}}
+    )
+    context = auction(lineup=TWO_PASSERS, roster=roster)
+    advice, *_ = advise_auction(sold(context, *sales), "m1", BASELINES, adp=ADP)
+    return advice
+
+
+def rows(advice: Any) -> list[Any]:
+    return [*advice.options, *advice.unlisted]
+
+
+def test_a_position_at_its_limit_is_worth_nothing_and_not_put_up() -> None:
+    # One passer and three spots: a second would still be bench cover, but for the limit.
+    one = ("q1", "m1", 20)
+    assert any(o.position is QB and o.worth > 0 for o in rows(limited(None, one)))
+    advice = limited(1, one)
+    quarterbacks = [o for o in rows(advice) if o.position is QB]
+    assert quarterbacks
+    assert all((o.worth, o.bid_up_to) == (0, 0) for o in quarterbacks)
+    assert not any(o.position is QB for o in advice.nominate)
+    # Still priced: the others can buy them.
+    assert any(o.price > 1 for o in quarterbacks)
+
+
+def test_a_position_under_its_limit_or_a_limit_already_passed_changes_nothing() -> None:
+    one = ("q1", "m1", 20)
+    assert limited(2, one) == limited(None, one)
+    # The other team holds two against a limit of one: the room is not holding to it.
+    past = (one, ("q2", "m2", 10), ("q3", "m2", 10))
+    assert limited(1, *past) == limited(None, *past)
+
+
 @pytest.mark.usefixtures("by_the_point")
 def test_players_the_room_wants_more_than_the_team_are_the_ones_to_put_up() -> None:
     # m1 has its passer; the other passers are only bench cover to it, and m2 still

@@ -17,12 +17,14 @@
  *
  * Read-only on ESPN: nothing here writes to ESPN or to the page.
  */
+import { hostAnswered, SERVER_OFF_RESULT } from "../core/host-answer";
 import {
   draftOf,
   draftUrl,
   historySnapshot,
   parseTransactions,
   parseGames,
+  parseBracket,
   parsePairings,
   rosterUrl,
   scheduleUrl,
@@ -42,6 +44,7 @@ import {
 } from "../core/espn-rivalry";
 import {
   currentPeriod,
+  draftedOf,
   finalPeriod,
   FREE_AGENTS_FALLBACK,
   freeAgentsRequest,
@@ -57,7 +60,7 @@ import { readScouting, type ScoutingSnapshot } from "./espn-scouting";
 
 export const LEAGUE_MESSAGE = "ontheclock-espn-waivers";
 /** What the worker says when the server took a waivers snapshot. */
-export const WAIVERS_SENT = "waivers: sent this league to OnTheClock";
+export const WAIVERS_SENT = "waivers: sent this league to Handcuff";
 /** How a read ended, for the background reader: what to do about the league next. */
 export type ReadKind =
   | "sent" // the server took the snapshot
@@ -71,12 +74,14 @@ export const CHECK_MS = 60_000;
 export const READ_TIMEOUT_MS = 20_000;
 /** The season's history changes slowly: read again after this long. */
 /** What the worker says when the server took a history. */
-export const HISTORY_SENT = "history: sent this league to OnTheClock";
+/** The server has a newer season of this league than the page's (#1267). */
+export const WAIVERS_LAST_SEASON = "waivers: this is last season's page";
+export const HISTORY_SENT = "history: sent this league to Handcuff";
 export const HISTORY_REFRESH_MS = 6 * 3_600_000;
 /** What the worker says when the server took the league's past drafts. */
-export const SCOUTING_SENT = "scouting: sent this league's past drafts to OnTheClock";
+export const SCOUTING_SENT = "scouting: sent this league's past drafts to Handcuff";
 /** What the worker says when the server took a league's games for the Rivalries tab. */
-export const RIVALRIES_SENT = "rivalries: sent this league's games to OnTheClock";
+export const RIVALRIES_SENT = "rivalries: sent this league's games to Handcuff";
 
 /** The league as practice drafts take it: its settings and teams (no account ids). */
 export interface PracticeSnapshot {
@@ -100,7 +105,7 @@ export interface SnapshotMessage {
 }
 
 /** What the worker says when the server took a league for practice drafts. */
-export const PRACTICE_SENT = "practice: sent this league to OnTheClock";
+export const PRACTICE_SENT = "practice: sent this league to Handcuff";
 
 export type ReaderFetch = (
   url: string,
@@ -130,7 +135,12 @@ export interface ReaderDeps {
   readonly knownTeam?: number;
   /** How a read of the page's league ended, in the person's terms (the note on the
    * page). Not called for a read that has nothing to say. */
-  readonly onNote?: (note: NoteKind | null, page: LeaguePage) => void;
+  readonly onNote?: (
+    note: NoteKind | null,
+    page: LeaguePage,
+    /** ESPN's word on whether the league has drafted: null when it doesn't say. */
+    drafted: boolean | null,
+  ) => void;
 }
 
 /** How one {@link LeagueReader.readNow} ended. */
@@ -168,15 +178,27 @@ function hasTeam(league: unknown, team: number): number | null {
   return found ? team : null;
 }
 
+/** Whether the server took the waivers read (it may have a newer season's). */
+function arrived(result: string): boolean {
+  return result === WAIVERS_SENT || result === WAIVERS_LAST_SEASON;
+}
+
+/** What "read lately" is about: a league's page for one season. */
+function keyOf(page: LeaguePage): string {
+  return `${page.leagueId}/${page.season}`;
+}
+
 export class LeagueReader {
-  private last: { leagueId: string; at: number } | null = null;
-  private history: { leagueId: string; at: number; snapshot: HistorySnapshot } | null = null;
-  private scouted: { leagueId: string; at: number; snapshot: ScoutingSnapshot } | null = null;
-  private rivalries: { leagueId: string; at: number; snapshot: RivalrySnapshot } | null = null;
+  private last: { key: string; at: number } | null = null;
+  private history: { key: string; at: number; snapshot: HistorySnapshot } | null = null;
+  private scouted: { key: string; at: number; snapshot: ScoutingSnapshot } | null = null;
+  private rivalries: { key: string; at: number; snapshot: RivalrySnapshot } | null = null;
   private busy = false;
   /** How the last read ended for the note on the page, and whether the person signed in
    * while it was running. */
   private note: NoteKind | null = null;
+  /** Whether the league has drafted, as the last read of it said (null: not known). */
+  private drafted: boolean | null = null;
   private signedInMeanwhile = false;
   private noteSent = false;
   /** How the last read ended, and the status of the last ESPN request that failed
@@ -206,7 +228,7 @@ export class LeagueReader {
     if (page === null || this.busy) return;
     const fresh =
       this.last !== null &&
-      this.last.leagueId === page.leagueId &&
+      this.last.key === keyOf(page) &&
       this.deps.now() - this.last.at < REFRESH_MS;
     if (fresh) return;
     this.busy = true;
@@ -231,10 +253,10 @@ export class LeagueReader {
   private emitNote(page: LeaguePage): void {
     if (this.noteSent) return;
     this.noteSent = true;
-    this.deps.onNote?.(this.note, page);
+    this.deps.onNote?.(this.note, page, this.drafted);
   }
 
-  /** The person signed in to OnTheClock (the worker says so). A read that failed for lack
+  /** The person signed in to Handcuff (the worker says so). A read that failed for lack
    * of it, or because the server could not be reached, is made again: once for each
    * sign-in, and never when the league was read fine. */
   signedIn(): void {
@@ -320,8 +342,14 @@ export class LeagueReader {
 
   /** The last read of a finished league: its history with every week up to and
    * including the last one (the final is only in ESPN once the period has moved on, so
-   * this is the one read that can send it). No waiver, lineup or other read follows. */
-  private async readFinal(page: LeaguePage, league: unknown, last: number): Promise<string> {
+   * this is the one read that can send it), then the Rivalries games. No waiver, lineup
+   * or scouting read follows. */
+  private async readFinal(
+    page: LeaguePage,
+    league: unknown,
+    last: number,
+    team: number,
+  ): Promise<string> {
     // One history per wake (the background reader's limit): when this read was not
     // asked for a history, say so and let the worker choose the wake that reads it.
     if (this.deps.history !== true) {
@@ -331,7 +359,10 @@ export class LeagueReader {
     }
     this.deps.log?.("history: this league's season is over, reading the final");
     const schedule = await this.json(scheduleUrl(page), {});
-    this.historyOutcome = await this.readHistory(page, league, last + 1, schedule);
+    this.historyOutcome = await this.readHistory(page, league, last + 1, schedule, team);
+    // The games of the Rivalries tab, after the history (the server keeps them as long
+    // as the history). If only this fails the league is still marked over.
+    this.rivalriesOutcome = await this.readRivalries(page, league, team, schedule);
     this.kind = "season-over";
     return `waivers: this league's season is over; ${this.historyOutcome}`;
   }
@@ -340,20 +371,21 @@ export class LeagueReader {
     this.kind = "failed";
     this.finalDeferred = false;
     this.note = null;
+    this.drafted = null;
     this.noteSent = false;
     this.failedStatus = 0;
     this.historyOutcome = "";
     // Counted as read even if it fails, so a failing league is tried again only
     // after REFRESH_MS, not every minute.
-    const newVisit = this.last === null || this.last.leagueId !== page.leagueId;
-    this.last = { leagueId: page.leagueId, at: this.deps.now() };
+    const newVisit = this.last?.key !== keyOf(page);
+    this.last = { key: keyOf(page), at: this.deps.now() };
     const league = await this.json(leagueViewsUrl(page), {});
     if (league === null) return this.noLeague();
     const checked = this.ownTeamOf(league);
     if (typeof checked === "string") return checked;
     const team = checked;
     const over = this.finalPeriodIfOver(league);
-    if (over !== null) return this.readFinal(page, league, over);
+    if (over !== null) return this.readFinal(page, league, over, team);
     // Before the waivers' own checks: a league can be practiced before its season.
     this.practiceOutcome = await this.sendPractice(page, league, team);
     this.deps.log?.(this.practiceOutcome);
@@ -376,7 +408,8 @@ export class LeagueReader {
     } catch {
       return "waivers: the extension's worker didn't answer";
     }
-    if (result === WAIVERS_SENT) this.kind = "sent";
+    if (arrived(result)) this.kind = "sent";
+    this.drafted = draftedOf(league);
     this.note = classifySend(result);
     // Say so now, before the slower reads (about a minute late in the season).
     this.emitNote(page);
@@ -394,7 +427,10 @@ export class LeagueReader {
   ): Promise<void> {
     this.deps.log?.(got.result); // the waivers read is done: say so before the slower history
     this.loggedEarly = true;
-    this.historyOutcome = await this.readHistory(page, got.league, got.period, got.schedule);
+    // ESPN's week counter stands at 19 all winter: never read past the league's last week.
+    const last = finalPeriod(got.league as Json);
+    const before = last === null ? got.period : Math.min(got.period, last + 1);
+    this.historyOutcome = await this.readHistory(page, got.league, before, got.schedule, got.team);
     this.deps.log?.(this.historyOutcome);
     this.rivalriesOutcome = await this.readRivalries(page, got.league, got.team, got.schedule);
     this.deps.log?.(this.rivalriesOutcome);
@@ -423,12 +459,11 @@ export class LeagueReader {
     league: unknown,
     period: number,
     schedule: unknown,
+    team: number,
   ): Promise<string> {
     const last = this.history;
     const fresh =
-      last !== null &&
-      last.leagueId === page.leagueId &&
-      this.deps.now() - last.at < HISTORY_REFRESH_MS;
+      last !== null && last.key === keyOf(page) && this.deps.now() - last.at < HISTORY_REFRESH_MS;
     if (fresh) return this.sendHistory(page.leagueId, last.snapshot);
     const known = new Map<number, { id: number; fullName: string; defaultPositionId: number }>();
     const weeks: { period: number; teams: ReturnType<typeof teamWeeks> }[] = [];
@@ -462,12 +497,14 @@ export class LeagueReader {
       parseGames(schedule),
       drafted,
       parsePairings(schedule),
+      parseBracket(schedule),
+      team,
     );
     if ("problem" in made) return `history: ${made.problem}`;
     const result = await this.sendHistory(page.leagueId, made.snapshot);
     // Kept (and ESPN not asked again for a while) only once the server took it.
     if (result === HISTORY_SENT) {
-      this.history = { leagueId: page.leagueId, at: this.deps.now(), snapshot: made.snapshot };
+      this.history = { key: keyOf(page), at: this.deps.now(), snapshot: made.snapshot };
     }
     return result;
   }
@@ -478,9 +515,7 @@ export class LeagueReader {
   private async readPastDrafts(page: LeaguePage): Promise<string> {
     const last = this.scouted;
     const fresh =
-      last !== null &&
-      last.leagueId === page.leagueId &&
-      this.deps.now() - last.at < HISTORY_REFRESH_MS;
+      last !== null && last.key === keyOf(page) && this.deps.now() - last.at < HISTORY_REFRESH_MS;
     let snapshot: ScoutingSnapshot;
     if (fresh) {
       snapshot = last.snapshot;
@@ -505,7 +540,7 @@ export class LeagueReader {
       return "scouting: the extension's worker didn't answer";
     }
     if (result === SCOUTING_SENT && !fresh) {
-      this.scouted = { leagueId: page.leagueId, at: this.deps.now(), snapshot };
+      this.scouted = { key: keyOf(page), at: this.deps.now(), snapshot };
     }
     return result;
   }
@@ -522,7 +557,7 @@ export class LeagueReader {
     const last = this.rivalries;
     if (
       last !== null &&
-      last.leagueId === page.leagueId &&
+      last.key === keyOf(page) &&
       this.deps.now() - last.at < HISTORY_REFRESH_MS
     ) {
       return this.sendRivalries(page.leagueId, last.snapshot);
@@ -544,7 +579,7 @@ export class LeagueReader {
     if (snapshot === null) return "rivalries: no teams in this league";
     const result = await this.sendRivalries(page.leagueId, snapshot);
     if (result === RIVALRIES_SENT) {
-      this.rivalries = { leagueId: page.leagueId, at: this.deps.now(), snapshot };
+      this.rivalries = { key: keyOf(page), at: this.deps.now(), snapshot };
     }
     return result;
   }
@@ -635,9 +670,20 @@ export function snapshotMessage(message: unknown): SnapshotMessage | null {
 export type PostFetch = (
   url: string,
   init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal },
-) => Promise<{ status: number }>;
+) => Promise<{
+  status: number;
+  json?(): Promise<unknown>;
+  clone?(): { text(): Promise<string> };
+}>;
 
 /** Post a snapshot to the server (in the worker). Never throws; says what happened. */
+/** Whether the waivers answer is about a newer season than the one sent. */
+async function answersNewer(reply: { json?: () => Promise<unknown> }, sent: number) {
+  const body = await reply.json?.().catch(() => null);
+  const season = (body as { season?: unknown } | null | undefined)?.season;
+  return typeof season === "number" && season > sent;
+}
+
 export async function sendSnapshot(
   server: { ok: true; url: string; token: string } | { ok: false; problem: string },
   message: SnapshotMessage,
@@ -659,7 +705,20 @@ export async function sendSnapshot(
       body: JSON.stringify(message.snapshot),
       signal: controller.signal,
     });
-    if (reply.status !== 200) return `${label}: the server answered ${reply.status}`;
+    if (reply.status !== 200) {
+      if (
+        typeof reply.json === "function" &&
+        (await hostAnswered(reply as Parameters<typeof hostAnswered>[0]))
+      )
+        return `${label}: ${SERVER_OFF_RESULT}`;
+      return `${label}: the server answered ${reply.status}`;
+    }
+    if (
+      route === "waivers" &&
+      (await answersNewer(reply, (message.snapshot as { season: number }).season))
+    ) {
+      return WAIVERS_LAST_SEASON;
+    }
     return {
       waivers: WAIVERS_SENT,
       transactions: HISTORY_SENT,

@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import random
 import time
+from dataclasses import replace
 
 import pytest
 
@@ -227,10 +228,16 @@ def test_changes_are_paired_and_largest_first() -> None:
 
 
 def test_unknown_starters_are_not_compared() -> None:
-    advice = advise(week((RosterSlot.WR,), [pl("a", WR, 10)], None))
+    # ESPN's read comes through the extension, so an update can fix it: the note says so.
+    espn = week((RosterSlot.WR,), [pl("a", WR, 10)], None)
+    advice = advise(replace(espn, mine=replace(espn.mine, in_slot_order=False)))
     assert not advice.starters_known
     assert (advice.changes, advice.holes) == ((), ())
     assert "Update the extension" in advice.notes[0]
+    # Sleeper's read doesn't: no note about an extension it never uses.
+    sleeper = advise(week((RosterSlot.WR,), [pl("a", WR, 10)], None))
+    assert not sleeper.starters_known
+    assert not any("extension" in note for note in sleeper.notes)
 
 
 def test_odd_rosters_get_an_answer() -> None:

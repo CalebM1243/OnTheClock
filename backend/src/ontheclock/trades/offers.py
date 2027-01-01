@@ -12,6 +12,8 @@ league, each idea the person marked: ``offered``, ``accepted``, ``refused`` or
   one nothing is kept and the page shows no buttons.
 * At most :data:`MAX_PER_LEAGUE` per league and :data:`MAX_PER_ACCOUNT` per account, the
   oldest out first. Deleted with the account (``main._register_trade_offers``).
+* A Yahoo league's marks (:data:`YAHOO`) keep players' ids and our own numbers, never a name
+  Yahoo sent, and go when the person disconnects Yahoo (:meth:`OfferStore.delete_platform`).
 * The same players on both sides are the same idea. The finder skips a marked idea
   (:meth:`OfferStore.blocked`); ``refused`` and ``not_interested`` come back after
   :data:`RETURN_DAYS` days.
@@ -38,6 +40,8 @@ MAX_PER_ACCOUNT = 2000
 RETURN_DAYS = 28
 """A ``refused`` or ``not_interested`` idea may be shown again after this long."""
 MAX_PLAYERS = 10
+YAHOO = "yahoo"
+"""The one platform whose marks are written down as its own, so they can go together."""
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS offers (
@@ -47,6 +51,7 @@ CREATE TABLE IF NOT EXISTS offers (
     status TEXT NOT NULL,
     at REAL NOT NULL,
     data TEXT NOT NULL,
+    platform TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (account, league, idea)
 );
 """
@@ -103,6 +108,9 @@ class OfferStore:
             verify(self._db)  # junk or a cut-short file raises sqlite3.DatabaseError here
             erase_deleted(self._db)
             self._db.executescript(_SCHEMA)
+            columns = {row[1] for row in self._db.execute("PRAGMA table_info(offers)")}
+            if "platform" not in columns:  # a file from before #1397
+                self._db.execute("ALTER TABLE offers ADD COLUMN platform TEXT NOT NULL DEFAULT ''")
             erase_earlier(self._db)
         except BaseException:
             self._db.close()
@@ -149,10 +157,12 @@ class OfferStore:
         theirs: float,
         status: Status,
         names: Mapping[str, tuple[str, str | None]] | None = None,
+        platform: str = "",
         now: datetime | None = None,
     ) -> Offer:
         """Save (replace) the status of an idea. ``names``: name and position of the
-        players, from the league the server holds."""
+        players, from the league the server holds. ``platform``: :data:`YAHOO` for its
+        leagues."""
         if self._key is None:
             raise OffersOffError("no data key")
         if not 1 <= len(gives) + len(gets) <= 2 * MAX_PLAYERS:
@@ -192,10 +202,10 @@ class OfferStore:
         sealed = self._key.seal(blob, self._context(account, league, idea))
         with self._lock:
             self._db.execute(
-                "INSERT INTO offers (account, league, idea, status, at, data) "
-                "VALUES (?,?,?,?,?,?) ON CONFLICT (account, league, idea) DO UPDATE SET "
+                "INSERT INTO offers (account, league, idea, status, at, data, platform) "
+                "VALUES (?,?,?,?,?,?,?) ON CONFLICT (account, league, idea) DO UPDATE SET "
                 "status = excluded.status, at = excluded.at, data = excluded.data",
-                (account, league, idea, status.value, at.timestamp(), sealed),
+                (account, league, idea, status.value, at.timestamp(), sealed, platform),
             )
             self._trim(account, league)
         return offer
@@ -293,9 +303,26 @@ class OfferStore:
             row = self._db.execute("SELECT COUNT(*) FROM offers WHERE account = ?", (account,))
             return int(row.fetchone()[0])
 
+    def count_platform(self, account: str, platform: str) -> int:
+        """The account's marks in all its leagues of one platform (:data:`YAHOO`)."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT COUNT(*) FROM offers WHERE account = ? AND platform = ?",
+                (account, platform),
+            )
+            return int(row.fetchone()[0])
+
     def delete_account(self, account: str) -> int:
         with self._lock:
             cursor = self._db.execute("DELETE FROM offers WHERE account = ?", (account,))
+            return cursor.rowcount
+
+    def delete_platform(self, account: str, platform: str) -> int:
+        """Remove the account's marks in all its leagues of one platform (:data:`YAHOO`)."""
+        with self._lock:
+            cursor = self._db.execute(
+                "DELETE FROM offers WHERE account = ? AND platform = ?", (account, platform)
+            )
             return cursor.rowcount
 
     # ------------------------------------------------------------------ reconcile

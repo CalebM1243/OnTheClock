@@ -8,6 +8,8 @@
  * the worker, which holds the server's address and token. No team, manager or league
  * name is sent. One league at a time: the one on the page.
  */
+import { UNREACHABLE, errorText } from "../core/words";
+import { hostAnswered, SERVER_OFF } from "../core/host-answer";
 import type { Digest, Json } from "../core/espn";
 import { leagueViewsUrl, ownTeam, type LeaguePage } from "../core/espn-waivers";
 import { readScouting, type ReadJson } from "./espn-scouting";
@@ -132,6 +134,7 @@ export async function callShare(
       signal: controller.signal,
     });
     if (reply.status === 204) return { ok: true, shared: false, seasons: [], notes: [] };
+    if (await hostAnswered(reply)) return { ok: false, problem: SERVER_OFF };
     const body = (await reply.json().catch(() => null)) as Record<string, unknown> | null;
     if (reply.status === 200 && body !== null && typeof body.shared === "boolean") {
       return {
@@ -142,16 +145,15 @@ export async function callShare(
       };
     }
     if (reply.status === 401) {
-      return { ok: false, problem: "Sign in on the OnTheClock settings page first." };
+      return { ok: false, problem: "Sign in on the Handcuff settings page first." };
     }
     const detail = body?.detail;
     return {
       ok: false,
-      problem:
-        typeof detail === "string" ? detail.slice(0, 300) : `The server answered ${reply.status}.`,
+      problem: typeof detail === "string" ? detail.slice(0, 300) : errorText(reply.status),
     };
   } catch {
-    return { ok: false, problem: "Couldn't reach the OnTheClock server." };
+    return { ok: false, problem: UNREACHABLE };
   } finally {
     clearTimeout(timer);
   }

@@ -7,6 +7,7 @@ import {
   historySnapshot,
   teamNames,
   movesOf,
+  parseBracket,
   parseGames,
   parsePairings,
   scheduleUrl,
@@ -600,6 +601,19 @@ describe("espn history reading", () => {
     ).toHaveLength(32);
   });
 
+  it("sends the league's name, cut, and whose team is the person's (#1616)", () => {
+    const names = known();
+    const teams = teamWeeks(rosters(1, [10, 11], [20]), 2026, 1, names);
+    const rosterSettings = { lineupSlotCounts: { "2": 1, "20": 6 } };
+    const settings = { name: ` ${"\u{1f3c8}".repeat(120)} `, rosterSettings };
+    const week = [{ period: 1, teams }];
+    const made = historySnapshot(2026, { settings }, week, [], names, [], [], undefined, [], [], 2);
+    if (!("snapshot" in made)) throw new Error(made.problem);
+    expect(made.snapshot.teamId).toBe(2);
+    expect(Array.from(made.snapshot.leagueName ?? "").length).toBeLessThanOrEqual(100);
+    expect(made.snapshot.leagueName).toMatch(/^(\u{1f3c8})+$/u);
+  });
+
   it("makes the snapshot, or says why not", () => {
     const names = known();
     const teams = teamWeeks(rosters(1, [10, 11], [20]), 2026, 1, names);
@@ -610,6 +624,9 @@ describe("espn history reading", () => {
     expect("snapshot" in made && made.snapshot.lineupSlotCounts).toEqual({ "2": 1, "20": 6 });
     expect("snapshot" in made && made.snapshot.players).toHaveLength(3);
     expect("snapshot" in made && made.snapshot.teams).toEqual([]);
+    expect("snapshot" in made && ("leagueName" in made.snapshot || "teamId" in made.snapshot)).toBe(
+      false,
+    );
     expect(historySnapshot(2026, league, [{ period: 1, teams: [] }], [], names)).toEqual({
       problem: "no week has been played yet",
     });
@@ -795,6 +812,7 @@ describe("the history in the reader and the worker", () => {
     opts: {
       failWeeks?: () => boolean;
       reply?: () => string;
+      rivalriesReply?: string;
       href?: () => string;
       log?: (text: string) => void;
       feed?: unknown; // the activity feed's reply; null when it fails
@@ -853,7 +871,7 @@ describe("the history in the reader and the worker", () => {
           m.route === "transactions"
             ? (opts.reply?.() ?? HISTORY_SENT)
             : m.route === "rivalries"
-              ? RIVALRIES_SENT
+              ? (opts.rivalriesReply ?? RIVALRIES_SENT)
               : m.route === "scouting"
                 ? "scouting"
                 : "sent",
@@ -873,6 +891,22 @@ describe("the history in the reader and the worker", () => {
   }
 
   const HALF_HOUR = 30 * 60_000;
+
+  it("reads this season's page at once after last season's, everything again", async () => {
+    let href = "https://fantasy.espn.com/football/team?leagueId=1111&seasonId=2025";
+    const { reader, sent } = run(true, { href: () => href });
+    await reader.check();
+    const before = sent.length;
+    href = "https://fantasy.espn.com/football/team?leagueId=1111&seasonId=2026";
+    await reader.check();
+    const second = sent
+      .slice(before)
+      .map((m) => [m.route ?? "waivers", (m.snapshot as { season?: number }).season]);
+    // Not sent again from what was kept for last season: waivers, history and games.
+    expect(second).toContainEqual(["waivers", 2026]);
+    expect(second).toContainEqual(["transactions", 2026]);
+    expect(second.map((s) => s[0])).toContain("rivalries");
+  });
 
   it("asks the activity feed with the page's filter and uses its trades", async () => {
     const msg = (from: number, to: number, player: number) => ({
@@ -994,8 +1028,22 @@ describe("the history in the reader and the worker", () => {
         expect(report).toMatchObject({ kind: "season-over", historySent: true });
         expect(weeksSent(sent)).toEqual(Array.from({ length: final }, (_, i) => i + 1));
         expect(reads()).toBe(final);
-        // no waiver, practice, rivalries or scouting send
-        expect(sent.map((m) => m.route)).toEqual(["transactions"]);
+        // the history, then the Rivalries games; no waiver, practice or scouting send
+        expect(sent.map((m) => m.route)).toEqual(["transactions", "rivalries"]);
+        expect(reader.rivalriesOutcome).toBe(RIVALRIES_SENT);
+      },
+    );
+
+    it.each([17, 18, 16])(
+      "a page opened after the season sends no week past the league's last one (%i)",
+      async (final) => {
+        // ESPN's period stands at 19 all winter, whatever week the league ended.
+        const league = { ...over(final), scoringPeriodId: 19 };
+        const { reader, sent } = run(true, { league });
+        await reader.check();
+        expect(weeksSent(sent)).toEqual(Array.from({ length: final }, (_, i) => i + 1));
+        const history = sent.find((m) => m.route === "transactions")?.snapshot as HistorySnapshot;
+        expect(history.finalScoringPeriod).toBe(final);
       },
     );
 
@@ -1005,7 +1053,7 @@ describe("the history in the reader and the worker", () => {
         kind: "season-over",
         historySent: false,
       });
-      expect(failing.sent).toEqual([]);
+      expect(failing.sent.filter((m) => m.route === "transactions")).toEqual([]);
       const refused = run(true, {
         league: over(17),
         knownTeam: 1,
@@ -1026,6 +1074,16 @@ describe("the history in the reader and the worker", () => {
       });
       expect(sent).toEqual([]);
       expect(reads()).toBe(0);
+    });
+
+    it("still reports the final as sent when only the Rivalries games fail", async () => {
+      const { reader } = run(true, {
+        league: over(17),
+        knownTeam: 1,
+        rivalriesReply: "rivalries: the server answered 500",
+      });
+      expect(await reader.readNow(PAGE)).toMatchObject({ kind: "season-over", historySent: true });
+      expect(reader.rivalriesOutcome).toBe("rivalries: the server answered 500");
     });
 
     it("still reads a league in its last period as before (waivers and history)", async () => {
@@ -1185,7 +1243,7 @@ describe("the history in the reader and the worker", () => {
     };
     const text = await sendSnapshot({ ok: true, url: "https://s.test", token: "" }, message, post);
     expect(calls).toEqual(["https://s.test/api/v1/espn/leagues/1111/transactions"]);
-    expect(text).toBe("history: sent this league to OnTheClock");
+    expect(text).toBe("history: sent this league to Handcuff");
     expect(snapshotMessage(message)).not.toBeNull();
     expect(snapshotMessage({ ...message, route: "../x" })).toBeNull();
   });
@@ -1217,6 +1275,20 @@ describe("the schedule", () => {
     expect(parseGames(null)).toEqual([]);
   });
 
+  it("leaves out a game that is still being played, and keeps a finished tie", () => {
+    const side = (teamId: number, totalPoints: number) => ({ teamId, totalPoints });
+    const made = (matchupPeriodId: number, winner: string) => ({
+      matchupPeriodId,
+      winner,
+      home: side(1, 12),
+      away: side(2, 31),
+    });
+    const payload = {
+      schedule: [made(1, "HOME"), made(2, "AWAY"), made(3, "TIE"), made(4, "UNDECIDED")],
+    };
+    expect(parseGames(payload).map((g) => g.week)).toEqual([1, 2, 3]);
+  });
+
   it("lists the pairings of unplayed games without any score", () => {
     const side = (teamId: number) => ({ teamId, totalPoints: 0 });
     const payload = {
@@ -1230,6 +1302,81 @@ describe("the schedule", () => {
     };
     expect(parsePairings(payload)).toEqual([{ week: 5, home: 1, away: 2 }]);
     expect(parsePairings(null)).toEqual([]);
+  });
+
+  it("reads only winners-bracket games, with ESPN's winner and byes", () => {
+    const side = (teamId: number) => ({ teamId, totalPoints: 100 });
+    const payload = {
+      schedule: [
+        {
+          matchupPeriodId: 4,
+          playoffTierType: "WINNERS_BRACKET",
+          home: side(1),
+          away: side(2),
+          winner: "HOME",
+        },
+        {
+          matchupPeriodId: 4,
+          playoffTierType: "WINNERS_BRACKET",
+          home: side(3),
+          winner: "UNDECIDED",
+        },
+        {
+          matchupPeriodId: 4,
+          playoffTierType: "LOSERS_CONSOLATION_LADDER",
+          home: side(5),
+          away: side(6),
+          winner: "AWAY",
+        },
+        { matchupPeriodId: 3, home: side(1), away: side(2), winner: "HOME" },
+        { matchupPeriodId: 5, playoffTierType: "WINNERS_BRACKET", away: side(2), winner: "AWAY" },
+        {
+          matchupPeriodId: 5,
+          playoffTierType: "WINNERS_BRACKET",
+          home: side(7),
+          away: side(8),
+          winner: "TIE",
+        },
+      ],
+    };
+    expect(parseBracket(payload)).toEqual([
+      { week: 4, home: 1, away: 2, winner: "HOME" },
+      { week: 4, home: 3, winner: "UNDECIDED" },
+      { week: 5, home: 7, away: 8, winner: "UNDECIDED" },
+    ]);
+    expect(parseBracket(null)).toEqual([]);
+  });
+
+  it("sends the bracket, the re-seed rule and the weeks of each playoff round", () => {
+    const league = {
+      settings: {
+        rosterSettings: { lineupSlotCounts: { "2": 1 } },
+        scheduleSettings: {
+          matchupPeriodCount: 3,
+          playoffReseed: true,
+          matchupPeriods: { "1": [1], "3": [3], "4": [4], "5": [5, 6] },
+        },
+      },
+    };
+    const teams = [{ id: 1, players: [1], starters: [1], points: { "1": 5 } }];
+    const bracket = [{ week: 4, home: 1, away: 2, winner: "HOME" as const }];
+    const made = historySnapshot(
+      2026,
+      league,
+      [{ period: 1, teams }],
+      [],
+      new Map(),
+      [],
+      [],
+      undefined,
+      [],
+      bracket,
+    );
+    expect("snapshot" in made && made.snapshot.bracket).toEqual(bracket);
+    expect("snapshot" in made && made.snapshot.playoffReseed).toBe(true);
+    expect("snapshot" in made && made.snapshot.playoffRoundWeeks).toEqual([1, 2]);
+    const bare = historySnapshot(2026, league, [{ period: 1, teams }], [], new Map());
+    expect("snapshot" in bare && bare.snapshot.bracket).toBeUndefined();
   });
 
   it("sends only the pairings of unfinished regular-season weeks", () => {

@@ -6,9 +6,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any, cast
 
+import numpy as np
 import pytest
 
-from ontheclock.domain.enums import DraftType, Position, RosterSlot
+from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
 from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, Manager, SeasonSettings
 from ontheclock.engine import DraftEngine
@@ -17,6 +18,7 @@ from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.report.build import (
     GRADES,
     ReportUnavailableError,
+    _places_by_points,
     _ranks,
     _sim_player,
     grade_for,
@@ -169,6 +171,21 @@ def test_each_slot_is_ranked_against_the_league() -> None:
         assert min(team.lineup[i].league_rank for team in report.teams) == 1
 
 
+def test_a_spot_nobody_has_numbers_for_is_not_ranked() -> None:
+    lineup = [S.QB, S.RB, S.DL]
+    ctx = make_context(teams=TEAMS, rounds=len(lineup), lineup=lineup)
+    engine = DraftEngine(ctx)
+    for pick_no in range(1, TEAMS * len(lineup) + 1):
+        turn = (pick_no - 1) // TEAMS
+        n = pick_no % TEAMS
+        name, position = [(f"q{n}", QB), (f"r{n}", RB), (f"d{n}", Position.DL)][turn]
+        engine.apply(PickMade(pick=make_pick(ctx, pick_no, make_player(name, position))))
+    report = report_draft(engine, BASELINES, sim=QUICK)
+    for team in report.teams:
+        assert [slot.label for slot in team.lineup] == ["QB", "RB"]
+        assert "DL" not in {*team.strengths, *team.weak_spots}
+
+
 def test_the_market_view_counts_picks_gained_against_adp() -> None:
     report = report_draft(snake("m1"), BASELINES, adp=ADP, sim=QUICK)
     by_team = {team.manager_id: team for team in report.teams}
@@ -232,7 +249,9 @@ def test_the_same_draft_gets_the_same_report() -> None:
 
 
 def twelve_teams(
-    season: SeasonSettings | None = None, divisions: tuple[int | None, ...] = ()
+    season: SeasonSettings | None = None,
+    divisions: tuple[int | None, ...] = (),
+    kind: LeagueKind = LeagueKind.REDRAFT,
 ) -> DraftEngine:
     """A finished twelve-team draft, best players first, in a league with ``season``
     and, if given, a division for each team (in board order)."""
@@ -243,7 +262,12 @@ def twelve_teams(
         for i in range(1, teams + 1)
     )
     ctx = make_context(
-        teams=teams, rounds=len(lineup), lineup=lineup, season_settings=season, managers=managers
+        teams=teams,
+        rounds=len(lineup),
+        lineup=lineup,
+        season_settings=season,
+        managers=managers,
+        league_kind=kind,
     )
     engine = DraftEngine(ctx)
     order = sorted(POOL, key=lambda p: -POOL[p][1])
@@ -266,6 +290,29 @@ def test_a_twelve_team_league_has_playoff_and_title_odds() -> None:
     # Three in twelve per slot is a strength, three a weak spot.
     for team in report.teams:
         assert not set(team.strengths) & set(team.weak_spots)
+
+
+def test_a_guillotine_league_has_no_playoffs_and_the_same_grades() -> None:
+    """Issue #1627: the lowest score goes out each week, so there is nothing to seed."""
+    usual = report_draft(twelve_teams(), BASELINES, adp=ADP, sim=QUICK)
+    report = report_draft(twelve_teams(kind=LeagueKind.GUILLOTINE), BASELINES, adp=ADP, sim=QUICK)
+    assert (usual.guillotine, report.guillotine) == (False, True)
+    assert report.playoff_teams is None
+    assert all(team.playoffs is None and team.title is None for team in report.teams)
+    other = {"playoffs", "title", "finish_best", "finish_worst"}
+    assert [team.model_dump(exclude=other) for team in report.teams] == [
+        team.model_dump(exclude=other) for team in usual.teams
+    ]
+    # Its places are by points alone: the team with the most of them is likely near the top.
+    most = max(report.teams, key=lambda team: team.points)
+    least = min(report.teams, key=lambda team: team.points)
+    assert (most.finish_best, least.finish_worst) == (1, 12)
+    assert most.finish_worst < 12
+
+
+def test_places_by_points_are_one_to_each_team() -> None:
+    points = np.array([[90.0, 120.0, 100.0], [100.0, 100.0, 50.0]])
+    assert _places_by_points(points).tolist() == [[2, 0, 1], [0, 1, 2]]
 
 
 def auction(amounts: dict[str, list[tuple[str, int]]]) -> DraftEngine:
@@ -529,3 +576,24 @@ def test_ranks_give_ties_the_better_place_and_ignore_float_dust() -> None:
     assert _ranks([1.0, 1.0 + 5e-10]) == [1, 1]  # the same number, to a billionth
     assert _ranks([1.0, 1.0 + 5e-9]) == [2, 1]
     assert _ranks([]) == []
+
+
+def test_a_kept_player_counts_in_the_grade_like_any_pick() -> None:
+    def m1(keeps: bool) -> tuple[float, str]:
+        ctx = context()
+        engine = DraftEngine(ctx)
+        left = sorted(POOL, key=lambda p: -POOL[p][1])
+        rosters: dict[str, list[str]] = {f"m{i}": [] for i in range(1, TEAMS + 1)}
+        for pick_no in range(1, TEAMS * ROUNDS + 1):
+            owner = ctx.owner_of_pick(pick_no)
+            choice = next(p for p in left if POOL[p][0] in needs(rosters[owner]))
+            keeper = keeps and owner == "m1" and not rosters[owner]
+            left.remove(choice)
+            rosters[owner].append(choice)
+            player = make_player(choice, POOL[choice][0])
+            engine.apply(PickMade(pick=make_pick(ctx, pick_no, player, is_keeper=keeper)))
+        report = report_draft(engine, BASELINES, adp=ADP, sim=QUICK)
+        team = next(t for t in report.teams if t.manager_id == "m1")
+        return team.points, team.grade
+
+    assert m1(keeps=True) == m1(keeps=False)

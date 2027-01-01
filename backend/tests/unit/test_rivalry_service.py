@@ -1,5 +1,5 @@
 """The rivalry service: its cache, its eviction, a read shared by concurrent callers,
-and what callers sharing a cancelled read get."""
+and what callers get when the one who started it leaves."""
 
 from __future__ import annotations
 
@@ -8,9 +8,14 @@ from typing import Any, cast
 
 import pytest
 
-from ontheclock.adapters.errors import PlatformUnavailableError
 from ontheclock.adapters.sleeper import SleeperClient
-from ontheclock.rivalry.service import KEEP_SECONDS, MAX_KEPT, RivalryService
+from ontheclock.adapters.sleeper.weeks import without_matchups
+from ontheclock.rivalry.service import (
+    KEEP_SECONDS,
+    MAX_KEPT,
+    RivalriesNotReadyError,
+    RivalryService,
+)
 
 
 class FakeClient:
@@ -19,6 +24,9 @@ class FakeClient:
     def __init__(self, gate: asyncio.Event | None = None) -> None:
         self.reads: list[str] = []
         self.gate = gate
+
+    async def get_raw_nfl_state(self) -> Any:
+        return {"season": "2026", "season_type": "post", "week": 18}
 
     async def get_raw(self, path: str) -> Any:
         parts = path.strip("/").split("/")
@@ -84,7 +92,7 @@ async def test_concurrent_callers_share_one_read() -> None:
     assert results[0] is results[1] is results[2]
 
 
-async def test_callers_sharing_a_cancelled_read_get_an_error_not_a_cancel() -> None:
+async def test_one_who_leaves_does_not_stop_the_read_for_the_others() -> None:
     gate = asyncio.Event()
     client, clock = FakeClient(gate), Clock()
     service = _service(client, clock)
@@ -95,7 +103,28 @@ async def test_callers_sharing_a_cancelled_read_get_an_error_not_a_cancel() -> N
     reader.cancel()
     with pytest.raises(asyncio.CancelledError):
         await reader
-    with pytest.raises(PlatformUnavailableError):
-        await asyncio.wait_for(waiter, 5)
     gate.set()
-    await asyncio.wait_for(service.report("7"), 5)  # a new read works
+    assert (await asyncio.wait_for(waiter, 5)).games
+    assert client.reads == ["7"]
+
+
+async def test_a_league_without_matchups_has_no_rivalries() -> None:
+    class Points(FakeClient):
+        async def get_raw(self, path: str) -> Any:
+            got = await super().get_raw(path)
+            if "/matchups/" in path:
+                return [{**row, "matchup_id": None} for row in got]
+            return got
+
+    with pytest.raises(RivalriesNotReadyError, match="don't play each other"):
+        await _service(Points(), Clock()).report("1")
+
+
+def test_without_matchups_waits_for_a_score() -> None:
+    row = {"roster_id": 1, "matchup_id": None, "points": 0}
+    assert not without_matchups([[row], None, ["x"]])
+    assert without_matchups([[row], [{**row, "points": 90.5}]])
+    pair = {**row, "matchup_id": 1, "points": 90.5}
+    assert not without_matchups([[{**row, "points": 90.5}], [pair, {**pair, "roster_id": 2}]])
+    # A guillotine league: every team has a matchup number, and no two the same one.
+    assert without_matchups([[pair, {**pair, "roster_id": 2, "matchup_id": 2}]])

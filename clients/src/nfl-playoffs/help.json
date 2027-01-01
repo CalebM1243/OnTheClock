@@ -1,0 +1,8 @@
+{
+  "name": "Playoffs",
+  "href": "/app/nfl-playoffs/",
+  "answers": "The NFL playoff bracket, with scores and who played best.",
+  "read": "Each game shows its score and its best players, yours marked when you have a league.",
+  "source": "The NFL schedule and Sleeper's scores and stats.",
+  "limits": "It makes no prediction."
+}

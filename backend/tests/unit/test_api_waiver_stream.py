@@ -20,7 +20,15 @@ from ontheclock.domain.enums import Position
 from ontheclock.waivers.live import LiveAdvice, LiveMove, LivePlayer, StreamPool, Trending, advise
 from ontheclock.waivers.matchup import Game, WeekLines
 from tests.conftest import FakeSleeperAPI
-from tests.unit.test_api_waivers import LEAGUE, PROJECTED, ROUTE, _api, _row, league  # noqa: F401
+from tests.unit.test_api_waivers import (  # noqa: F401
+    LEAGUE,
+    PROJECTED,
+    ROUTE,
+    _api,
+    _row,
+    _timed,
+    league,
+)
 
 SUNDAY = datetime(2026, 12, 20, 18, 0, tzinfo=UTC)
 
@@ -283,3 +291,26 @@ def test_the_espn_tab_says_when_the_locks_are_why_there_is_no_move(locked: bool,
         body = api.get("/api/v1/espn/leagues/79/waivers").json()
     assert body["lockHold"] == hold
     assert (body["moves"] == []) is locked
+
+
+def test_the_week_before_the_opener_names_no_game_day_and_no_sunday(
+    league: FakeSleeperAPI,  # noqa: F811
+) -> None:
+    """Friday noon Eastern; the week's first game is the Sunday after next."""
+    friday = datetime(2026, 12, 18, 17, 0, tzinfo=UTC)
+    opener = datetime(2026, 12, 27, 18, 0, tzinfo=UTC)
+    later = WeekLines({"KC": Game(-3, 44, True, opener)}, friday)
+
+    class Friday(Lines):
+        def now(self) -> datetime:
+            return friday
+
+    with _api() as api:
+        _timed(api, friday, [0.0])
+        body = _get(api, Friday(later))
+        assert body["newsWindow"] is None
+        assert body["lookAgain"] is None
+        # With no readable schedule the weekday decides, as before.
+        body = _get(api, Friday(None))
+        assert body["newsWindow"] == "game day"
+        assert body["lookAgain"] is not None

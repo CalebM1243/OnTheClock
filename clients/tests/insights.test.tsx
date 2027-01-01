@@ -1,9 +1,10 @@
-import { cleanup, fireEvent, render } from "@testing-library/preact";
+import { cleanup, render } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { TransactionCard } from "../src/core/api.gen";
-import { Avatar, Avatars } from "../src/league/Avatars";
-import { initials, lastWeek, leaderboard, teamSeries, trailWeeks } from "../src/league/insights";
+import { Face, Faces } from "../src/league/faces";
+import { PicturesFrom } from "../src/league/pics";
+import { lastWeek, leaderboard, teamSeries, trailWeeks } from "../src/league/insights";
 
 afterEach(cleanup);
 
@@ -22,8 +23,8 @@ const side = (
   gain,
   weeks: trail.length,
   firstWeek,
-  getsPhotos: [],
-  givesPhotos: [],
+  getsPlayers: [],
+  givesPlayers: [],
   trail,
   trailWeeks: weeks ?? trail.map((_, i) => (firstWeek ?? 1) + i),
 });
@@ -104,7 +105,10 @@ describe("leaderboard", () => {
   });
 
   it("shows no trader tiles when nobody gained or lost", () => {
-    const flat = { ...CARD, teams: CARD.teams.map((t) => ({ ...t, trades: 0 })) };
+    const flat: TransactionCard = {
+      ...CARD,
+      moves: CARD.moves.map((m) => ({ ...m, sides: m.sides.map((x) => ({ ...x, gain: 0 })) })),
+    };
     const board = leaderboard(flat);
     expect(board.bestTrader).toBeNull();
     expect(board.worstTrader).toBeNull();
@@ -116,6 +120,23 @@ describe("leaderboard", () => {
     const single = { ...CARD, teams: [{ team: 1, trades: 5, waivers: 0, total: 5, moves: 1 }] };
     expect(leaderboard(single).bestTrader?.team).toBe(1);
     expect(leaderboard(single).worstTrader).toBeNull();
+  });
+
+  it("judges a trader on the trades without picks or money only", () => {
+    const sold = { ...CARD.moves[0]!, sides: [side(1, 40, 3, [40]), side(2, -40, 3, [-40])] };
+    const paid = { ...CARD.moves[0]!, sides: [side(2, 30, 3, [30]), side(1, -30, 3, [-30])] };
+    const picks = { ...sold, picks: 2 };
+    const money = { ...paid, money: true };
+    const board = leaderboard({ ...CARD, moves: [...CARD.moves, picks, money] });
+    expect(board.bestTrader).toEqual({ team: 1, points: 10 });
+    expect(board.worstTrader).toEqual({ team: 2, points: -10 });
+  });
+
+  it("shows no trader tiles when every trade had picks", () => {
+    const moves = CARD.moves.map((m) => (m.kind === "trade" ? { ...m, picks: 1 } : m));
+    const board = leaderboard({ ...CARD, moves });
+    expect(board.bestTrader).toBeNull();
+    expect(board.worstTrader).toBeNull();
   });
 
   it("has no best pickup when every pickup lost points, and no trade when none", () => {
@@ -139,49 +160,35 @@ describe("leaderboard", () => {
   });
 });
 
-describe("initials", () => {
-  it("takes the first and last name's letters", () => {
-    expect(initials("Justin Jefferson")).toBe("JJ");
-    expect(initials("Amon-Ra St. Brown")).toBe("AB");
-    expect(initials("cal")).toBe("C");
-    expect(initials("")).toBe("?");
-    expect(initials("49ers D/ST")).toBe("ED"); // digits and marks are dropped
-  });
-});
+describe("the faces beside a graded move", () => {
+  const JJ = { playerId: "1", name: "Justin Jefferson", position: "WR", team: "MIN" };
+  const shown = (ui: preact.ComponentChildren) =>
+    render(<PicturesFrom platform="sleeper">{ui}</PicturesFrom>);
 
-describe("avatars", () => {
-  it("shows letters when there is no picture", () => {
-    const { container } = render(<Avatar name="Justin Jefferson" photo="" />);
+  it("shows letters for a player with no picture", () => {
+    const { container } = shown(<Face name="Justin Jefferson" player={undefined} />);
     expect(container.querySelector("img")).toBeNull();
-    expect(container.textContent).toBe("JJ");
-    expect(container.querySelector("[aria-hidden='true']")).not.toBeNull();
+    expect(container.querySelector(".op-letters")?.getAttribute("data-letters")).toBe("JJ");
   });
 
-  it("loads a picture without a referrer, decoratively, and falls back on error", () => {
-    const url = "https://sleepercdn.com/content/nfl/players/thumb/1.jpg";
-    const { container } = render(<Avatar name="Justin Jefferson" photo={url} />);
-    const img = container.querySelector("img") as HTMLImageElement;
-    expect(img.getAttribute("src")).toBe(url);
-    expect(img.getAttribute("referrerpolicy")).toBe("no-referrer");
-    expect(img.getAttribute("alt")).toBe("");
-    fireEvent.error(img);
-    expect(container.querySelector("img")).toBeNull();
-    expect(container.textContent).toBe("JJ");
+  it("shows his face from the league's site", () => {
+    const { container } = shown(<Face name="Justin Jefferson" player={JJ} />);
+    expect(container.querySelector(".op-head")?.getAttribute("src")).toContain("/thumb/1.jpg");
   });
 
   it("shows three pictures and a +N chip for the rest", () => {
     const names = ["A A", "B B", "C C", "D D", "E E"];
-    const { container } = render(<Avatars names={names} photos={[]} />);
+    const { container } = shown(<Faces names={names} players={undefined} />);
     const chips = container.querySelectorAll(".otl-avatar");
     expect(chips).toHaveLength(4);
     expect(chips[3]?.textContent).toBe("+2");
   });
 
   it("shows no chip for three or fewer, and nothing for none", () => {
-    const three = render(<Avatars names={["A A", "B B", "C C"]} photos={[]} />);
+    const three = shown(<Faces names={["A A", "B B", "C C"]} players={undefined} />);
     expect(three.container.textContent).not.toContain("+");
     cleanup();
-    const none = render(<Avatars names={[]} photos={[]} />);
+    const none = shown(<Faces names={[]} players={undefined} />);
     expect(none.container.childNodes).toHaveLength(0);
   });
 });

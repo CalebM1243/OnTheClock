@@ -97,17 +97,33 @@ export async function rememberFromSend(
   );
 }
 
-/** Whether a draft page is open: a connected link, or a tab (which a build without the
- * `tabs` permission can't see: the query then says nothing). */
-export async function draftIsOpen(
-  links: number,
-  tabs: () => Promise<readonly unknown[]>,
-): Promise<boolean> {
-  if (links > 0) return true;
-  try {
-    return (await tabs()).length > 0;
-  } catch {
-    return false;
+/** The draft pages connected now, and which of their drafts are over. A page whose
+ * draft ended stays connected, and must not hold back the background reads. */
+export class DraftPages<P> {
+  private readonly pages = new Set<P>();
+  private readonly ended = new Set<P>();
+
+  add(page: P): void {
+    this.pages.add(page);
+  }
+
+  delete(page: P): void {
+    this.pages.delete(page);
+    this.ended.delete(page);
+  }
+
+  over(page: P, over: boolean): void {
+    if (over && this.pages.has(page)) this.ended.add(page);
+    else this.ended.delete(page);
+  }
+
+  get size(): number {
+    return this.pages.size;
+  }
+
+  /** Whether any connected page has a draft still going (live, paused or unknown). */
+  get drafting(): boolean {
+    return this.pages.size > this.ended.size;
   }
 }
 

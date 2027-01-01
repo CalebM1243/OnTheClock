@@ -40,7 +40,7 @@ widen real outcomes further, so the odds here are if anything still too sure.
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
@@ -347,10 +347,12 @@ def play_seasons(
     settings: SimSettings | None = None,
     *,
     fmt: SeasonFormat | None = None,
+    check: Callable[[], None] | None = None,
 ) -> SeasonsPlayed:
     """Play the league's season :attr:`SimSettings.seasons` times. ``wire`` is the
     weekly points a waiver pickup scores per position (in a game he plays). ``fmt``:
-    the league's own season (``None``: the common one for its size)."""
+    the league's own season (``None``: the common one for its size). ``check`` is
+    called before each team and each season; it raises to stop the calculation."""
     settings = settings or SimSettings()
     count = len(teams)
     if fmt is None:
@@ -366,9 +368,12 @@ def play_seasons(
     seasons = settings.seasons
     order = lineup_order(roster)
     byes = _byes(teams, seasons, rng)
-    weekly = np.stack(
-        [_team_weeks(team, order, wire, byes, seasons, span, rng) for team in teams], axis=1
-    )  # (seasons, teams, weeks)
+    check = check or (lambda: None)
+    each = []
+    for team in teams:
+        check()
+        each.append(_team_weeks(team, order, wire, byes, seasons, span, rng))
+    weekly = np.stack(each, axis=1)  # (seasons, teams, weeks)
     regular = fmt.regular_weeks if fmt is not None else SEASON_WEEKS
     median_game = fmt is not None and fmt.median_game
     win_rate = _all_play(weekly, regular)
@@ -377,6 +382,7 @@ def play_seasons(
     won = np.zeros(count)
     schedules = [round_robin(count, regular, rng) for _ in range(min(settings.schedules, seasons))]
     for s in range(seasons):
+        check()
         order_s, _wins = _seed_order(
             weekly[s],
             schedules[s % len(schedules)],

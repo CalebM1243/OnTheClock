@@ -91,6 +91,7 @@ class KeptCopies:
                 p.team,
                 p.espn_id,
                 p.birth_date.isoformat() if p.birth_date is not None else None,
+                p.yahoo_id,
             ]
             for p in index.players.values()
         ]
@@ -109,8 +110,10 @@ class KeptCopies:
                     team=team,
                     espn_id=espn_id,
                     birth_date=date.fromisoformat(born) if born is not None else None,
+                    # A copy saved before Yahoo was followed has no sixth value.
+                    yahoo_id=yahoo[0] if yahoo else None,
                 )
-                for player_id, name, position, team, espn_id, born in read[1]
+                for player_id, name, position, team, espn_id, born, *yahoo in read[1]
             )
         except Exception as exc:
             _ignored(_PLAYERS, exc)

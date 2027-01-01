@@ -1,0 +1,8 @@
+{
+  "name": "With and without",
+  "href": "/app/with-without/",
+  "answers": "How a player does when a teammate is out.",
+  "read": "Points, targets and carries a game with him and without him, with how many games each.",
+  "source": "This season's weekly stats from Sleeper.",
+  "limits": "A few games can say little about what happens next."
+}

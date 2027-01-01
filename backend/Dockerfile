@@ -6,7 +6,7 @@
 # Deploying it: docs/DEPLOY.md.
 
 # ---- dashboard: the phone page, built to static files ----------------------
-FROM node:22-slim AS dashboard
+FROM node:24-slim AS dashboard
 WORKDIR /clients
 COPY clients/package.json clients/package-lock.json ./
 # --ignore-scripts: no package's install script runs (none is needed for the build).
@@ -14,7 +14,16 @@ COPY clients/package.json clients/package-lock.json ./
 # service-specific id, and the image must build the same there and in CI.
 RUN npm ci --no-audit --no-fund --ignore-scripts && npm cache clean --force
 COPY clients/ ./
-RUN npm run build:dashboard && test -s dist/dashboard/index.html
+# Some pages are drawn into their HTML from data the server also answers from
+# (clients/scripts/drawn-page-plugin.mjs): each such file is named here.
+COPY backend/src/ontheclock/showcase/strategies.json /backend/src/ontheclock/showcase/
+# The Chrome extension zip people install by hand is made here too, from the same source,
+# and served at /app/extension/ (clients/scripts/publish-extension.mjs). It is the
+# hand-install zip, never the web store one (no "key": Google sign-in would refuse it).
+RUN npm run build:dashboard && npm run package:extension && node scripts/publish-extension.mjs \
+    && test -s dist/dashboard/index.html \
+    && test -s dist/dashboard/extension/ontheclock-extension.zip \
+    && test -s dist/dashboard/extension/extension.json
 
 # ---- build stage: resolve and install dependencies with uv -----------------
 FROM python:3.13-slim AS build

@@ -1,0 +1,8 @@
+{
+  "name": "Sample league",
+  "href": "/app/sample/",
+  "answers": "What the League pages show, on a made-up league.",
+  "read": "Every number here is invented. Connect your own league to see yours.",
+  "source": "Stored example answers; nothing is sent to the server.",
+  "limits": "Only some League pages are here, and none of its advice is a result."
+}

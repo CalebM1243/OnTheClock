@@ -1,0 +1,22 @@
+{
+  "label": "Yearbook",
+  "report": "Yearbook",
+  "related": ["/app/season/", "/app/career/", "/app/league/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 168,
+    "icon": "book-open",
+    "label": "Yearbook",
+    "words": "season book print pdf keep wrapped history",
+    "where": "How it did"
+  },
+  "everything": {
+    "group": "After the season",
+    "line": "Can we keep our season in one book?",
+    "icon": "book-open",
+    "added": "2026-12-29"
+  },
+  "description": "Your fantasy football league's whole season in one book, to read, print or save.",
+  "early": ["{league}/transactions{user}"]
+}

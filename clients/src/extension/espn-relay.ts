@@ -16,11 +16,21 @@
  *   ended the capture until the page was reloaded;
  * - a feed the server has ended (404) is started again, with every line so far, at
  *   most `maxRestarts` times;
+ * - a feed the server ended because a newer page of the same account started its own
+ *   (409, `movedTo`) is not started again: this page follows the newer feed, keeps the
+ *   room's lines, and asks the old feed id every `HEARTBEAT_MS` with an empty batch.
+ *   Only when that answers 404 (the newer page closed, or went quiet) does it start a
+ *   feed of its own, with every line;
+ * - an answer that says the draft is `complete` ends the sending: no heartbeats and
+ *   no new feed until the room sends a pick or a bid again (a commissioner's undo);
  * - the lines kept per page are capped at `MAX_LINES`.
  */
+import { BAD_ANSWER, errorText } from "../core/words";
+import { isHostAnswer, mayBeHostAnswer, SERVER_OFF_DRAFT } from "../core/host-answer";
 import { isUrgent, MAX_LINE_CHARS } from "../core/espn";
 import type { Timers } from "../core/channel";
 import { serverFor, type ServerSettings } from "./settings";
+import { isRecord } from "../core/guards";
 
 export const ESPN_PORT_NAME = "ontheclock-espn-capture";
 export const FEED_ID = /^espn-[0-9a-f]{32}$/;
@@ -34,8 +44,7 @@ export const FLUSH_DELAY_MS = 400;
  * second from a feed (after a burst), so a bidding war must not send faster. */
 export const MIN_BATCH_GAP_MS = 500;
 const MAX_START_CHARS = 2_000_000;
-const REFUSED_TOKEN =
-  "The server did not accept your sign-in or access key. Open the settings to sign in again.";
+const REFUSED_TOKEN = "You're not signed in any more. Open the settings and sign in again.";
 
 export interface Room {
   readonly leagueId: string;
@@ -59,6 +68,8 @@ export type WorkerToCapture =
   | { readonly kind: "espnFeed"; readonly feedId: string; readonly slot: number | null }
   /** The server can't take a newer start: the one before it stays in use. */
   | { readonly kind: "espnRefused" }
+  /** The draft is over: the page need not reconnect until a pick or a bid. */
+  | { readonly kind: "espnFinished" }
   | { readonly kind: "espnProblem"; readonly detail: string; readonly fatal: boolean };
 
 /** Check a message from an ESPN page before acting on it. */
@@ -86,10 +97,6 @@ function readLines(message: Record<string, unknown>): CaptureToWorker | null {
 
 /** Most past seasons a start may carry (the server takes five). */
 export const MAX_HISTORY = 5;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function readStart(message: Record<string, unknown>): CaptureToWorker | null {
   const { room, league, players, history } = message;
@@ -136,6 +143,8 @@ export interface EspnRelayDeps {
     init: { method: "POST"; headers: Record<string, string>; body: string; signal: AbortSignal },
   ) => Promise<Reply>;
   readonly timers: Timers;
+  /** A page's draft ended (true), or goes on after all. */
+  readonly over?: (port: CapturePort, over: boolean) => void;
   readonly log?: (text: string) => void;
   readonly requestSeconds?: number;
   readonly maxFailures?: number;
@@ -150,6 +159,15 @@ interface Capture {
   /** What to go back to if the server refuses `start`. */
   earlier: Capture["start"];
   feed: { feedId: string; writeKey: string } | null;
+  /** Our own ESPN team's draft slot, from the last feed this page started. */
+  slot: number | null;
+  /** The feed id the page was last told. */
+  told: string | null;
+  /** While a newer page leads: the feed it started. `feed` is then this page's old one,
+   * only asked after, never fed or told goodbye. */
+  following: string | null;
+  /** A line came since the last ask while following. */
+  heard: boolean;
   /** Every line so far (the oldest dropped past `MAX_LINES`). */
   lines: string[];
   /** Lines of `lines` the current feed has been sent. */
@@ -159,6 +177,8 @@ interface Capture {
   /** When this run of failures began (`timers.now()`), or null. */
   troubleSince: number | null;
   restarts: number;
+  /** The server said the draft is over: nothing is sent until a pick or a bid. */
+  finished: boolean;
   timer: unknown;
   /** When `timer` is due (`timers.now()`). */
   due: number;
@@ -201,13 +221,20 @@ interface Answer {
   readonly headers: { get(name: string): string | null };
   /** The body as JSON; undefined when not read or not JSON. */
   readonly json: unknown;
+  /** The hosting answered, not Handcuff (the server is switched off): see host-answer.ts. */
+  readonly host: boolean;
 }
 
 function detailOf(answer: Answer): string {
   const body = answer.json as { detail?: unknown } | null | undefined;
   if (typeof body === "object" && body !== null && typeof body.detail === "string")
     return body.detail.slice(0, 200);
-  return `the server answered ${answer.status}`;
+  return errorText(answer.status);
+}
+
+function saysComplete(answer: Answer | null): boolean {
+  const body = answer?.json as { complete?: unknown } | null | undefined;
+  return typeof body === "object" && body !== null && body.complete === true;
 }
 
 function whyRefused(answer: Answer | null): string | undefined {
@@ -215,8 +242,9 @@ function whyRefused(answer: Answer | null): string | undefined {
 }
 
 function retryNote(reply: Answer | null, why: string | undefined): string {
-  if (reply === null) return "The server can't be reached; trying again.";
-  return why === undefined ? "The server is busy; trying again." : `${why}; trying again.`;
+  if (reply === null) return "We can't connect; trying again.";
+  if (reply.host) return SERVER_OFF_DRAFT;
+  return why === undefined ? "We're busy right now; trying again." : `${why}; trying again.`;
 }
 
 export class EspnRelay {
@@ -247,12 +275,17 @@ export class EspnRelay {
       good: null,
       earlier: null,
       feed: null,
+      slot: null,
+      told: null,
+      following: null,
+      heard: false,
       lines: [],
       sent: 0,
       busy: false,
       failures: 0,
       troubleSince: null,
       restarts: 0,
+      finished: false,
       timer: null,
       due: 0,
       holdUntil: 0,
@@ -270,7 +303,8 @@ export class EspnRelay {
     this.clearTimer(capture);
     // The draft tab's connection closed (the tab, or the computer, went away): the
     // server hears it now rather than after its quiet time.
-    if (capture.feed !== null) void this.sayGoodbye(capture.feed);
+    // A page that follows has no feed of its own to say goodbye for.
+    if (capture.feed !== null && capture.following === null) void this.sayGoodbye(capture.feed);
   }
 
   /** Tell the server once, best effort, that the tab is gone. An older server answers
@@ -296,6 +330,7 @@ export class EspnRelay {
     for (const [port, capture] of this.pages) {
       if (capture.start === null) continue;
       capture.feed = null;
+      capture.following = null;
       capture.failures = 0;
       capture.troubleSince = null;
       capture.restarts = 0;
@@ -328,6 +363,7 @@ export class EspnRelay {
         capture.earlier = capture.good ?? capture.start;
         capture.start = message;
         capture.feed = null;
+        capture.following = null;
         capture.failures = 0;
         capture.troubleSince = null;
         capture.restarts = 0;
@@ -335,6 +371,7 @@ export class EspnRelay {
         return;
       case "espnLines":
         for (const line of message.lines) capture.lines.push(line);
+        if (message.lines.length > 0) capture.heard = true;
         if (capture.lines.length > MAX_LINES) {
           const drop = capture.lines.length - MAX_LINES;
           capture.lines.splice(0, drop);
@@ -378,8 +415,15 @@ export class EspnRelay {
         signal: controller.signal,
       });
       let json: unknown = undefined;
-      if (read) json = await reply.json().catch(() => undefined);
-      return { status: reply.status, headers: reply.headers, json };
+      // The body also tells the host's "Application not found" from our own 404.
+      if (read || mayBeHostAnswer(reply.status)) json = await reply.json().catch(() => undefined);
+      return {
+        status: reply.status,
+        headers: reply.headers,
+        json,
+        // Our own "busy" answers may carry Retry-After; the host's never do.
+        host: reply.headers.get("Retry-After") === null && isHostAnswer(reply.status, json),
+      };
     };
     try {
       // Network down, or given up on: null.
@@ -413,6 +457,7 @@ export class EspnRelay {
     const start = capture.start;
     if (start === null || capture.stopped) return;
     this.clearTimer(capture);
+    this.wake(port, capture);
     capture.generation += 1;
     const generation = capture.generation;
     capture.busy = true;
@@ -443,13 +488,16 @@ export class EspnRelay {
       if (started === null) {
         this.tell(port, {
           kind: "espnProblem",
-          detail: "The server's answer could not be read.",
+          detail: BAD_ANSWER,
           fatal: true,
         });
         return;
       }
       capture.good = start;
       capture.feed = { feedId: started.feedId, writeKey: started.writeKey };
+      capture.following = null;
+      capture.slot = started.slot;
+      capture.told = started.feedId;
       capture.sent = 0;
       capture.holdUntil = 0;
       capture.failures = 0;
@@ -493,17 +541,28 @@ export class EspnRelay {
       capture.busy = false;
       return;
     }
-    const batch = capture.lines.slice(capture.sent, capture.sent + BATCH);
+    // A following page sends no lines to the feed it asks after: the ask carries only
+    // the newest line heard since the last ask (else nothing), which tells the server
+    // this page's room is alive. Heartbeats alone never move the lead from a page whose
+    // own room died.
+    const asking = capture.following !== null;
+    const newest = capture.lines.at(-1);
+    const batch = asking
+      ? capture.heard && newest !== undefined
+        ? [newest]
+        : []
+      : capture.lines.slice(capture.sent, capture.sent + BATCH);
+    capture.heard = false;
     capture.postedAt = this.deps.timers.now();
     const reply = await this.post(
       server,
       `/api/v1/espn/feeds/${feed.feedId}/frames`,
       { writeKey: feed.writeKey, lines: batch },
-      false,
+      true,
     );
     if (this.gone(port, capture, generation)) return;
     capture.busy = false;
-    this.sentLines(port, capture, reply, batch.length);
+    this.sentLines(port, capture, reply, asking ? 0 : batch.length);
   }
 
   /** What follows the server's answer (or none) to a batch of `count` lines. */
@@ -514,19 +573,32 @@ export class EspnRelay {
     count: number,
   ): void {
     const status = reply?.status;
+    if (reply?.host === true) {
+      // Not "the feed was ended": the hosting answered. Keep the lines and try again.
+      this.failed(port, capture, reply, () => void this.flush(port, capture));
+      return;
+    }
     switch (status) {
       case 200: {
+        capture.following = null;
         capture.sent = Math.min(capture.lines.length, capture.sent + count);
         capture.failures = 0;
         capture.troubleSince = null;
+        if (saysComplete(reply)) {
+          this.finish(port, capture);
+          return;
+        }
         capture.restarts = 0;
         this.scheduleRest(port, capture);
         return;
       }
+      case 409:
+        this.follow(port, capture, reply);
+        return;
       case 404:
       case 403:
-        // The feed was ended (the server restarted, or it was quiet too long): start
-        // a new one and send it everything again.
+        // The feed was ended (the server restarted, or it was quiet too long, or the
+        // newer page that led has closed): start a new one and send it everything again.
         this.restart(port, capture);
         return;
       case 413:
@@ -544,6 +616,46 @@ export class EspnRelay {
     }
   }
 
+  /** The board is full: stop here, unless a pick the answer had not reached waits. The
+   * lines are kept, so a later pick (a commissioner's undo) can start a feed again. */
+  private finish(port: CapturePort, capture: Capture): void {
+    if (capture.lines.slice(capture.sent).some(isUrgent)) {
+      this.scheduleRest(port, capture);
+      return;
+    }
+    capture.finished = true;
+    capture.sent = capture.lines.length;
+    this.clearTimer(capture);
+    this.deps.over?.(port, true);
+    this.tell(port, { kind: "espnFinished" });
+  }
+
+  private wake(port: CapturePort, capture: Capture): void {
+    if (!capture.finished) return;
+    capture.finished = false;
+    this.deps.over?.(port, false);
+  }
+
+  /** The server ended this page's feed for a newer page's: follow that one. */
+  private follow(port: CapturePort, capture: Capture, reply: Answer | null): void {
+    const body = reply?.json as { movedTo?: unknown } | null | undefined;
+    const movedTo = typeof body === "object" && body !== null ? body.movedTo : undefined;
+    if (typeof movedTo !== "string" || !FEED_ID.test(movedTo)) {
+      // Not an answer we know how to follow: back off like any other failure.
+      this.failed(port, capture, reply, () => void this.flush(port, capture));
+      return;
+    }
+    capture.following = movedTo;
+    capture.failures = 0;
+    capture.troubleSince = null;
+    capture.restarts = 0;
+    if (capture.told !== movedTo) {
+      capture.told = movedTo;
+      this.tell(port, { kind: "espnFeed", feedId: movedTo, slot: capture.slot });
+    }
+    this.schedule(port, capture, HEARTBEAT_MS);
+  }
+
   /** A new feed for the same page, which is sent every line again; past
    * `maxRestarts` in a row, the page is told to reload instead. */
   private restart(port: CapturePort, capture: Capture): void {
@@ -552,7 +664,7 @@ export class EspnRelay {
     if (capture.restarts > this.maxRestarts) {
       this.tell(port, {
         kind: "espnProblem",
-        detail: "The server keeps ending this draft's feed; reload the page to try again.",
+        detail: "This draft's feed keeps ending; reload the page to try again.",
         fatal: true,
       });
       return;
@@ -573,7 +685,7 @@ export class EspnRelay {
     if (capture.failures > this.maxFailures && now - capture.troubleSince >= this.giveUpMs) {
       this.tell(port, {
         kind: "espnProblem",
-        detail: "The server can't be reached; reload the page to try again.",
+        detail: "We can't connect; reload the page to try again.",
         fatal: true,
       });
       return;
@@ -601,6 +713,10 @@ export class EspnRelay {
    * wait for company. A send already due sooner is left alone: put off by each new
    * line, a room that talked without a pause would never be sent. */
   private linesArrived(port: CapturePort, capture: Capture, urgent: boolean): void {
+    // Following: the lines are kept (for a take-over); the heartbeat asks, nothing else.
+    if (capture.following !== null) return;
+    if (capture.finished && !urgent) return;
+    this.wake(port, capture);
     const now = this.deps.timers.now();
     const gap = capture.postedAt === null ? 0 : capture.postedAt + MIN_BATCH_GAP_MS - now;
     const ms = Math.max(urgent ? 0 : FLUSH_DELAY_MS, gap, capture.holdUntil - now);

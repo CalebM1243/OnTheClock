@@ -6,6 +6,8 @@ import { pickLine } from "../src/practice/Hand";
 import { loadHandCopy } from "../src/practice/hand-copy";
 import { PracticeApp } from "../src/practice/PracticeApp";
 import type { PracticeFetch, PracticePlayer, PracticeState } from "../src/practice/load";
+import { loadSetup } from "../src/site/league-setup";
+import { spotRadios, spotValue, tapSpot } from "./spot-buttons";
 
 afterEach(cleanup);
 
@@ -28,8 +30,11 @@ const BARKLEY: PracticePlayer = {
   adp: 3.4,
 };
 
+/** "Your league" with the draft spot known (by hand the spot is a fact about the room). */
+const SPOT_ONE = JSON.stringify({ slot: 1 });
+
 function memory(start: Record<string, string> = {}): TextStore & { data: Record<string, string> } {
-  const data = { ...start };
+  const data: Record<string, string> = { "ontheclock.setup.v1": SPOT_ONE, ...start };
   return {
     data,
     getItem: (key) => data[key] ?? null,
@@ -133,7 +138,6 @@ describe("entering picks by hand", () => {
     open(memory(), fetch);
     fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
     expect(screen.queryByText("Draft type")).toBeNull();
-    expect(screen.queryByRole("option", { name: "Random" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
     await screen.findByRole("region", { name: "Enter the picks" });
     const started = seen.find((s) => s.method === "POST");
@@ -142,6 +146,30 @@ describe("entering picks by hand", () => {
       slot: 1,
       draftType: "snake",
     });
+  });
+
+  it("starts in two taps with no spot saved: the spot, kept in Your league, then Start", async () => {
+    const { fetch, seen } = room();
+    const storage = memory({ "ontheclock.setup.v1": JSON.stringify({ slot: 0 }) });
+    open(storage, fetch);
+    fireEvent.click(await screen.findByRole("radio", { name: "I enter every pick" }));
+    expect(screen.getByText("Tap your spot to see your picks.")).toBeTruthy();
+    expect(screen.queryByText(/"Change" above/)).toBeNull();
+    expect(screen.queryByText("Random spot")).toBeNull();
+    const start = screen.getByRole("button", { name: "Choose your draft spot" });
+    expect(start.getAttribute("data-waiting")).toBe("true");
+    fireEvent.submit(start.closest("form")!);
+    expect(seen.some((s) => s.method === "POST")).toBe(false);
+    // The press goes to the buttons, and chooses none of them.
+    expect(document.activeElement).toBe(spotRadios()[0]);
+    expect(spotValue()).toBeUndefined();
+    tapSpot(4);
+    await waitFor(() => expect(loadSetup(storage).slot).toBe(4));
+    expect(spotValue()).toBe("4");
+    fireEvent.click(screen.getByRole("button", { name: "Start the practice draft" }));
+    await screen.findByRole("region", { name: "Enter the picks" });
+    const started = seen.find((s) => s.method === "POST");
+    expect(JSON.parse(started?.body ?? "{}")).toMatchObject({ mode: "byHand", slot: 4 });
   });
 
   it("shows who Enter takes, takes the first match with only typing and Enter, and is ready again", async () => {
@@ -442,9 +470,9 @@ describe("entering picks by hand", () => {
     expect(JSON.parse(pickBody)).toEqual({ playerId: "4866", pickNo: 2 });
     // What was typed is back for another try, and the board was loaded again.
     expect(box.value).toBe("sa");
-    expect(base.seen.filter((x) => x.method === "GET" && !x.url.includes("/players")).length).toBe(
-      2,
-    );
+    expect(
+      base.seen.filter((x) => x.method === "GET" && !/\/players|\/nfl\/byes/.test(x.url)).length,
+    ).toBe(2);
   });
 
   it("leaves the box empty when the answer was lost but the reloaded board has the pick", async () => {
@@ -553,5 +581,46 @@ describe("entering picks by hand", () => {
     await waitFor(() =>
       expect(seen.some((x) => x.method === "DELETE" && x.url.endsWith(DRAFT))).toBe(true),
     );
+  });
+});
+
+describe("when the server is switched off", () => {
+  const HOST_404 = JSON.stringify({ status: "error", code: 404, message: "Application not found" });
+  const host = (): Promise<Response> => Promise.resolve(new Response(HOST_404, { status: 404 }));
+
+  it("keeps a by-hand board while a name is looked up, and goes on when the server is back", async () => {
+    const settings = { teams: 12, slot: 7, mode: "byHand" as const, draftType: "snake" as const };
+    const storage = memory({
+      "ontheclock.practice.v1": DRAFT,
+      [HAND_KEY]: JSON.stringify({ draftId: DRAFT, settings, entered: ["9509"] }),
+    });
+    const base = room({ started: AFTER_ONE });
+    let off = true;
+    const fetch: PracticeFetch = (url, init) =>
+      off && url.includes("/players") && url.includes("q=ch") ? host() : base.fetch(url, init);
+    open(storage, fetch);
+    const box = await screen.findByLabelText<HTMLInputElement>("Player picked");
+    fireEvent.input(box, { target: { value: "ch" } });
+    await screen.findByText(/switched off or restarting/);
+    // The board stays, nothing offers to start again, and the picks are still kept.
+    expect(screen.queryByRole("button", { name: /Start again/ })).toBeNull();
+    expect(screen.getByLabelText("Player picked")).toBeTruthy();
+    expect(storage.data[HAND_KEY]).toContain("9509");
+    off = false;
+    await screen.findByText("Ja'Marr Chase (WR, CIN)", {}, { timeout: 4000 });
+  });
+
+  it("keeps a remembered practice draft when the page is opened while the server is off", async () => {
+    const storage = memory({ "ontheclock.practice.v1": DRAFT });
+    const base = room({ started: state({ byHand: false }) });
+    let off = true;
+    const fetch: PracticeFetch = (url, init) =>
+      off && init.method === "GET" ? host() : base.fetch(url, init);
+    open(storage, fetch);
+    await screen.findByText(/switched off or restarting/);
+    expect(storage.data["ontheclock.practice.v1"]).toBe(DRAFT);
+    off = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("region", { name: "Practice draft" });
   });
 });

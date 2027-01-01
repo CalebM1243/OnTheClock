@@ -206,15 +206,19 @@ class Shown:
 
 
 def shown(quotes: Sequence[Quote], at: float) -> dict[str, Shown]:
-    """By gsis id, what the prices said :data:`EARLY_S` before ``at``: each game's last
-    snapshot by then that is older than its own kickoff, median over books."""
+    """By gsis id, what the prices said :data:`EARLY_S` before ``at``: for each game, book
+    and market the last snapshot by then that is older than the game's own kickoff and
+    holds that book's market at all, median over books. So a later copy that asked for
+    fewer books or markets doesn't hide what an earlier one priced, while a player a book
+    left out of its last copy of a market stays unpriced by that book."""
     usable = [q for q in quotes if q.snapshot <= at - EARLY_S and q.snapshot < q.kickoff]
-    last: dict[str, float] = {}
+    last: dict[tuple[str, str, str], float] = {}
     for q in usable:
-        last[q.event] = max(last.get(q.event, q.snapshot), q.snapshot)
+        copy = (q.event, q.book, q.market)
+        last[copy] = max(last.get(copy, q.snapshot), q.snapshot)
     by_market: dict[tuple[str, str, bool], list[float]] = defaultdict(list)
     for q in usable:
-        if q.snapshot == last[q.event]:
+        if q.snapshot == last[q.event, q.book, q.market]:
             by_market[q.player, q.market, q.market == ANY_TD and q.fair].append(q.value)
     values: dict[str, dict[str, float]] = defaultdict(dict)
     fair: dict[str, float] = {}
@@ -689,14 +693,21 @@ def text(rows: Sequence[Mapping[str, Any]], data_weeks: Sequence[int], *, sealed
     chance = (
         "" if sealed else f"; chance to pass on a season like this: {result.chance_above(0):.0%}"
     )
+    void = dummy.low > 0
+    verdict = f"   VERDICT: {'PASS' if passed else 'NOT SHOWN'}. So {then}."
+    if void:
+        verdict = (
+            "   VERDICT: VOID. The dummy passed, so this question's test is broken and decides"
+            " nothing."
+        )
     lines = [
         "6. Do player props set better lineups than Sleeper's number alone?",
         f"   points a week, competitive managers' rosters ({seats} seats), weeks {weeks}",
         f"   result: {result.text()}",
         f"   smallest effect seen four times in five: {result.smallest_effect:.2f}{chance}",
-        f"   VERDICT: {'PASS' if passed else 'NOT SHOWN'}. So {then}.",
+        verdict,
         f"   dummy (corrections dealt among like players): {dummy.text()}: "
-        + ("PASSES, so this question's test is broken" if dummy.low > 0 else "fails, as it must"),
+        + ("PASSES, so this question's test is broken" if void else "fails, as it must"),
         "   beside it, deciding nothing:",
         f"   weeks resampled: {_weeks_resampled(rows).text()}",
         "   props minus the managers' own lineups, their rosters and moves kept: "

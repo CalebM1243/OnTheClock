@@ -422,8 +422,8 @@ def _points(body: dict[str, object]) -> dict[str, float]:
     return {p["playerId"]: p["rosPoints"] for team in body["teams"] for p in team["players"]}  # type: ignore[attr-defined]
 
 
-def test_the_guillotine_late_bids_get_the_byes(monkeypatch: pytest.MonkeyPatch) -> None:
-    given = _spy(monkeypatch, elimination, "late_bids")
+def test_the_guillotine_guillotine_bids_get_the_byes(monkeypatch: pytest.MonkeyPatch) -> None:
+    given = _spy(monkeypatch, elimination, "guillotine_bids")
     byes = _byes()
     snapshot = _snapshot().model_copy(update={"league_type": elimination.KNOCKOUT_TYPE})
     elimination.league_advice(snapshot, AT, byes=byes)

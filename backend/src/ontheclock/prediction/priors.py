@@ -68,6 +68,7 @@ from ontheclock.prediction.dataset import (
     spec_for,
     universe_for,
 )
+from ontheclock.prediction.leans import Lean, build_leans, leans_enabled
 from ontheclock.prediction.models import MAX_SURPRISE, LogitMixture, PickModel
 from ontheclock.prediction.training import replay
 
@@ -300,19 +301,27 @@ def from_league(
 class Starts(dict[str, Array]):
     """:func:`starting_points`' priors (manager id -> log-probabilities), which also
     say whose past drafts are this league's own: what a model that shares beliefs
-    across the room needs to keep each history apart from the room."""
+    across the room needs to keep each history apart from the room. ``leans`` holds,
+    per manager id, what his earlier drafts of this season say about players
+    (:mod:`ontheclock.prediction.leans`): kept in memory for the draft only."""
 
     def __init__(
-        self, priors: Mapping[str, Array] | None = None, same_league: Iterable[str] = ()
+        self,
+        priors: Mapping[str, Array] | None = None,
+        same_league: Iterable[str] = (),
+        leans: Mapping[str, Lean] | None = None,
     ) -> None:
         super().__init__(priors or {})
         self.same_league = frozenset(same_league)
+        self.leans: dict[str, Lean] = dict(leans or {})
 
     def without(self, manager_id: str) -> Starts:
         """These priors with one manager left out, still saying whose history is the
-        league's own (a plain ``dict`` of them would lose that)."""
+        league's own (a plain ``dict`` of them would lose that) and dropping his
+        player leans too."""
         kept = {k: v for k, v in self.items() if k != manager_id}
-        return Starts(kept, self.same_league - {manager_id})
+        leans = {k: v for k, v in self.leans.items() if k != manager_id}
+        return Starts(kept, self.same_league - {manager_id}, leans)
 
 
 def blend(
@@ -405,13 +414,17 @@ def _manager_starts(
     evidence: Mapping[str, Sequence[StyleEvidence]],
     season: str,
     config: PriorConfig,
+    leans: Mapping[str, Lean] | None = None,
 ) -> tuple[dict[str, Array], dict[str, ManagerStart]]:
     """The priors :func:`starting_points` returns and each manager's line of its
     report, from the evidence found per account."""
     priors: dict[str, Array] = {}
     league: set[str] = set()
     starts: dict[str, ManagerStart] = {}
+    manager_leans: dict[str, Lean] = {}
     for account, manager_ids in by_account.items():
+        if leans and account in leans:
+            manager_leans.update({manager_id: leans[account] for manager_id in manager_ids})
         items = evidence.get(account, [])
         log_start, pull, used = blend(model, items, season, config)
         for manager_id in manager_ids:
@@ -427,7 +440,12 @@ def _manager_starts(
                 weight=round(pull, 4),
                 style_probabilities=tuple(round(float(p), 4) for p in np.exp(log_start)),
             )
-    return (Starts(priors, league) if config.apart else priors), starts
+    return (Starts(priors, league, manager_leans) if config.apart else priors), starts
+
+
+def _recent_first(drafts: Iterable[CorpusDraft]) -> list[CorpusDraft]:
+    """``drafts`` with the latest start week first (those without one last)."""
+    return sorted(drafts, key=lambda d: d.start_week or "", reverse=True)
 
 
 def starting_points(
@@ -512,7 +530,21 @@ def starting_points(
         for account, item in found.items():
             evidence.setdefault(account, []).append(item)
 
-    priors, starts = _manager_starts(model, by_account, evidence, context.season, config)
+    leans: dict[str, Lean] = {}
+    if (
+        config.apart
+        and isinstance(model, LogitMixture)
+        and model.leans is not None
+        and model.leans.active
+        and leans_enabled()
+    ):
+        leans = build_leans(
+            _recent_first(h.draft for h in history if h.kind is not EvidenceKind.LEAGUE),
+            by_account,
+            profiled,
+            context.season,
+        )
+    priors, starts = _manager_starts(model, by_account, evidence, context.season, config, leans)
     managers = tuple(
         starts.get(m.platform_id, ManagerStart(manager_id=m.platform_id, matched=False))
         for m in teams

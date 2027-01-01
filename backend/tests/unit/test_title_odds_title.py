@@ -81,6 +81,7 @@ def test_a_finished_two_week_final_names_the_champion() -> None:
     report = bracket_report(g, IDS, 6, start=1, now=NOW)
     assert report.round == "done"
     assert report.week is None
+    assert report.final_week is None  # it had two
     teams = {t.team: t for t in report.teams}
     assert teams[3].state == "champion"
     assert teams[3].title == 1.0

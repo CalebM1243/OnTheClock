@@ -1,0 +1,8 @@
+{
+  "name": "Injury luck",
+  "href": "/app/league/#injury-luck",
+  "answers": "What players out hurt cost each team.",
+  "read": "More points means more lost: what a hurt player usually scored, for each week out.",
+  "source": "NFL rosters and injury reports, with your league's weekly scores.",
+  "limits": "Finished regular-season weeks only. It forecasts nothing and advises nothing."
+}

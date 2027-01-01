@@ -275,3 +275,115 @@ def test_wrong_inputs_are_refused(given: tuple[Path, Path], tmp_path: Path) -> N
     with pytest.raises(SystemExit, match="missing"):
         quotes.Schedule.read(games, nflverse, "2030")
     assert not (tmp_path / "out.csv").exists()
+
+
+# ----------------------------------------------- a thinner last copy (issue #1838)
+
+EARLY, LATE, TOO_LATE = (f"2026-10-04T{t}:00+00:00" for t in ("10:00", "12:00", "16:45"))
+
+
+def _thin_line(made: quotes.Made, week: int = 4) -> str:
+    [line] = [x for x in made.summary().splitlines() if x.startswith(f"  week {week}: the last")]
+    return line
+
+
+def test_a_last_copy_thinner_than_an_earlier_one_is_counted(given: tuple[Path, Path]) -> None:
+    whole = [
+        _side(taken=EARLY),
+        _side(taken=EARLY, market="player_receptions", line="2.5"),
+        _side(taken=EARLY, book="draftkings"),
+    ]
+    made = quotes.make(iter([*whole, _side(taken=LATE)]), _schedule(given), "2026")
+    assert made.thinner() == {4: (1, 2)}
+    assert _thin_line(made) == (
+        "  week 4: the last copy before kickoff lacks a book's market that an earlier copy held "
+        "in 1 of 1 games (2 book and market pairs, read from the earlier copy)"
+    )
+    # counts only: no player, price or line of the quote file
+    for private in ("Walker", "g2", "60.5", "-115", "2.5"):
+        assert private not in _thin_line(made)
+
+
+def test_whole_copies_and_copies_no_decision_reads_count_nothing(
+    given: tuple[Path, Path],
+) -> None:
+    whole = [_side(taken=EARLY), _side(taken=EARLY, book="draftkings")]
+    again = [_side(taken=LATE), _side(taken=LATE, book="draftkings")]
+    schedule = _schedule(given)
+    assert quotes.make(iter(whole), schedule, "2026").thinner() == {4: (0, 0)}
+    made = quotes.make(iter([*whole, *again]), schedule, "2026")
+    assert made.thinner() == {4: (0, 0)}
+    assert "in 0 of 1 games (0 book and market pairs" in _thin_line(made)
+    # a later copy that holds more is no fault
+    more = [*again, _side(taken=LATE, market="player_receptions", line="2.5")]
+    assert quotes.make(iter([*whole, *more]), schedule, "2026").thinner() == {4: (0, 0)}
+    # a thin copy taken under half an hour before the kickoff is never the last one read
+    late = quotes.make(iter([*whole, _side(taken=TOO_LATE)]), schedule, "2026")
+    assert late.thinner() == {4: (0, 0)}
+    # and a game whose only copies are that late has no line of its own to count
+    only_late = quotes.make(iter([_side(taken=TOO_LATE)]), schedule, "2026")
+    assert only_late.thinner() == {}
+    assert "in 0 of 1 games" in _thin_line(only_late)
+
+
+def test_thinner_copies_are_counted_game_by_game(given: tuple[Path, Path]) -> None:
+    monday = {"event": "e2", "commence": "2026-10-06T00:15:00Z", "player": "DJ Moore"}
+    sides = [
+        # game e1: the middle copy is thin, the last one whole again
+        _side(taken=EARLY),
+        _side(taken=EARLY, book="draftkings"),
+        _side(taken="2026-10-04T11:00:00+00:00"),
+        _side(taken=LATE),
+        _side(taken=LATE, book="draftkings"),
+        # game e2, Monday night: a book and a market are gone from the last copy
+        _side(**monday, taken=EARLY),
+        _side(**monday, taken=EARLY, book="betmgm"),
+        _side(**monday, taken=EARLY, market="player_receptions", line="2.5"),
+        _side(**monday, taken=LATE),
+    ]
+    made = quotes.make(iter(sides), _schedule(given), "2026")
+    assert {r["event_id"] for r in made.rows} == {"e1", "e2"}
+    assert made.thinner() == {4: (1, 2)}
+    assert "in 1 of 2 games (2 book and market pairs" in _thin_line(made)
+
+
+def test_what_the_summary_counts_is_what_question_6_now_reads_from_the_earlier_copy(
+    given: tuple[Path, Path], tmp_path: Path
+) -> None:
+    sides = [
+        _side(taken=EARLY),
+        _side(taken=EARLY, side="Under", odds="-105"),
+        _side(taken=EARLY, market="player_receptions", line="2.5"),
+        _side(taken=EARLY, market="player_receptions", line="2.5", side="Under", odds="-105"),
+        _side(taken=LATE, line="70.5"),
+        _side(taken=LATE, line="70.5", side="Under", odds="-115"),
+    ]
+    made = quotes.make(iter(sides), _schedule(given), "2026")
+    assert made.thinner() == {4: (1, 1)}
+    quotes.write(tmp_path / "q" / "2026.csv", list(made.rows))
+    read = props.read_quotes(tmp_path / "q", "2026", frozenset({4}))
+    kickoff = datetime(2026, 10, 4, 17, tzinfo=UTC).timestamp()
+    found = props.shown(read, kickoff)["g2"].values
+    assert set(found) == {"player_rush_yds", "player_receptions"}
+    assert found["player_rush_yds"] == pytest.approx(70.5)  # the newer copy of that market
+
+
+def test_the_command_prints_the_thinner_copies(
+    given: tuple[Path, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    games, nflverse = given
+    events = tmp_path / "events"
+    events.mkdir()
+    full = _event()
+    full["bookmakers"].append(
+        {"key": "fanduel", "markets": [dict(full["bookmakers"][0]["markets"][0])]}
+    )
+    (events / "20261004T100000Z_e9.json").write_text(json.dumps(full))
+    (events / "20261004T140000Z_e9.json").write_text(json.dumps(_event()))
+    args = ["backtest", "props-quotes", "--season", "2026", "--events", str(events)]
+    args += ["--nflverse", str(nflverse), "--games", str(games), "--out", str(tmp_path / "q.csv")]
+    assert main(args) == 0
+    assert (
+        "  week 4: the last copy before kickoff lacks a book's market that an earlier copy held "
+        "in 1 of 1 games (1 book and market pairs, read from the earlier copy)"
+    ) in capsys.readouterr().out

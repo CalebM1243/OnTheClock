@@ -22,7 +22,7 @@ from tests.conftest import FakeSleeperAPI
 from tests.unit.test_route_auth import every_feature, every_route
 
 WITHOUT: dict[str, str] = {
-    "/api/v1/sleeper/leagues/{league_id}/format": "one call, and the page's tabs wait for it",
+    "/api/v1/sleeper/leagues/{league_id}/format": "takes its place itself, for its second read",
     "/api/v1/sleeper/leagues/{league_id}/draft": "opens a draft, which never waits for pages",
     "/api/v1/sleeper/leagues/{league_id}/trade-ideas": "takes its place itself, for the read only",
 }
@@ -58,3 +58,33 @@ def test_an_account_with_too_many_waiting_is_told_to_try_again(
     assert response.headers["Retry-After"] == "30"
     # Refused before any call for the league or the user.
     assert not [p for p in fake_sleeper.calls if p.startswith(("/user/", "/league/"))]
+
+
+def _format(fake_sleeper: FakeSleeperAPI, places: Places) -> tuple[int, dict[str, object]]:
+    fake_sleeper.responses["/league/1180"] = {
+        "league_id": "1180",
+        "season": "2026",
+        "status": "pre_draft",
+        "draft_id": "55",
+        "settings": {"type": 2},
+    }
+    fake_sleeper.responses["/league/1180/rosters"] = [{"roster_id": 1, "players": ["4046"]}]
+    app = create_app(Settings(environment="test"))
+    with TestClient(app) as api:
+        app.state.league_places = places
+        response = api.get("/api/v1/sleeper/leagues/1180/format")
+    body: dict[str, object] = response.json()
+    return response.status_code, body
+
+
+def test_the_format_read_waits_its_turn_like_the_other_league_reads(
+    fake_sleeper: FakeSleeperAPI,
+) -> None:
+    # A place is free: the second read is made and answered.
+    assert _format(fake_sleeper, Places())[1]["hasPlayers"] is True
+    assert "/league/1180/rosters" in fake_sleeper.calls
+    # No place is free: the format still answers, the second read is not made.
+    fake_sleeper.calls.clear()
+    status, body = _format(fake_sleeper, Places(most=0))
+    assert (status, body["hasPlayers"], body["draftId"]) == (200, None, "55")
+    assert "/league/1180/rosters" not in fake_sleeper.calls

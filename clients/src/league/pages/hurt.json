@@ -1,0 +1,23 @@
+{
+  "id": "who-is-hurt",
+  "label": "Who is hurt",
+  "needsOpponents": false,
+  "order": 40,
+  "group": "now",
+  "section": "Your team",
+  "about": "Hurt players, yours first.",
+  "icon": "users",
+  "search": {
+    "order": 30,
+    "icon": "users",
+    "words": "injury injured out questionable ir",
+    "group": "Players",
+    "line": "Who is hurt?"
+  },
+  "linked": true,
+  "on": "not-yahoo",
+  "what": "who is hurt",
+  "before": null,
+  "early": ["{league}/hurt{user}"],
+  "related": ["injury-luck", "lineup", "/app/injuries/"]
+}

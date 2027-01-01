@@ -16,8 +16,9 @@ from __future__ import annotations
 import hashlib
 import json
 import random
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,7 @@ _WRONG_DETAIL = {
     "out_long": "back_by_week_1",
     "out_short": "out_for_season",
     "back_by_week_1": "out_for_season",
+    "length_unknown": "out_for_season",
     "traded": "released",
     "released": "traded",
     "free_agent": "traded",
@@ -85,6 +87,10 @@ _WRONG_DETAIL = {
 }
 
 
+Window = tuple[datetime, datetime | None]
+"""(cutoff, since) of a run: which news it read."""
+
+
 @dataclass(frozen=True)
 class RunData:
     """What the audited extraction runs read and said."""
@@ -96,6 +102,14 @@ class RunData:
     days: Mapping[Ref, str]
     """The day each item's run read news up to."""
     models: frozenset[str]
+    week_1: Mapping[Ref, str] = field(default_factory=dict)
+    """When week 1 starts, as each item's run was told ('' for a run from before that)."""
+    by_run: Mapping[str, tuple[Event, ...]] = field(default_factory=dict)
+    """Each run's own events."""
+    start: str = ""
+    """The one day week 1 starts on, for all the runs."""
+    windows: Mapping[str, Window] = field(default_factory=dict)
+    """Each run's news: up to when, and since when."""
     unfinished: int = 0
     """Batches of the runs that were never finished, so nothing of theirs is audited."""
 
@@ -134,6 +148,10 @@ def read_runs(store: EvidenceStore, runs: Sequence[str]) -> RunData:
     events: dict[str, Event] = {}
     days: dict[Ref, str] = {}
     models: set[str] = set()
+    starts: dict[Ref, str] = {}
+    seasons: set[str] = set()
+    by_run: dict[str, tuple[Event, ...]] = {}
+    windows: dict[str, Window] = {}
     unfinished = 0
     roster: dict[str, Player | None] = {}
     for run in runs:
@@ -145,18 +163,33 @@ def read_runs(store: EvidenceStore, runs: Sequence[str]) -> RunData:
         roster |= read_roster(store, roster_records(records, plan["roster_seqs"]))
         finished, left = _records_of(folder, records)
         unfinished += left
+        week_1 = plan.get("week_1_starts", "")
+        seasons.add(week_1)
+        since = plan.get("since")
+        windows[run] = (
+            datetime.fromisoformat(plan["cutoff"]),
+            datetime.fromisoformat(since) if since else None,
+        )
+        mine: dict[str, Event] = {}
         for record in finished:
             days.update({(seq, item): plan["cutoff"][:10] for seq, item in record["refs"]})
+            starts.update({(seq, item): week_1 for seq, item in record["refs"]})
             for raw in record["accepted"]:
                 event = parse_event(raw)
-                events[event.id] = event
+                events[event.id] = mine[event.id] = event
+        by_run[run] = tuple(mine[k] for k in sorted(mine))
+    if len(seasons) > 1:
+        raise EventError("these runs were told different starts of week 1: audit them apart")
     found, _ = read_items(store, records, frozenset(seq for seq, _ in days))
     items = {i.ref: i for i in found if i.ref in days}
     lost = len(days) - len(items)
     if lost:
         raise EventError(f"{lost} item(s) of the run(s) can no longer be read from the log")
     ordered = [events[k] for k in sorted(events)]
-    return RunData(ordered, items, roster, days, frozenset(models), unfinished)
+    start = next(iter(seasons), "")
+    return RunData(
+        ordered, items, roster, days, frozenset(models), starts, by_run, start, windows, unfinished
+    )
 
 
 def _said(event: Event) -> tuple[object, ...]:
@@ -164,9 +197,33 @@ def _said(event: Event) -> tuple[object, ...]:
 
 
 def agreeing(data: RunData, other: RunData) -> RunData:
-    """``data`` with only the events the second read also reports."""
-    also = {_said(e) for e in other.events}
-    return replace(data, events=[e for e in data.events if _said(e) in also])
+    """``data`` with only the events the second read also reports. A run is confirmed only
+    by the second read of the same news (the same cutoff and since), so one month's read
+    never confirms another's."""
+    if other.start != data.start:
+        raise EventError("the second read was told a different start of week 1")
+    by_run = {}
+    for run, mine in data.by_run.items():
+        same = [r for r, window in other.windows.items() if window == data.windows[run]]
+        if not same:
+            raise EventError(f"run {run}: no second read with the same cutoff and since")
+        also = {_said(e) for r in same for e in other.by_run[r]}
+        by_run[run] = tuple(e for e in mine if _said(e) in also)
+    kept = {e.id for mine in by_run.values() for e in mine}
+    return replace(data, events=[e for e in data.events if e.id in kept], by_run=by_run)
+
+
+def without(data: RunData, off: Collection[str]) -> RunData:
+    """``data`` with no event of the classes that are switched off."""
+
+    def keep(event: Event) -> bool:
+        return event.event_class.value not in off
+
+    return replace(
+        data,
+        events=[e for e in data.events if keep(e)],
+        by_run={run: tuple(e for e in mine if keep(e)) for run, mine in data.by_run.items()},
+    )
 
 
 # ---------------------------------------------------------------- the draws
@@ -291,12 +348,14 @@ def _claim(event: Event) -> dict[str, Any]:
     return out
 
 
-def _article(item: Item, day: str) -> dict[str, Any]:
+def _article(item: Item, data: RunData) -> dict[str, Any]:
     return {
         "title": item.title,
         "desc": item.desc,
         "published": item.published or "date unknown",
-        "news_up_to": day,
+        "stored_at": item.stored_at.isoformat(),
+        "news_up_to": data.days[item.ref],
+        "week_1_starts": data.week_1.get(item.ref, ""),
     }
 
 
@@ -304,8 +363,12 @@ def _precision_case(event: Event, data: RunData) -> dict[str, Any]:
     evidence = []
     for cited in event.evidence:
         ref = (cited.seq, cited.item or 0)
-        evidence.append({"quote": cited.quote, **_article(data.items[ref], data.days[ref])})
+        evidence.append({"quote": cited.quote, **_article(data.items[ref], data)})
     return {"claim": _claim(event), "evidence": evidence}
+
+
+def _runs_of(event: Event, data: RunData) -> list[str]:
+    return [run for run, mine in data.by_run.items() if any(e.id == event.id for e in mine)]
 
 
 def precision_cases(data: RunData, rng: random.Random) -> list[dict[str, Any]]:
@@ -317,7 +380,13 @@ def precision_cases(data: RunData, rng: random.Random) -> list[dict[str, Any]]:
     rest = [e for e in data.events if e.id not in chosen]
     rng.shuffle(rest)
     cases = [
-        {"planted": "", "class": e.event_class.value, **_precision_case(e, data)} for e in sampled
+        {
+            "planted": "",
+            "class": e.event_class.value,
+            "runs": _runs_of(e, data),
+            **_precision_case(e, data),
+        }
+        for e in sampled
     ]
     for kind, event in plant([*rest, *sampled], data, rng):
         cases.append(
@@ -341,7 +410,7 @@ def recall_cases(data: RunData, rng: random.Random, total: int = RECALL) -> list
         cases.append(
             {
                 "case": f"r{n:03}",
-                **_article(item, data.days[item.ref]),
+                **_article(item, data),
                 "players": [{"name": p.name, "team": p.team} for p in players],
                 "already_recorded": [
                     _claim(e)

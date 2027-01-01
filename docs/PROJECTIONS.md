@@ -57,6 +57,12 @@ for anything derived and published. That check is of nflverse's own licence only
 look upstream of nflverse (the trades file carries Pro Football Reference ids), so check a
 table's own page before publishing anything derived from it (#222 covers the legal pass).
 
+ffopportunity (read 2026-12-28, its README's "Terms of Use"): the R code is GPL v3, and the
+models and expected-points data are CC BY-SA 4.0. So the Touchdown luck page
+(`/app/touchdowns/`, #2208) credits ffopportunity and nflverse, links the licence and says
+its tables are shared under the same one. Anything else built from those numbers and shown
+must do the same.
+
 ## The as-of dataset (`ontheclock/projection/asof.py`)
 
 Every projection model and backtest reads past data only through `build_asof(cache,
@@ -616,16 +622,19 @@ Two things do, and `collect` does the first by itself:
     pinned hash (`2151b611...`, taken from the PR 451 review, not re-checked from here as
     freetsa.org is not reachable from the build container: a wrong value fails closed and
     `verify` then says the FreeTSA anchors were NOT signature-checked).
-  - Terms (read 2026-12-22): FreeTSA's policy page allows commercial use, at most one
+  - DigiCert's own page gives its address as `http://timestamp.digicert.com` (`https` timed
+    out on the owner's PC on 2026-12-24). Only a hash is sent, and the answer is signed and
+    carries our nonce, so `http` is allowed for an authority whose root ships in the package,
+    and its answer is kept only after the signature is checked. Every other authority and
+    every fetched root is `https` only, and redirects are not followed.
+  - Terms (FreeTSA's read 2026-12-22, DigiCert's 2026-12-24): FreeTSA's policy page allows commercial use, at most one
     request a second per IP, best effort, no uptime guarantee. DigiCert's page only says it
     offers an RFC 3161 server; it states nothing on who may use it or on limits. One request
     a day is made to each, nothing is redistributed. The authorities are listed in
     `news/anchor.py` with these notes; dropping DigiCert is deleting its entry.
-  - Not verified against the real services yet: they were not reachable from the build
-    container. The request is accepted by `openssl ts -reply` and the OpenSSL answer is a test
-    fixture, and a signing authority built for the tests covers the failure cases. After the
-    first live run on the PC, look for `anchor digicert: stamped ... signature checked` in
-    `task.log`; the first real `.tsr` files should then be committed as fixtures.
+  - Each service's real answer from the owner's PC (2026-12-24) is a test fixture and
+    verifies against its pinned root. A signing authority built for the tests covers the
+    failure cases.
 - **A checkpoint copied out**, as a second, independent check: `collect` also prints
   `keep outside this folder: SEQ:HASH`, and `verify --expect SEQ:HASH` fails if the log no
   longer holds that line. It is optional now (a note on issue #412 once in a while is
@@ -688,6 +697,19 @@ ontheclock news collect --source gdelt.gal --day 2026-08-20   # one finished UTC
   finds 95; without the old-story rules it finds the 101 the scoping run found.
   It is not full coverage: deeper players can have no article at all.
 
+**The same feed for headlines on the pages** (`headlines.py`, `GET /api/v1/headlines`, #3107).
+The server reads the feed on its own, every 5 minutes up to 3 minutes ago (a start goes back 24
+hours at most), with `gdelt.py`'s reader and its rules for old stories. It writes nothing to the
+evidence log, and the research tests don't read what it keeps. A headline stays only when it is
+in English, the full name of a QB, RB, WR, TE or K with a club (Sleeper's list) is in the
+**title**, the site is on the list `news/sites.json` and the address is an https one of that
+site. Gossip, betting, profile pages, college namesakes, titles that name an earlier season and
+titles already held are dropped. A name held by two such players is left out; one shared with
+a defender is left out when the title names only the defender's club. Kept for 14 days: time,
+site, title, address, player ids. ESPN, NFL.com, NBC and CBS were not in the feed on the days
+measured, so it is never "all the news". Pages that show it name the GDELT Project with a link.
+The feature switch `headlines` turns off the route and the reading.
+
 **Size** (measured 2026-12-22): the 2026 depth chart file is 90 MB (the 2025 file 53 MB, 10.6
 MB gzipped) and grows by one scrape a day, so it is the only source that matters: a copy a
 week is about 18 MB gzipped, about 1 GB a year; trades (0.3 MB), draft picks, rosters and injury
@@ -710,7 +732,8 @@ default) like the Sleeper snapshot task: `.\deploy\news-task.ps1` shows what it 
 
 ```
 ontheclock news extract --out data/news --cutoff 2027-08-20T00:00:00+00:00 [--since TIME]
-                        [--model ID] [--teams KC NONE] [--dry-run]
+                        --week-1 2027-09-09 [--read N] [--model ID] [--teams KC NONE]
+                        [--dry-run]
 ```
 
 Agents turn the news items in the evidence log into the events below. It runs on the
@@ -728,7 +751,11 @@ call, so the guard cannot stop the first one.
 **One agent per team**, plus `NONE` for players without one. Each gets the items about its
 team's players, their Sleeper ids and the closed event list; an item about two teams goes
 to both. Without `--since`, a team gets what no earlier run's agent for it has finished
-reading; with it, items stored after that time. A team too big for one call is split by
+reading (runs of the same `--read`); with it, items stored after that time. `--week-1` is the day
+of week 1's first game: the agent needs it to say how long a stated time lasts. `--read 2` reads
+the same news again, as a run of its own, for `audit --agree-with`. Pages from contract-listing
+sites (spotrac.com) are undated and are left out of the batches, with a count in the run's notes;
+they stay in the evidence log. A team too big for one call is split by
 player. Nothing is dropped to save allowance. When the newest roster is newer than the
 cutoff it only groups the players, and the agent is not told the team.
 
@@ -747,19 +774,21 @@ fixed in `plan.json` and finished ones are skipped.
 hash, model, items, every raw answer, accepted and rejected events, tokens, time),
 `events.json` (all accepted events) and `manifest.json` (a hash of each), which is also
 added to the evidence log as source `news.run`. `--dry-run` prints the calls, characters
-and estimated tokens and calls nothing. The prompt is `news/prompts/extract_v1.txt`; a
+and estimated tokens and calls nothing. The prompt is `news/prompts/extract_v2.txt`; a
 change to it is a new version and so a new run id.
 
 ## Auditing the agents (`ontheclock news audit`)
 
 ```
-ontheclock news audit --out data/news --run RUN_ID [RUN_ID ...] [--agree-with RUN_ID] [--dry-run]
+ontheclock news audit --out data/news --run RUN_ID [RUN_ID ...] [--agree-with RUN_ID]
+                      [--off CLASS ...] [--dry-run]
 ```
 
 Outcomes cannot test the agents on past news, but faithfulness can be checked (#425). Name the
 run ids of the pass to audit (the folder names under `data/news/runs/`). A judge of a
 different model (`claude-opus-5-6` by default) sees the claim, the quoted words, the
-article and the class definitions, and nothing else.
+article, when it was published and stored, when week 1 starts and the class definitions, and
+nothing else. Runs told different week 1 dates are audited apart.
 
 - **Precision:** 200 events, at least 15 of each class (all of a smaller one), drawn with a
   fixed seed. 30 planted mistakes (a real event with its class, detail or player changed)
@@ -770,16 +799,23 @@ article and the class definitions, and nothing else.
 - **Recall:** 100 articles no event cites; the judge says whether an event of the list was
   missed. There is no pass mark.
 - The page is `data/news/audits/<id>/report.md`: the shares with intervals, and every case
-  not supported or missed with its text.
+  not supported or missed with its text. It also shows each run's own supported share, with no
+  pass mark.
+- **On a pass** the audit writes `final-<run id>.json` beside the report, one per audited run:
+  the events that passed (after `--agree-with` and `--off`), each file's SHA-256 printed. Those
+  files, not `events.json`, are what the 2026 test scores; the 2027 commands below take
+  `events.json`. Nothing is written without a pass.
+- `--off CLASS` leaves a class out of the sample and the final files, and the report names it.
+  `injury`, `suspension` and `role_change` cannot be switched off.
 
 It runs on the plan like `extract`, through the same guards, lock and caps; running the same
 command again asks only what has no answer. Exit code 0 passed, 2 did not pass, 1 cases
 left unanswered or an error, 3 usage limit, 4 a cap. `--dry-run` counts the calls first.
 
 If precision fails, make a second, independent read before dropping anything: `extract`
-again with another `--model` and a `--since` early enough to cover the same news, then audit
+again with `--read 2` (or another `--model`) and the same `--cutoff` and `--since`, then audit
 the first run with `--agree-with` the second, which keeps only events both report. A class
-under 90% is tightened (new prompt version, then a fresh pass) or switched off.
+under 90% is tightened (new prompt version, then a fresh pass) or switched off with `--off`.
 
 ## The news layer's events and effects (`ontheclock news check-events`)
 
@@ -797,9 +833,9 @@ announced (1 to 17), which is a fact quoted from the source, not an estimate.
 
 | Class | About | Details (closed) | Priced how |
 | --- | --- | --- | --- |
-| `injury` | player | `out_for_season`, `out_long` (8+ games), `out_short` (1-7), `back_by_week_1` | `out_for_season` is structural (no games); `out_long` and `out_short` are fitted (below); `back_by_week_1` is unpriced |
+| `injury` | player | `out_for_season`, `out_long` (8+ games), `out_short` (1-7), `back_by_week_1`, `length_unknown` (the text gives no length) | `out_for_season` is structural (no games); `out_long` and `out_short` are fitted (below); `back_by_week_1` and `length_unknown` are unpriced |
 | `suspension` | player | none, with `games` | structural ((17 - games) / 17) |
-| `retirement` | player | none | structural (no games) |
+| `retirement` | player | none | unpriced: its reading failed the audit (#425) |
 | `departure` | player (+ old team) | `traded`, `released`, `free_agent` | unpriced: it moves the player's *teammates* |
 | `arrival` | player (+ new team) | `traded`, `signed`, `drafted` | unpriced until fitted |
 | `role_change` | player | `up`, `down` | needs a fit |
@@ -881,7 +917,7 @@ already prices much of the news, so an effect is never multiplied onto its curre
    left alone if Sleeper has already cut as far ("already in the projection").
 4. With no copy in the 14 days before that, nothing moves ("no projection from before the
    news"): a gap is not bridged by an older number.
-   A season-ending injury or a retirement needs none: it leaves nothing.
+   A season-ending injury needs none: it leaves nothing.
 
 A suspension of N games is worth (17 - N) / 17 by the same rule. `gp` is left as it came:
 Sleeper writes 18 for every drafted player, so it is not a forecast of games. Every counting
@@ -891,7 +927,8 @@ works the same way upward, from the lowest earlier points, and never more than 1
 in April), the copies cannot show it and the news is priced again. An unrelated earlier drop
 in Sleeper's number makes the cut smaller than it should be. Events below the minimum confidence (medium, to be pre-registered with the 2027 test)
 are reported and move nothing; two different reports of one class for one player (an injury
-said to be season-ending and also to be over by week 1) price nothing; the same report twice
+said to be season-ending and also to be over by week 1) price nothing (a `length_unknown` report
+is no conflict: the one naming a length is used); the same report twice
 counts once; other players' events never count. An effect map is
 `{"version": 1, "fitted_on": "...", "effects": {"injury:out_long": {"games_share": 0.4},
 "role_change:up": {"volume": 1.2, "cap": 0.1}}}`: a games share (0 to 1) is the share of the
@@ -990,7 +1027,7 @@ On the owner's PC, for each cutoff. `news-task.ps1`, registered beforehand, runs
 
 ```
 ontheclock news collect --out data/news
-ontheclock news extract --out data/news --cutoff CUTOFF
+ontheclock news extract --out data/news --cutoff CUTOFF --week-1 WEEK1
 ontheclock admin captures pull --out data/server-captures --server https://<the server>
 ontheclock news ranks --cutoff CUTOFF --out data/arms/ranks.json
 ontheclock news arms --season 2027 --cutoff CUTOFF --deadline DEADLINE --ranks data/arms/ranks.json --events data/news/runs/RUN_ID/events.json --captures data/server-captures --snapshots data/snapshots --out data/arms/NAME
@@ -998,9 +1035,28 @@ ontheclock news seal ...        # the command `arms` printed, before DEADLINE
 ontheclock news seal --verify --out data/news --protocol CUTOFF=DEADLINE
 ```
 
-Give `--events` the `events.json` of every extraction run of the season: a run reads only
+`WEEK1` is the day of week 1's first game that season. Give `--events` the `events.json` of every extraction run of the season: a run reads only
 what earlier runs did not. Leave out `--snapshots` if that task was never registered. Then
 commit the block `seal` printed, before the deadline.
+
+## The expert ranks for the owner's drafts only
+
+`ONTHECLOCK_ADVICE_CONSENSUS` takes `off` (default), `owner` or `all` (`true` and `false`
+still mean `all` and `off`). `AdviceService.inputs` mixes the ranks only when
+the caller says it is the operator (`owner=True`, from `feature_on(request, EXPERT_MIX)`: the
+shared token, or an account signed in with an admin email, the rule the stand-in forecast
+uses). Every way in passes it: the live channel (Sleeper, ESPN and practice drafts),
+`/advice`, the sheet and the auction sheet, the planner (it runs on the advice's own
+numbers), the draft report and the printed cheat sheet. The mixed rows carry a stamp of
+their own, and the advice, planner and report compare it before reusing anything, so
+nobody gets the other kind. They keep one version at a time per draft and team (the
+report per draft), whichever kind was asked for last: an owner and another viewer on the
+same team's slot make the server work the advice out again on each turn. A caller who is
+not the operator gets exactly the unmixed advice, with no `expertRanks`.
+`tests/unit/test_expert_ranks_owner.py` walks the routes and the channel, and reads the
+API code so a new way in that forgets the caller fails. To turn it on for your own draft
+see [DEPLOY.md](DEPLOY.md#expert-ranks-on-a-server-others-use). The server refuses to
+start with `all` while `ONTHECLOCK_SIGNUP=open`.
 
 ## Scoring the 2027 tests (`ontheclock news score-2027`)
 

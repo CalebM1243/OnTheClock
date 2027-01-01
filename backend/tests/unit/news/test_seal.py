@@ -51,6 +51,7 @@ class Stamps:
     def __init__(self, tsa: FakeTsa, clock: Clock) -> None:
         self.tsa, self.clock = tsa, clock
         self.down = False
+        self.router: respx.Router | None = None
         self.late = timedelta(0)
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -90,6 +91,7 @@ def stamps(
     service = Stamps(tsa, clock)
     with respx.mock(assert_all_called=False) as router:
         router.post(URL).mock(side_effect=service)
+        service.router = router
         yield service
 
 
@@ -614,3 +616,29 @@ def test_a_second_seal_of_a_cutoff_in_the_log_is_reported(tmp_path: Path) -> Non
         store.append(SOURCE, "seal:made-up", _manifest_body(when), when)
     problems = verify_seals(store, now=DEADLINE).problems
     assert "seal at seq 2: its cutoff was already sealed at seq 1" in problems
+
+
+def test_one_service_timing_out_still_leaves_a_good_seal(
+    tmp_path: Path,
+    files: dict[str, Path],
+    stamps: Stamps,
+    authority: Authority,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    slow = Authority(
+        "slow", "http://slow.test", "made up", date(2026, 1, 1), authority.root_sha256,
+        authority.root_pem,
+    )  # fmt: skip
+    both = (slow, authority)
+    monkeypatch.setattr(news_cli, "AUTHORITIES", both)
+    monkeypatch.setattr(evidence, "AUTHORITIES", both)
+    assert stamps.router is not None
+    stamps.router.post("http://slow.test").mock(side_effect=httpx.ConnectTimeout("slow"))
+    out = tmp_path / "news"
+    assert main(_seal_args(out, files)) == 0
+    text = capsys.readouterr().out
+    assert "anchor slow: failed (ConnectTimeout)" in text
+    assert "anchor test: stamped" in text
+    assert "signature checked" in text
+    assert _verify(out, "--require", *MADE_UP) == 0

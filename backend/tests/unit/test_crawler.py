@@ -11,6 +11,7 @@ from ontheclock.adapters.errors import UnexpectedPayloadError
 from ontheclock.adapters.sleeper import SleeperClient
 from ontheclock.adapters.sleeper.crawler import (
     MAX_PROBLEM_KINDS,
+    RESUME_QUEUE_FLOOR,
     CrawlFilter,
     CrawlLimits,
     CrawlStats,
@@ -155,15 +156,123 @@ async def test_cancel(fake_sleeper: FakeSleeperAPI, client: SleeperClient) -> No
     assert len(out) == 1
 
 
-async def test_resume_skips_known_drafts(
+async def test_resume_does_not_collect_known_drafts_again(
     fake_sleeper: FakeSleeperAPI, client: SleeperClient
 ) -> None:
     build_graph(fake_sleeper)
     out: list[CorpusDraft] = []
     stats = await crawler(client).run([U[0]], out.append, skip_draft_hashes={str(HASH("D1"))})
-    assert "/draft/D1" not in fake_sleeper.calls
-    assert out == []  # D1 was the only way into the rest of the graph
+    # D1 is read once, to learn who was in it: never its league or picks, never written.
+    assert fake_sleeper.calls.count("/draft/D1") == 1
+    assert "/draft/D1/picks" not in fake_sleeper.calls
+    assert "/league/L-secret-1" not in fake_sleeper.calls
+    assert sorted(d.draft_hash for d in out) == sorted(str(HASH(x)) for x in ["D2", "D3"])
     assert stats.skipped["already collected"] == 1
+
+
+async def test_a_resumed_crawl_walks_on_to_drafts_the_first_never_reached(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    """Crawl A stops at its limit; crawl B starts from the same seed with A's drafts
+    and gets the rest. Between them no draft is collected twice."""
+    build_graph(fake_sleeper)
+    first: list[CorpusDraft] = []
+    stats = await crawler(client, limits=CrawlLimits(max_drafts=1)).run([U[0]], first.append)
+    assert stats.stop_reason == "reached 1 drafts"
+    assert [d.draft_hash for d in first] == [str(HASH("D1"))]
+
+    second: list[CorpusDraft] = []
+    stats = await crawler(client).run(
+        [U[0]], second.append, skip_draft_hashes={d.draft_hash for d in first}
+    )
+    assert stats.stop_reason == "no more users to visit"
+    assert sorted(d.draft_hash for d in second) == sorted(str(HASH(x)) for x in ["D2", "D3"])
+    hashes = [d.draft_hash for d in first + second]
+    assert len(hashes) == len(set(hashes)) == 3
+
+    # A third run has everything: it walks the whole graph and writes nothing.
+    third: list[CorpusDraft] = []
+    stats = await crawler(client).run([U[0]], third.append, skip_draft_hashes=set(hashes))
+    assert third == []
+    assert stats.skipped["already collected"] == 3
+    assert stats.users_visited == 10
+
+
+async def test_a_resumed_crawl_still_stops_at_its_request_budget(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    build_graph(fake_sleeper)
+    known = {str(HASH(x)) for x in ["D1", "D2", "D3"]}
+    stats = await crawler(client, limits=CrawlLimits(max_requests=4)).run(
+        [U[0]], lambda d: None, skip_draft_hashes=known
+    )
+    # The calls that read who was in a known draft are counted like any other.
+    assert stats.calls == 4
+    assert stats.stop_reason == "used the request budget (4)"
+    assert len(fake_sleeper.calls) == 4
+
+
+async def test_a_resumed_crawl_still_stops_at_its_time_budget(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    build_graph(fake_sleeper)
+    known = {str(HASH(x)) for x in ["D1", "D2", "D3"]}
+    ticks = itertools.count(0, 10.0)  # each check advances fake time by 10 s
+    stats = await crawler(
+        client, limits=CrawlLimits(max_seconds=55), monotonic=lambda: next(ticks)
+    ).run([U[0]], lambda d: None, skip_draft_hashes=known)
+    assert stats.stop_reason == "ran for the time budget (55s)"
+
+
+async def test_a_known_draft_costs_no_call_while_the_queue_is_long(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With enough users waiting, the walk is not about to run dry, so the call is
+    saved; once the queue is short again, the next known draft is read."""
+    monkeypatch.setattr("ontheclock.adapters.sleeper.crawler.RESUME_QUEUE_FLOOR", 1)
+    build_graph(fake_sleeper)
+    out: list[CorpusDraft] = []
+    known = {str(HASH("D1")), str(HASH("D2"))}
+    # Two seeds: when U1 lists D1, U4 is still waiting, so D1 is not read. U4 then
+    # lists D1 (seen) and D2 with nobody waiting: D2 is read and the walk reaches D3.
+    stats = await crawler(client).run([U[0], U[3]], out.append, skip_draft_hashes=known)
+    assert "/draft/D1" not in fake_sleeper.calls
+    assert fake_sleeper.calls.count("/draft/D2") == 1
+    assert [d.draft_hash for d in out] == [str(HASH("D3"))]
+    assert stats.skipped["already collected"] == 2
+
+
+@pytest.mark.parametrize(
+    ("waiting", "read"),
+    [(49, True), (50, False), (51, False)],
+)
+async def test_a_known_draft_is_read_only_below_the_queue_floor(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient, waiting: int, read: bool
+) -> None:
+    """The floor itself, in plain numbers so a changed constant fails here: a known
+    draft is read with 49 users waiting, and not with 50 or 51."""
+    assert RESUME_QUEUE_FLOOR == 50
+    build_graph(fake_sleeper)
+    others = [user_id(n) for n in range(100, 100 + waiting)]
+    for u in others:  # seeds with nothing to find, so only U1 ever lists D1
+        list_drafts(fake_sleeper, u, "2026", [])
+    stats = await crawler(client).run(
+        [U[0], *others], lambda d: None, skip_draft_hashes={str(HASH("D1"))}
+    )
+    assert ("/draft/D1" in fake_sleeper.calls) is read
+    # Read: U2-U4 are queued and the walk goes on to D2 and D3. Not read: it ends.
+    assert stats.drafts_written == (2 if read else 0)
+
+
+async def test_a_known_draft_that_cannot_be_read_is_just_skipped(
+    fake_sleeper: FakeSleeperAPI, client: SleeperClient
+) -> None:
+    build_graph(fake_sleeper)
+    del fake_sleeper.responses["/draft/D1"]
+    out: list[CorpusDraft] = []
+    stats = await crawler(client).run([U[0]], out.append, skip_draft_hashes={str(HASH("D1"))})
+    assert out == []
+    assert stats.stop_reason == "no more users to visit"
 
 
 async def test_unknown_seed_and_bad_payload(

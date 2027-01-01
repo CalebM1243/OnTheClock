@@ -14,6 +14,9 @@
     ontheclock sleeper snapshot --out data/snapshots
                                                    keep a dated copy of the season projections
                                                    and ADP (run daily in July to September)
+    ontheclock ffc snapshot --out data/ffc --season 2027
+                                                   keep a dated copy of Fantasy Football
+                                                   Calculator's ADP (daily, July to September)
     ontheclock predict stats|train|history|demo ...
                                                    train and check the pick-prediction models
     ontheclock research plan --projections payload.json --season 2027
@@ -53,6 +56,7 @@ from ontheclock import admin_cli, sleeper_cli
 from ontheclock.backtest import cli as backtest_cli
 from ontheclock.dynasty import cli as dynasty_cli
 from ontheclock.fantasypros import cli as fantasypros_cli
+from ontheclock.ffc import cli as ffc_cli
 from ontheclock.jobs import cli as jobs_cli
 from ontheclock.news import cli as news_cli
 from ontheclock.nflverse import cli as nflverse_cli
@@ -61,6 +65,8 @@ from ontheclock.projection import cli as projection_cli
 from ontheclock.recommend import keepers_cli
 from ontheclock.research import cli as research_cli
 from ontheclock.sanity import cli as sanity_cli
+from ontheclock.story import cli as story_cli
+from ontheclock.time_out import cli as time_out_cli
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -81,6 +87,9 @@ def main(argv: list[str] | None = None) -> int:
     projection_cli.add_parser(platforms)
     news_cli.add_parser(platforms)
     fantasypros_cli.add_parser(platforms)
+    ffc_cli.add_parser(platforms)
+    story_cli.add_parser(platforms)
+    time_out_cli.add_parser(platforms)
 
     args = parser.parse_args(argv)
     logging.basicConfig(
@@ -102,6 +111,9 @@ def main(argv: list[str] | None = None) -> int:
         "projection": projection_cli.run,
         "news": news_cli.run,
         "fantasypros": fantasypros_cli.run,
+        "ffc": ffc_cli.run,
+        "story": story_cli.run,
+        "time-out": time_out_cli.run,
     }
     try:
         return runs[args.platform](args)

@@ -3,27 +3,23 @@
  * and what the page remembers of the league's format. No browser globals here: the
  * page passes its own `fetch` and storage.
  */
-import type { FoundPlayer, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
-import { checkServerUrl } from "../core/server-url";
-import { NEEDS_HTTPS } from "../stats/load";
+import type { EveryoneOut, FoundPlayer, KeeperPlanOut, LeagueReadOut } from "../core/api.gen";
+import { cleanSlots, ESPN_SLOTS, type Slots, usualStarters } from "../cheatsheet/settings";
+import { allFlexOf, benchOf, hasKicker, lineupOf, type LeagueSetup } from "../site/league-setup";
+import { call, looksLikeRead, type KeepersFetch, type Loaded } from "./ask";
 
-export type KeepersFetch = (
-  url: string,
-  init: {
-    method?: string;
-    headers: Record<string, string>;
-    body?: string;
-    signal?: AbortSignal;
-    credentials?: "same-origin";
-  },
-) => Promise<{ status: number; json(): Promise<unknown> }>;
+export {
+  findPlayers,
+  leagueIdFrom,
+  LOAD_TIMEOUT_MS,
+  looksLikePlayers,
+  looksLikeRead,
+  readLeague,
+  type Failure,
+  type KeepersFetch,
+  type Loaded,
+} from "./ask";
 
-export type Failure =
-  | { readonly kind: "needs-key"; readonly wrongKey: boolean }
-  | { readonly kind: "problem"; readonly message: string };
-export type Loaded<T> = { readonly kind: "ok"; readonly value: T } | Failure;
-
-export const LOAD_TIMEOUT_MS = 40_000;
 export const MAX_CANDIDATES = 16;
 
 export interface Format {
@@ -43,6 +39,10 @@ export interface Format {
   readonly reversalRound: number;
   readonly budget: number;
   readonly maxKeepers: number;
+  /** The league's lineup and bench, when its starters are not the usual ones. */
+  readonly slots?: Slots;
+  /** 6 when a passing touchdown pays that (else the usual 4). */
+  readonly passTd?: 6;
 }
 
 export const DEFAULT_FORMAT: Format = {
@@ -69,69 +69,6 @@ export interface Candidate {
   readonly cost: string;
 }
 
-const UNEXPECTED = "The server's answer wasn't what this page expects.";
-
-function failure(status: number, sent: string, detail: string | null): Failure {
-  switch (status) {
-    case 401:
-      return { kind: "needs-key", wrongKey: sent !== "" };
-    case 404:
-    case 409:
-    case 422:
-    case 502:
-    case 503:
-      return { kind: "problem", message: detail ?? `The server answered ${status}.` };
-    case 429:
-      return { kind: "problem", message: "Too many tries from here. Wait a minute." };
-    default:
-      return { kind: "problem", message: `The server answered ${status}. Try again soon.` };
-  }
-}
-
-async function detailOf(answer: { json(): Promise<unknown> }): Promise<string | null> {
-  try {
-    const body = (await answer.json()) as { detail?: unknown };
-    return typeof body.detail === "string" ? body.detail.slice(0, 300) : null;
-  } catch {
-    return null;
-  }
-}
-
-async function call<T>(
-  fetchFn: KeepersFetch,
-  baseUrl: string,
-  token: string,
-  path: string,
-  body: unknown,
-  looks: (value: unknown) => value is T,
-): Promise<Loaded<T>> {
-  const secure = checkServerUrl(baseUrl).ok;
-  const headers: Record<string, string> = { Accept: "application/json" };
-  if (token !== "" && secure) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), LOAD_TIMEOUT_MS);
-  try {
-    const init = { headers, signal: controller.signal, credentials: "same-origin" as const };
-    const answer = await fetchFn(
-      `${baseUrl}${path}`,
-      body === undefined ? init : { ...init, method: "POST", body: JSON.stringify(body) },
-    );
-    if (answer.status !== 200) {
-      const failed = failure(answer.status, secure ? token : "", await detailOf(answer));
-      return failed.kind === "needs-key" && !secure
-        ? { kind: "problem", message: NEEDS_HTTPS }
-        : failed;
-    }
-    const value = await answer.json();
-    return looks(value) ? { kind: "ok", value } : { kind: "problem", message: UNEXPECTED };
-  } catch {
-    return { kind: "problem", message: "Couldn't reach the server. Try again in a moment." };
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /** The league format and candidates as the server's request. A snake candidate costs a
  * round, an auction one a price: `null` when one has no valid cost. */
 export function requestBody(format: Format, candidates: readonly Candidate[]): object | null {
@@ -147,6 +84,8 @@ export function requestBody(format: Format, candidates: readonly Candidate[]): o
     kicker: format.kicker,
     draftType: format.draftType,
     maxKeepers: format.maxKeepers,
+    ...(format.slots === undefined ? {} : { slots: format.slots }),
+    ...(format.passTd === undefined ? {} : { passTd: format.passTd }),
   };
   const auction = format.draftType === "auction";
   if (!auction && format.slot > 0) league.slot = format.slot;
@@ -191,68 +130,23 @@ export function loadPlan(
   return call(fetchFn, baseUrl, token, "/api/v1/keepers", body, looksLikePlan);
 }
 
-export function findPlayers(
-  fetchFn: KeepersFetch,
-  baseUrl: string,
-  token: string,
-  query: string,
-): Promise<Loaded<readonly FoundPlayer[]>> {
-  const path = `/api/v1/keepers/players?q=${encodeURIComponent(query.trim())}`;
-  return call(fetchFn, baseUrl, token, path, undefined, looksLikePlayers);
-}
-
-/** A Sleeper league id from what was typed: the id itself or a link with it. */
-export function leagueIdFrom(text: string): string | null {
-  const found = /(?:^|\/leagues?\/)(\d{6,24})(?:\/|$|\?)/.exec(text.trim());
-  if (found !== null) return found[1] ?? null;
-  return /^\d{6,24}$/.test(text.trim()) ? text.trim() : null;
-}
-
-/** Your Sleeper keeper league's format, players and their costs (last season's round,
- * less `roundsEarlier`; last season's price in an auction). */
-export function readLeague(
+/** Your Yahoo team's players, read with your own Yahoo connection. Yahoo doesn't say what
+ * a keeper costs, so every cost comes back empty. */
+export function readYahooKeepers(
   fetchFn: KeepersFetch,
   baseUrl: string,
   token: string,
   leagueId: string,
-  user: string,
-  roundsEarlier: number,
 ): Promise<Loaded<LeagueReadOut>> {
-  const query = new URLSearchParams({ user: user.trim(), roundsEarlier: String(roundsEarlier) });
-  const path = `/api/v1/keepers/sleeper/${encodeURIComponent(leagueId)}?${query.toString()}`;
+  const path = `/api/v1/yahoo/leagues/${encodeURIComponent(leagueId)}/keepers`;
   return call(fetchFn, baseUrl, token, path, undefined, looksLikeRead);
 }
 
-export function looksLikeRead(body: unknown): body is LeagueReadOut {
-  if (typeof body !== "object" || body === null) return false;
-  const value = body as Record<string, unknown>;
-  return typeof value.league === "object" && value.league !== null && Array.isArray(value.players);
-}
-
-/** The format and candidates a league read fills in: the players with a projection,
- * the most projected first, each with the cost read ("" where none was). */
-export function fromRead(
-  read: LeagueReadOut,
-  base: Format,
-): { format: Format; candidates: Candidate[] } {
-  const l = read.league;
-  const format = formatFrom({
-    ...base,
-    teams: l.teams,
-    lineup: l.lineup,
-    scoring: l.scoring,
-    bench: l.bench,
-    flex: l.flex,
-    tePremium: l.tePremium,
-    kicker: l.kicker,
-    draftType: l.draftType,
-    slot: l.slot ?? 0,
-    reversalRound: l.reversalRound,
-    budget: l.budget,
-    maxKeepers: l.maxKeepers ?? base.maxKeepers,
-  });
-  const auction = format.draftType === "auction";
-  const candidates = read.players
+/** The players a league read gives: the ones with a projection, the most projected
+ * first, each with the cost read ("" where none was). */
+export function candidatesFromRead(read: LeagueReadOut): Candidate[] {
+  const auction = read.league.draftType === "auction";
+  return read.players
     .filter((p) => p.name !== null)
     .slice(0, MAX_CANDIDATES)
     .map((p) => {
@@ -265,7 +159,6 @@ export function fromRead(
         cost: cost === null ? "" : String(cost),
       };
     });
-  return { format, candidates };
 }
 
 /** A keeper the draft panel's link names (`k=cost|name` or `k=cost|name|sleeperId`). */
@@ -317,20 +210,9 @@ export function looksLikePlan(body: unknown): body is KeeperPlanOut {
   );
 }
 
-export function looksLikePlayers(body: unknown): body is readonly FoundPlayer[] {
-  return (
-    Array.isArray(body) &&
-    body.every(
-      (p: unknown) =>
-        typeof p === "object" &&
-        p !== null &&
-        typeof (p as { playerId?: unknown }).playerId === "string",
-    )
-  );
-}
-
 // ---------------------------------------------------------------- what is remembered
 
+/** The key the old keeper page kept its whole format in (read once, for what is kept). */
 const FORMAT_KEY = "ontheclock.keepers.format.v1";
 const LINEUPS = ["1qb", "sf", "2qb"] as const;
 const SCORINGS = ["ppr", "half", "std"] as const;
@@ -346,7 +228,7 @@ export function formatFrom(raw: unknown): Format {
   const d = DEFAULT_FORMAT;
   if (typeof raw !== "object" || raw === null) return d;
   const v = raw as Record<string, unknown>;
-  return {
+  const format: Format = {
     teams: within(v.teams, 2, 20, d.teams),
     lineup: LINEUPS.find((l) => l === v.lineup) ?? d.lineup,
     scoring: SCORINGS.find((s) => s === v.scoring) ?? d.scoring,
@@ -363,18 +245,97 @@ export function formatFrom(raw: unknown): Format {
     budget: within(v.budget, 1, 1000, d.budget),
     maxKeepers: within(v.maxKeepers, 1, 6, d.maxKeepers),
   };
+  const slots = typeof v.slots === "object" ? cleanSlots(v.slots) : ESPN_SLOTS;
+  // `cleanSlots` answers ESPN's lineup itself (the same object) for one that is none.
+  const own = slots !== ESPN_SLOTS && !usualStarters(slots, format);
+  return {
+    ...format,
+    ...(own ? { slots } : {}),
+    ...(v.passTd === 6 ? { passTd: 6 as const } : {}),
+  };
 }
 
-export function loadFormat(store: { getItem(key: string): string | null }): Format {
+// What only the keeper page asks (the rest is "Your league", shared by the draft prep pages).
+
+export interface KeeperExtras {
+  /** The most keepers a team may keep. */
+  readonly maxKeepers: number;
+  /** A snake draft's reversal round; 0: none. */
+  readonly reversalRound: number;
+  /** The same order every round, not a snake. */
+  readonly linear: boolean;
+}
+
+export const DEFAULT_EXTRAS: KeeperExtras = { maxKeepers: 3, reversalRound: 0, linear: false };
+
+const EXTRAS_KEY = "ontheclock.keepers.extras.v1";
+
+function extrasFrom(raw: unknown): Partial<KeeperExtras> {
+  if (typeof raw !== "object" || raw === null) return {};
+  const v = raw as Record<string, unknown>;
+  const out: { -readonly [K in keyof KeeperExtras]?: KeeperExtras[K] } = {};
+  if (typeof v.maxKeepers === "number") out.maxKeepers = within(v.maxKeepers, 1, 6, 3);
+  if (typeof v.reversalRound === "number") out.reversalRound = within(v.reversalRound, 0, 40, 0);
+  if (typeof v.linear === "boolean") out.linear = v.linear;
+  else if (v.draftType === "linear") out.linear = true;
+  return out;
+}
+
+function stored(store: { getItem(key: string): string | null }, key: string): unknown {
   try {
-    return formatFrom(JSON.parse(store.getItem(FORMAT_KEY) ?? "null"));
+    return JSON.parse(store.getItem(key) ?? "null");
   } catch {
-    return DEFAULT_FORMAT;
+    return null;
   }
 }
 
-export function saveFormat(store: { setItem(k: string, v: string): void }, format: Format): void {
-  store.setItem(FORMAT_KEY, JSON.stringify(format));
+/** The saved extras, else what the old keeper page saved, else the defaults. */
+export function loadExtras(store: { getItem(key: string): string | null }): KeeperExtras {
+  return {
+    ...DEFAULT_EXTRAS,
+    ...extrasFrom(stored(store, FORMAT_KEY)),
+    ...extrasFrom(stored(store, EXTRAS_KEY)),
+  };
+}
+
+export function saveExtras(
+  store: { setItem(k: string, v: string): void },
+  extras: KeeperExtras,
+): void {
+  try {
+    store.setItem(EXTRAS_KEY, JSON.stringify(extras));
+  } catch {
+    // Storage that is blocked: the choice lasts until the page closes.
+  }
+}
+
+/** The format the calculator is asked about: "Your league" and the keeper-only choices. */
+export function formatFromSetup(setup: LeagueSetup, extras: KeeperExtras): Format {
+  const auction = setup.auction;
+  return formatFrom({
+    teams: setup.teams,
+    lineup: lineupOf(setup.slots),
+    scoring: setup.scoring,
+    bench: benchOf(setup.slots),
+    flex: allFlexOf(setup.slots),
+    tePremium: setup.tePremium,
+    kicker: hasKicker(setup.slots),
+    draftType: auction ? "auction" : extras.linear ? "linear" : "snake",
+    slot: setup.slot,
+    reversalRound: auction || extras.linear ? 0 : extras.reversalRound,
+    budget: setup.budget,
+    maxKeepers: extras.maxKeepers,
+    slots: setup.slots,
+    passTd: setup.passTd,
+  });
+}
+
+/** Whether a link names any part of the format. */
+export function linkNamesFormat(search: string): boolean {
+  const q = new URLSearchParams(search);
+  return ["teams", "bench", "slot", "rr", "budget", "lineup", "scoring", "type"].some((n) =>
+    q.has(n),
+  );
 }
 
 /** The format a link names (`?teams=10&lineup=sf&type=snake&slot=3&rr=3...`) on top of
@@ -385,8 +346,11 @@ export function formatFromLink(search: string, base: Format): Format {
     const text = q.get(name);
     return text !== null && /^\d{1,4}$/.test(text) ? Number(text) : undefined;
   };
+  // A link's settings are that draft's own: its lineup is the one the link names, not
+  // "Your league"'s spots.
+  const { slots: _slots, passTd: _passTd, ...rest } = base;
   return formatFrom({
-    ...base,
+    ...rest,
     teams: num("teams") ?? base.teams,
     bench: num("bench") ?? base.bench,
     slot: num("slot") ?? base.slot,
@@ -396,4 +360,43 @@ export function formatFromLink(search: string, base: Format): Format {
     scoring: q.get("scoring") ?? base.scoring,
     draftType: q.get("type") ?? base.draftType,
   });
+}
+
+/** Whom each team will probably keep (GET /api/v1/keepers/sleeper/{id}/everyone). */
+export async function loadEveryone(
+  fetchFn: KeepersFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  user: string,
+  roundsEarlier: number,
+  maxKeepers: number | null,
+): Promise<Loaded<EveryoneOut>> {
+  const query = new URLSearchParams({ user, roundsEarlier: String(roundsEarlier) });
+  if (maxKeepers !== null) query.set("maxKeepers", String(maxKeepers));
+  const id = encodeURIComponent(leagueId);
+  const path = `/api/v1/keepers/sleeper/${id}/everyone?${query}`;
+  return call(fetchFn, baseUrl, token, path, undefined, looksLikeEveryone);
+}
+
+/** The same for an ESPN league (GET /api/v1/keepers/espn/{id}/everyone). */
+export function loadEspnEveryone(
+  fetchFn: KeepersFetch,
+  baseUrl: string,
+  token: string,
+  leagueId: string,
+  roundsEarlier: number,
+  maxKeepers: number | null,
+): Promise<Loaded<EveryoneOut>> {
+  const query = new URLSearchParams({ roundsEarlier: String(roundsEarlier) });
+  if (maxKeepers !== null) query.set("maxKeepers", String(maxKeepers));
+  const id = encodeURIComponent(leagueId);
+  const path = `/api/v1/keepers/espn/${id}/everyone?${query}`;
+  return call(fetchFn, baseUrl, token, path, undefined, looksLikeEveryone);
+}
+
+function looksLikeEveryone(body: unknown): body is EveryoneOut {
+  if (typeof body !== "object" || body === null) return false;
+  const value = body as Record<string, unknown>;
+  return Array.isArray(value.teams) && Array.isArray(value.back);
 }

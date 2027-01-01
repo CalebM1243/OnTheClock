@@ -431,6 +431,9 @@ async def test_a_finished_draft_nobody_looks_at_goes_after_the_idle_time() -> No
     world.auto_catch_up = 6
     try:
         await world.hub.engine("d1")
+        world.source("d1").send(
+            StatusChanged(previous=DraftStatus.DRAFTING, current=DraftStatus.COMPLETE)
+        )
         world.source("d1").finish()
         await settle()
         world.now += 299

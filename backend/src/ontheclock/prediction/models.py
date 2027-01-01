@@ -53,6 +53,7 @@ from ontheclock.prediction.features import (
     logsumexp,
     utilities,
 )
+from ontheclock.prediction.leans import LeanWeights
 from ontheclock.prediction.room import FormatStart
 from ontheclock.prediction.stacks import Stacks, stack_utility
 from ontheclock.prediction.state import BatchState, DraftSpec
@@ -144,6 +145,10 @@ class LogitMixture:
     stacks: Stacks | None = None
     """Fitted same-team stack offsets for the learned styles (see
     :mod:`ontheclock.prediction.stacks`). ``None``: none (files from before them)."""
+    leans: LeanWeights | None = None
+    """Fitted weights of the per-player "own guys" offsets for a manager with earlier
+    drafts this season (see :mod:`ontheclock.prediction.leans`). ``None``: off, and the
+    model behaves as it did before them."""
     empty_seat_autopick: float | None = None
     """Fitted share of seats no account holds that are on autopick for the whole draft
     (the platform fills an empty team, a mock's CPU seats). Such a seat starts from
@@ -196,10 +201,18 @@ class LogitMixture:
     # ------------------------------------------------------------ prediction
 
     def component_log_probs(
-        self, universe: Universe, state: BatchState, team: int, pick_no: int
+        self,
+        universe: Universe,
+        state: BatchState,
+        team: int,
+        pick_no: int,
+        lean: NDArray[np.float32] | None = None,
     ) -> Array:
         """(K, runs, players) log P(player | component); ``-inf`` for players the team
-        can't take (already drafted, or of a position the team is full at)."""
+        can't take (already drafted, or of a position the team is full at). ``lean``:
+        the team's per-player offset (:func:`ontheclock.prediction.leans.lean_offset`),
+        added to the learned styles' utilities like the stack offsets; ``None`` adds
+        nothing, exactly as before."""
         raw = alt_raw(universe, state.spec, pick_no)
         progress = draft_progress(state.spec, pick_no)
         group_f = group_features(state, team, pick_no, universe.group)
@@ -210,6 +223,8 @@ class LogitMixture:
             for w in self.components
         ]
         stack_u = stack_utility(self.stacks, universe, state, team)
+        if lean is not None:
+            stack_u = lean[None, :] if stack_u is None else stack_u + lean[None, :]
         if stack_u is not None:
             # Unavailable players stay at -inf; the autopick style gets no offset.
             by_style = [u + stack_u for u in by_style]
@@ -230,12 +245,13 @@ class LogitMixture:
         team: int,
         pick_no: int,
         log_posterior: Array | None = None,
+        lean: NDArray[np.float32] | None = None,
     ) -> Array:
         """(players,) log P(player) for a single-run state, mixed over components with
         the team's current belief (``log_posterior``; the starting one if not given)."""
         if state.runs != 1:
             raise ValueError("log_probs needs a single-run state")
-        lp = self.component_log_probs(universe, state, team, pick_no)[:, 0, :]
+        lp = self.component_log_probs(universe, state, team, pick_no, lean)[:, 0, :]
         weights = self.weights(self.start() if log_posterior is None else log_posterior)
         return logsumexp(lp + weights[:, None], axis=0)
 
@@ -347,6 +363,7 @@ class LogitMixture:
             "switching": None if self.switching is None else self.switching.to_dict(),
             "empty_seat_autopick": self.empty_seat_autopick,
             "stacks": None if self.stacks is None else self.stacks.to_dict(),
+            "leans": None if self.leans is None else self.leans.to_dict(),
             "room_share": self.room_share,
             "format_start": None if self.format_start is None else self.format_start.to_dict(),
             "availability_calibration": (
@@ -378,6 +395,7 @@ class LogitMixture:
                 None if (share := data.get("empty_seat_autopick")) is None else float(share)
             ),
             stacks=None if (stacks := data.get("stacks")) is None else Stacks.from_dict(stacks),
+            leans=None if (leans := data.get("leans")) is None else LeanWeights.from_dict(leans),
             room_share=None if (room := data.get("room_share")) is None else float(room),
             format_start=(
                 None if (fmt := data.get("format_start")) is None else FormatStart.from_dict(fmt)

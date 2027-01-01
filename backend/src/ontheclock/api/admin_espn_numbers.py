@@ -10,6 +10,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse
 
+from ontheclock.api import placed_by_hand
 from ontheclock.api.admin_captures import require_captures_access
 from ontheclock.api.security import limit_client
 from ontheclock.waivers.espn_numbers import EspnNumbers
@@ -34,8 +35,9 @@ Store = Annotated[EspnNumbers, Depends(_store)]
 
 @router.get("")
 def espn_numbers(request: Request, store: Store) -> dict[str, Any]:
-    """Every kept copy, with its size and SHA-256, and the numbers of the accounts that
-    exist (so the PC drops the copies of an account that was deleted)."""
+    """Every kept copy, with its size and SHA-256, the numbers of the accounts that
+    exist (so the PC drops the copies of an account that was deleted), and the accounts
+    file's random id (another one means the numbers started again, #1296)."""
     try:
         files = store.files()
     except OSError as exc:
@@ -47,6 +49,7 @@ def espn_numbers(request: Request, store: Store) -> dict[str, Any]:
         "total": len(files),
         "files": [asdict(kept) for kept in files],
         "accounts": None if accounts is None else sorted(a.id for a in accounts.accounts()),
+        "accountsFile": None if accounts is None else accounts.file_id,
     }
 
 
@@ -59,3 +62,6 @@ def espn_numbers_file(
     if target is None:
         raise HTTPException(status_code=404, detail="No such file.")
     return FileResponse(target, media_type="application/gzip", filename=target.name)
+
+
+INCLUDE = placed_by_hand

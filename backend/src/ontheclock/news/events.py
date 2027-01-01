@@ -37,6 +37,7 @@ MAX_QUOTE = 400
 MAX_URL = 500
 MAX_NAME = 80
 SEASON_GAMES = 17
+LENGTH_UNKNOWN = "length_unknown"
 _PLAYER_ID = re.compile(r"[0-9]{1,12}")
 _SPACE = re.compile(r"\s+")
 
@@ -73,10 +74,10 @@ class Scope(StrEnum):
 # no detail to choose.
 CLASSES: dict[EventClass, tuple[Scope, tuple[str, ...] | None]] = {
     # how long he is out, as reported: the season; a long stretch (8+ games); a short one
-    # (1-7 games); or a problem expected to be over by week 1
+    # (1-7 games); a problem expected to be over by week 1; or the text does not say
     EventClass.INJURY: (
         Scope.PLAYER,
-        ("out_for_season", "out_long", "out_short", "back_by_week_1"),
+        ("out_for_season", "out_long", "out_short", "back_by_week_1", LENGTH_UNKNOWN),
     ),
     EventClass.SUSPENSION: (Scope.PLAYER, None),  # with ``games``
     EventClass.RETIREMENT: (Scope.PLAYER, None),

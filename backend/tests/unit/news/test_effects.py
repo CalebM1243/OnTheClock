@@ -93,17 +93,37 @@ def reasons(out: Adjusted) -> list[str]:
     return [s.reason for s in out.skipped]
 
 
-def test_a_season_ending_injury_and_a_retirement_need_no_snapshot() -> None:
-    for kind, detail in (("injury", "out_for_season"), ("retirement", None)):
-        out = adjust(STATS, "4881", [event(kind, detail)], EffectMap())
-        assert out.factor == 0.0
-        assert out.stats["rec_yd"] == 0.0
-        assert out.stats["pts_ppr"] == 0.0
-        assert out.stats["gp"] == 16.0  # Sleeper's constant, left as it came
-        assert out.stats["adp_ppr"] == 30.0  # not a season count
-        assert out.stats["rec_pct"] == 0.66
-        assert out.changed
-        assert out.skipped == ()
+def test_a_season_ending_injury_needs_no_snapshot() -> None:
+    out = adjust(STATS, "4881", [event("injury", "out_for_season")], EffectMap())
+    assert out.factor == 0.0
+    assert out.stats["rec_yd"] == 0.0
+    assert out.stats["pts_ppr"] == 0.0
+    assert out.stats["gp"] == 16.0  # Sleeper's constant, left as it came
+    assert out.stats["adp_ppr"] == 30.0  # not a season count
+    assert out.stats["rec_pct"] == 0.66
+    assert out.changed
+    assert out.skipped == ()
+
+
+@pytest.mark.parametrize(
+    "mapped",
+    [EffectMap(), EffectMap("x", {"retirement": Effect(games_share=0.0)})],
+)
+def test_a_retirement_moves_nothing_and_is_reported(mapped: EffectMap) -> None:
+    out = run(STATS, [event("retirement")], mapped)
+    assert not out.changed
+    assert out.factor == 1.0
+    assert out.stats == STATS
+    assert reasons(out) == ["unpriced: no effect for this class"]
+
+
+def test_a_retirement_beside_a_priced_injury_changes_nothing_extra() -> None:
+    injury = event("injury", "out_long")
+    alone = run(STATS, [injury])
+    both = run(STATS, [injury, event("retirement")])
+    assert both.stats == alone.stats
+    assert both.applied == alone.applied
+    assert reasons(both) == ["unpriced: no effect for this class"]
 
 
 def test_a_season_ending_event_covers_the_others() -> None:
@@ -117,7 +137,7 @@ def test_a_season_ending_event_covers_the_others() -> None:
 def test_structural_effects_cannot_be_overridden_by_a_map() -> None:
     mapped = EffectMap("x", {"injury:out_for_season": Effect(games_share=1.0)})
     assert run(STATS, [event("injury", "out_for_season")], mapped).stats["pts_ppr"] == 0.0
-    assert set(STRUCTURAL) == {"injury:out_for_season", "retirement"}
+    assert set(STRUCTURAL) == {"injury:out_for_season"}
 
 
 def test_sleeper_has_not_moved_so_the_full_cut_applies() -> None:
@@ -380,6 +400,11 @@ def test_anything_unexpected_refuses_the_whole_map(bad: str) -> None:
         parse_effects(bad)
 
 
+def test_a_map_that_prices_retirement_says_why_it_is_refused() -> None:
+    with pytest.raises(EffectError, match="retirement is not priced"):
+        parse_effects(doc(effects={"retirement": {"games_share": 0.0}}))
+
+
 def test_the_hard_bounds_are_inclusive() -> None:
     entries = {
         "role_change:up": {"volume": 1.5, "cap": 0.5},
@@ -464,3 +489,28 @@ def test_ranks_draft_positions_and_bye_weeks_are_never_scaled() -> None:
         assert out.stats[key] == stats[key], key
     for key in ("pts_ppr", "rec_yd", "pts_allow_7_13"):
         assert out.stats[key] == 0.0, key
+
+
+def test_an_injury_of_unknown_length_is_reported_and_moves_nothing() -> None:
+    unknown = event("injury", "length_unknown")
+    out = run(STATS, [unknown])
+    assert out.stats == STATS
+    assert reasons(out) == ["unpriced: no effect for this class"]
+    priced_anyway = EffectMap("x", {"injury": Effect(games_share=0.1)})
+    assert run(STATS, [unknown], priced_anyway).stats == STATS
+
+
+@pytest.mark.parametrize("order", [1, -1])
+def test_a_report_with_a_length_is_used_over_one_without(order: int) -> None:
+    named, unknown = event("injury", "out_long"), event("injury", "length_unknown")
+    out = run(STATS, [named, unknown][::order])
+    assert [a.event_id for a in out.applied] == [named.id]
+    assert reasons(out) == ["another report names the length"]
+    assert out.stats == run(STATS, [named]).stats
+
+
+def test_two_named_lengths_still_conflict_beside_an_unknown_one() -> None:
+    reports = [event("injury", d) for d in ("length_unknown", "out_long", "out_short")]
+    out = run(STATS, reports)
+    assert out.stats == STATS
+    assert reasons(out).count("conflicting reports of the same class") == 2

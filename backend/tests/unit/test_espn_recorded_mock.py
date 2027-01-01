@@ -106,7 +106,9 @@ def test_a_room_joined_before_the_draft_numbers_every_pick_right(
     events = replay(
         board, recording, [init_line(recording, made=0), "STATE 1", *early, *recording["lines"]]
     )
-    made = [e.pick.pick_no for e in events if isinstance(e, PickMade)]
+    # All lines are applied at one instant, so a later clock line can date a pick and send
+    # it again (#1279): only its first sending numbers it.
+    made = list(dict.fromkeys(e.pick.pick_no for e in events if isinstance(e, PickMade)))
     assert made == list(range(1, recording["teams"] * recording["rounds"] + 1))
     for pick_no, pick in board.picks.items():
         assert pick.manager.platform_id == board.context.owner_of_pick(pick_no), pick_no

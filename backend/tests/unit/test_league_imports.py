@@ -4,8 +4,10 @@ their owner, exported and deleted by the operator."""
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import sqlite3
+import zlib
 from collections.abc import Iterator
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
@@ -13,9 +15,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
+from ontheclock.accounts import AccountStore
 from ontheclock.adapters.espn.history import EspnPastSeason, past_season_draft
+from ontheclock.api.admin import export_imports
 from ontheclock.api.imports import keep_history
 from ontheclock.api.share import NOT_SAVED
 from ontheclock.config import Settings
@@ -160,6 +166,51 @@ def test_deleting(store: ImportStore) -> None:
     assert len(store) == 0
 
 
+def test_the_words_agreed_to_are_kept_with_a_league_and_go_with_it(
+    store: ImportStore,
+) -> None:
+    league = store.league_of("espn", LEAGUE)
+    store.add("a", "espn", LEAGUE, [], wording=2)
+    assert store.wording("a", league) == 0  # nothing saved, nothing agreed to
+    for account in ("a", "b", "c"):
+        store.add(account, "espn", LEAGUE, [draft()], wording=2)
+    store.add("a", "espn", LEAGUE, [draft("2025")])  # an older extension shares again
+    assert (store.wording("a", league), store.seasons("a", league)) == (2, ("2026", "2025"))
+
+    store.delete("a", league)
+    store.delete_account("b")
+    assert (store.wording("a", league), store.wording("b", league)) == (0, 0)
+    store.delete_league(league)
+    assert store.wording("c", league) == 0
+    store.add("c", "espn", LEAGUE, [draft()])
+    assert store.wording("c", league) == 0  # a later share starts afresh
+
+
+def test_newer_words_replace_what_was_shared_under_older_ones(store: ImportStore) -> None:
+    league = store.league_of("espn", LEAGUE)
+    store.add("a", "espn", LEAGUE, [draft("2024"), draft("2025")])
+    store.add("a", "espn", LEAGUE, [draft("2026")], only_existing=True)  # a refresh
+    assert store.wording("a", league) == 0  # a refresh never raises the words
+    store.add("a", "espn", LEAGUE, [draft("2026"), draft("2025")], wording=2)
+    assert (store.wording("a", league), store.seasons("a", league)) == (2, ("2026", "2025"))
+
+
+def test_a_share_that_fails_keeps_what_was_held(tmp_path: Path) -> None:
+    with ImportStore(tmp_path / IMPORTS_FILE, salt=b"s" * 32) as small:
+        small.add("a", "espn", LEAGUE, [draft("2024")])
+        small.max_account_bytes = 1
+        with pytest.raises(ImportLimitError):
+            small.add("a", "espn", LEAGUE, [draft("2025"), draft("2026")], wording=2)
+        league = small.league_of("espn", LEAGUE)
+        assert (small.wording("a", league), small.seasons("a", league)) == (0, ("2024",))
+
+
+def test_the_words_go_when_the_drafts_expire(store: ImportStore) -> None:
+    store.add("a", "espn", LEAGUE, [draft()], wording=2)
+    store.expire(datetime.now(UTC) + RETENTION + timedelta(days=1))
+    assert store.wording("a", store.league_of("espn", LEAGUE)) == 0
+
+
 def test_nothing_to_keep_writes_nothing(store: ImportStore) -> None:
     assert store.add("1", "espn", LEAGUE, []) == 0
     assert store.leagues("1") == []
@@ -289,6 +340,18 @@ def test_an_accounts_feed_keeps_its_leagues_past_drafts(
         assert api.delete(f"{IMPORTS}/{league['league']}", headers=caleb).status_code == 204
         assert api.delete(f"{IMPORTS}/{league['league']}", headers=caleb).status_code == 404
         assert api.get(IMPORTS, headers=caleb).json() == []
+
+
+@pytest.mark.parametrize(("sent", "kept"), [({}, 0), ({"wording": 2}, 2)])
+def test_a_share_records_which_words_were_agreed_to(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path, sent: dict[str, int], kept: int
+) -> None:
+    with imports_api(tmp_path) as api:
+        headers = new_account(api)
+        assert share(api, headers, **sent).json()["shared"] is True
+        store: ImportStore = api.app.state.imports  # type: ignore[attr-defined]
+        (account,) = {row[0] for row in store._db.execute("SELECT account FROM imports")}
+        assert store.wording(account, store.league_of("espn", LEAGUE)) == kept
 
 
 def test_the_operator_deletes_a_league_for_everyone_by_its_id(
@@ -434,6 +497,59 @@ def test_with_a_key_drafts_are_sealed_on_disk(tmp_path: Path) -> None:
     assert all('"espn"' not in text and '"picks"' not in text for text in stored)
     # The salt came from the settings: no salt file was written beside the store.
     assert not (tmp_path / "import_salt").exists()
+
+
+def test_a_draft_is_kept_packed_and_comes_back_exactly(tmp_path: Path) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft()])
+        (kept,) = store.export()
+    (stored,) = raw_drafts(path)
+    plain = kept.model_dump_json()
+    assert len(stored) * 3 < len(plain)
+    assert stored.isascii()
+    assert json.loads(stored)["platform"] == "espn"  # what an earlier version lists by
+    assert kept.picks == draft().picks
+    unchanged = {"draft_hash", "league_hash", "team_managers"}
+    assert kept.model_dump(exclude=unchanged) == draft().model_dump(exclude=unchanged)
+
+
+@pytest.mark.parametrize("key", [None, DataKey(DATA_KEY)])
+def test_a_draft_an_earlier_version_kept_unpacked_is_read_as_before(
+    tmp_path: Path, key: DataKey | None
+) -> None:
+    path = tmp_path / IMPORTS_FILE
+    salt = bytes.fromhex(SALT)
+    with ImportStore(path, salt=salt, key=key) as store:
+        store.add("1", "espn", LEAGUE, [draft("2025"), draft("2026")])
+        before = list(store.export())
+        with closing(sqlite3.connect(path)) as db, db:  # 2025 as it was written before
+            old = before[0].model_dump_json()
+            (who, league) = db.execute("SELECT account, league FROM imports").fetchone()
+            sealed = old if key is None else key.seal(old, store._context(who, league, "2025"))
+            db.execute("UPDATE imports SET draft = ? WHERE season = '2025'", (sealed,))
+        assert list(store.export()) == before
+        (listed,) = store.leagues("1")
+        assert (listed.platform, listed.seasons) == ("espn", ("2026", "2025"))
+
+
+@pytest.mark.parametrize(
+    "damaged",
+    [
+        '{"packed":"~~~~","platform":"espn"}',
+        '{"packed":5,"platform":"espn"}',
+        '{"packed":"","platform":"espn"}',
+    ],
+)
+def test_a_packed_draft_that_cannot_be_unpacked_is_left_out(tmp_path: Path, damaged: str) -> None:
+    path = tmp_path / IMPORTS_FILE
+    with ImportStore(path, salt=bytes.fromhex(SALT)) as store:
+        store.add("1", "espn", LEAGUE, [draft("2025"), draft("2026")])
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("UPDATE imports SET draft = ? WHERE season = '2025'", (damaged,))
+        assert [d.season for d in store.export()] == ["2026"]
+        (listed,) = store.leagues("1")
+        assert listed.platform == "espn"
 
 
 def test_drafts_kept_before_the_key_was_set_are_sealed_at_the_next_open(tmp_path: Path) -> None:
@@ -854,3 +970,85 @@ def test_stopping_needs_the_salt(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -
         refused = api.delete(SHARE, headers=caleb)
         assert refused.status_code == 503
         assert "account page" in refused.json()["detail"]
+
+
+def _add_a_field(path: Path, store: ImportStore, key: DataKey, season: str) -> None:
+    """What a newer version's field looks like to this one (#1295)."""
+    db = sqlite3.connect(path)
+    query = "SELECT id, account, league, season, draft FROM imports WHERE season = ?"
+    for row, who, league, year, stored in db.execute(query, (season,)).fetchall():
+        context = store._context(who, league, year)
+        kept = json.loads(key.open(stored, context))
+        body = json.loads(zlib.decompress(base64.b85decode(kept["packed"])))
+        body["picks"][0]["weather"] = "rain"
+        kept["packed"] = base64.b85encode(zlib.compress(json.dumps(body).encode())).decode()
+        sealed = key.seal(json.dumps(kept, separators=(",", ":")), context)
+        db.execute("UPDATE imports SET draft = ? WHERE id = ?", (sealed, row))
+    db.commit()
+    db.close()
+
+
+def _stored(path: Path) -> list[str]:
+    db = sqlite3.connect(path)
+    rows = [str(r[0]) for r in db.execute("SELECT draft FROM imports ORDER BY id")]
+    db.close()
+    return rows
+
+
+def test_a_draft_from_a_newer_version_is_skipped_and_kept(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = tmp_path / "imports.sqlite3"
+    key, salt = DataKey("k" * 48), bytes.fromhex("ab" * 16)
+    with ImportStore(path, salt=salt, key=key) as store:
+        store.add("account:1", "sleeper", "123456789012345678", [draft()])
+        store.add("account:1", "espn", "4444", [draft(season="2024")])
+    _add_a_field(path, store, key, "2024")
+    before = _stored(path)
+
+    with ImportStore(path, salt=salt, key=key) as store:  # the older server starts
+        assert [d.season for d in store.export()] == [draft().season]
+        listed = {entry.seasons: entry for entry in store.leagues("account:1")}
+        assert set(listed) == {(draft().season,), ("2024",)}
+        newer = listed[("2024",)]
+        assert newer.platform == draft().platform  # read though the draft can't be
+        assert _stored(path) == before  # still there, byte for byte
+        assert "1 stored drafts can't be read" in caplog.text
+        assert "account:1" not in caplog.text
+        assert newer.league not in caplog.text
+        assert store.delete("account:1", newer.league) == 1
+        assert [entry.seasons for entry in store.leagues("account:1")] == [(draft().season,)]
+
+
+def test_a_draft_from_a_newer_version_does_not_stop_the_server(tmp_path: Path) -> None:
+    path = tmp_path / "imports.sqlite3"
+    key, salt = DataKey("k" * 48), "ab" * 16
+    with AccountStore(tmp_path / "accounts.sqlite3") as accounts:
+        account, _ = accounts.create("jake")
+    with ImportStore(path, salt=bytes.fromhex(salt), key=key) as store:
+        store.add(f"account:{account.id}", "sleeper", "123456789012345678", [draft()])
+    _add_a_field(path, store, key, draft().season)
+    app = create_app(
+        Settings(
+            environment="test",
+            accounts_db=tmp_path / "accounts.sqlite3",
+            data_key=SecretStr("k" * 48),
+            import_salt=SecretStr(salt),
+        )
+    )
+    with TestClient(app) as api:
+        health = api.get("/healthz").json()
+    assert health["status"] == "ok"
+    assert health["data"] == "ok"  # not moved aside as damaged
+
+
+def test_the_export_is_sent_in_pieces(store: ImportStore) -> None:
+    store.add("1", "espn", LEAGUE, [draft("2025"), draft("2026")])
+    answer = export_imports(store)
+    assert isinstance(answer, StreamingResponse)  # not one body holding every draft
+
+    async def pieces() -> list[str]:
+        return [str(piece) async for piece in answer.body_iterator]
+
+    sent = asyncio.run(pieces())
+    assert [CorpusDraft.model_validate_json(line).season for line in sent] == ["2025", "2026"]

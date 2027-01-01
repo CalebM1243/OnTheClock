@@ -1,12 +1,17 @@
 /**
- * The backup cheat sheet's numbers, worked out from what the server already answers
+ * The cheat sheet's numbers, worked out from what the server already answers
  * for a draft (`/live`, `/advice`, `/availability`): the user's pick numbers, tiers
  * per position, who is likely to last to each pick, and an auction's price lines.
  * Pure functions, no browser globals: the page prints what they return.
  */
+import { pickOf, runsForward } from "../core/pick-order";
+import { bareId } from "../core/player-id";
+import { tagOf, type PlayerTag } from "../core/tags";
 import type {
   AvailabilityReport,
+  Call,
   DraftContext,
+  DraftSnapshot,
   Position,
   ServedAdvice,
   SheetPlayer,
@@ -28,6 +33,12 @@ export interface Row {
   readonly adp: number | null;
   /** His injury status as the projections list it (`IR`, `Questionable` ...), when any. */
   readonly injury?: string | null;
+  /** His team's week off, when the server knows it. */
+  readonly bye?: number;
+  /** The person's own call on him, counted in his numbers here (#3111). */
+  readonly call?: Call;
+  /** With `call`: his points without it. */
+  readonly listedPoints?: number;
 }
 
 /** Statuses of a player who is not playing: left out of the tiers, listed apart. */
@@ -35,10 +46,41 @@ const UNAVAILABLE: ReadonlySet<string> = new Set(["IR", "OUT", "PUP"]);
 
 export function isUnavailable(row: Row): boolean {
   return (
+    // A call of the person's own puts him back among the others, as the server does.
+    row.call === undefined &&
     row.injury !== undefined &&
     row.injury !== null &&
     UNAVAILABLE.has(row.injury.trim().toUpperCase())
   );
+}
+
+/** The person's targets who are listed out (injured reserve, out, PUP), best value
+ * first: the sheet names them in one line. Tags only select; nothing else changes. */
+export function targetsOut(
+  rows: readonly Row[],
+  tags: ReadonlyMap<string, PlayerTag>,
+): readonly Row[] {
+  return rows
+    .filter((r) => isUnavailable(r) && tagOf(tags, r.id)?.tag === "target")
+    .sort((a, b) => b.value - a.value);
+}
+
+/** How many of the person's targets are not on the sheet at all: the server sends only
+ * the most valuable players, so a hurt or deep target can be missing. Players already
+ * taken in a draft that has begun are left out of the count (`takenIds`). */
+export function targetsMissing(
+  rows: readonly Row[],
+  tags: ReadonlyMap<string, PlayerTag>,
+  takenIds: ReadonlySet<string> = new Set(),
+): number {
+  const onSheet = new Set(rows.map((r) => bareId(r.id)));
+  let missing = 0;
+  for (const t of tags.values()) {
+    if (t.tag !== "target") continue;
+    const id = bareId(t.playerId);
+    if (!onSheet.has(id) && !takenIds.has(id)) missing += 1;
+  }
+  return missing;
 }
 
 export interface Tier {
@@ -59,8 +101,9 @@ export interface Window {
   readonly roundPick: number;
   /** `model`: the server's pick predictions. `adp`: a rougher estimate from ADP. */
   readonly basis: "model" | "adp";
-  /** Likely still there (at least half) and likely gone by the team's next pick:
-   * take one of them here or lose him. Best value first. */
+  /** Likely still there (at least half) and likely gone by the team's next pick that
+   * is at least half a round away (at a turn, the next pick comes right after this
+   * one, so it is the next turn): take one of them here or lose him. Best value first. */
   readonly targets: readonly Row[];
   /** Less likely to last, but worth the reach if he does. */
   readonly ifFalls: readonly Row[];
@@ -91,6 +134,8 @@ export function rowsOf(served: ServedAdvice, board: readonly SheetPlayer[] = [])
       bidUpTo: p.bidUpTo ?? priced.get(p.playerId)?.bidUpTo ?? null,
       adp: p.adp,
       injury: p.injury ?? null,
+      ...(p.bye === undefined ? {} : { bye: p.bye }),
+      ...(p.call === undefined ? {} : { call: p.call, listedPoints: p.listedPoints ?? p.points }),
     }));
   }
   if (auction !== null) {
@@ -138,15 +183,27 @@ export function myPickNumbers(
   };
   const picks: { pickNo: number; round: number; roundPick: number }[] = [];
   for (let round = 1; round <= rounds; round++) {
-    const direction = reversalRound > 0 && round >= reversalRound ? round - 1 : round;
-    const forward = draftType === "linear" || direction % 2 === 1;
+    const forward = runsForward(round, draftType === "linear", reversalRound);
     for (let column = 1; column <= teams; column++) {
       if (owner(round, column) !== mine) continue;
-      const roundPick = forward ? column : teams + 1 - column;
-      picks.push({ pickNo: (round - 1) * teams + roundPick, round, roundPick });
+      picks.push(pickOf(round, column, teams, forward));
     }
   }
   return picks.sort((a, b) => a.pickNo - b.pickNo);
+}
+
+/** The team's picks still to be made. Keepers put picks of later rounds on the board before
+ * the draft reaches them, so the count of picks made says nothing about where it is. */
+export function picksToCome(
+  snapshot: DraftSnapshot,
+  slot: number,
+): ReturnType<typeof myPickNumbers> {
+  if (snapshot.status === "complete") return [];
+  const made = new Set((snapshot.picks ?? []).map((p) => p.pickNo));
+  const next = snapshot.onTheClock?.pickNo ?? 1;
+  return myPickNumbers(snapshot.context, slot).filter(
+    (p) => p.pickNo >= next && !made.has(p.pickNo),
+  );
 }
 
 /** Split a position's players (best first) into tiers: a new tier starts where the
@@ -226,9 +283,10 @@ function windowFor(
   rows: readonly Row[],
   basis: "model" | "adp",
 ): Window {
-  const chance = (r: Row): number => chances.get(r.id) ?? 0;
-  const lasts = (r: Row): boolean => (later?.get(r.id) ?? 0) >= 0.5;
-  const byValue = rows.filter((r) => chances.has(r.id)).sort((a, b) => b.value - a.value);
+  // The odds name a Sleeper player by his bare id, the board by `sleeper:<id>`.
+  const chance = (r: Row): number => chances.get(bareId(r.id)) ?? 0;
+  const lasts = (r: Row): boolean => (later?.get(bareId(r.id)) ?? 0) >= 0.5;
+  const byValue = rows.filter((r) => chances.has(bareId(r.id))).sort((a, b) => b.value - a.value);
   // Worth taking here: likely still there now, and likely gone by the team's next
   // pick (one who will still be there then can wait).
   const targets = byValue.filter((r) => chance(r) >= 0.5 && !lasts(r)).slice(0, TARGETS_PER_WINDOW);
@@ -247,7 +305,7 @@ function readReport(report: AvailabilityReport | null): {
   const modelled = new Map<number, Map<string, number>>();
   const adp = new Map<string, number>();
   for (const p of report?.players ?? []) {
-    adp.set(p.playerId, p.adp);
+    adp.set(bareId(p.playerId), p.adp);
     const sets: [number | null, number | null][] = [
       [report?.nextPickNo ?? null, p.pNext],
       [report?.followingPickNo ?? null, p.pFollowing],
@@ -256,7 +314,7 @@ function readReport(report: AvailabilityReport | null): {
     for (const [pickNo, chance] of sets) {
       if (pickNo === null || chance === null) continue;
       const map = modelled.get(pickNo) ?? new Map<string, number>();
-      map.set(p.playerId, chance);
+      map.set(bareId(p.playerId), chance);
       modelled.set(pickNo, map);
     }
   }
@@ -270,10 +328,15 @@ export function windowsOf(
   picks: readonly { pickNo: number; round: number; roundPick: number }[],
   rows: readonly Row[],
   report: AvailabilityReport | null,
+  teams = 0,
 ): readonly Window[] {
-  const { modelled, adp } = readReport(report);
+  // Odds that name none of the board's players (ids spelled some third way) are as good
+  // as none: use the board's ADP rather than a table of blanks.
+  const known = new Set(rows.map((r) => bareId(r.id)));
+  const matches = (report?.players ?? []).some((p) => known.has(bareId(p.playerId)));
+  const { modelled, adp } = readReport(matches ? report : null);
   if (adp.size === 0) {
-    for (const row of rows) if (row.adp !== null) adp.set(row.id, row.adp);
+    for (const row of rows) if (row.adp !== null) adp.set(bareId(row.id), row.adp);
   }
   if (adp.size === 0 && modelled.size === 0) return [];
   const chances = picks.map((pick) => {
@@ -285,7 +348,37 @@ export function windowsOf(
   });
   return picks.map((pick, i) => {
     const here = chances[i];
-    const later = chances[i + 1]?.map ?? null;
+    // "Gone by my next pick": the first later pick at least half a round away, so at a
+    // turn of a snake (two picks in a row) both picks are judged against the next turn.
+    // With none that far, this is the team's last turn: now or never, as at the last pick.
+    // (Without a team count `half` is 0: the next pick, as before.)
+    const half = Math.floor(teams / 2);
+    const farther = picks.findIndex((q, j) => j > i && q.pickNo - pick.pickNo >= half);
+    const later = (farther >= 0 ? chances[farther]?.map : undefined) ?? null;
     return windowFor(pick, here?.map ?? new Map(), later, rows, here?.basis ?? "adp");
   });
+}
+
+/** Picks directly after one another (a snake's turn; three after a trade) are one row. */
+export function turnsOf(windows: readonly Window[]): readonly (readonly Window[])[] {
+  const turns: Window[][] = [];
+  for (const window of windows) {
+    const turn = turns[turns.length - 1];
+    if (turn !== undefined && window.pickNo === (turn[turn.length - 1]?.pickNo ?? 0) + 1) {
+      turn.push(window);
+    } else turns.push([window]);
+  }
+  return turns;
+}
+
+/** True when every pick of a turn lists the same players, so they are printed once. */
+export function sameRows(lists: readonly (readonly Row[])[]): boolean {
+  const names = lists.map((rows) => rows.map((r) => r.id).join(" "));
+  return names.every((n) => n === names[0]);
+}
+
+/** A player's two prices in an auction, as the cheat sheet and the tier list write them:
+ * what the room is likely to pay, and the most worth bidding when that is more. */
+export function priceText(price: number, bidUpTo: number | null): string {
+  return bidUpTo !== null && bidUpTo > price ? `$${price}–$${bidUpTo}` : `$${price}`;
 }

@@ -1,20 +1,24 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { DraftPick, DraftSnapshot, KeeperPlanOut, LeagueReadOut } from "../src/core/api.gen";
 import { buildView, keeperQuery } from "../src/core/view";
 import { demoSnapshot } from "../src/demo/scenario";
-import { KeepersApp, readSummary, signed, verdict } from "../src/keepers/KeepersApp";
+import { readSummary } from "../src/keepers/FillIn";
+import { KeepersApp, signed, verdict } from "../src/keepers/KeepersApp";
 import {
   costProblem,
   DEFAULT_FORMAT,
   findPlayers,
   formatFrom,
   formatFromLink,
-  fromRead,
+  candidatesFromRead,
+  formatFromSetup,
+  loadExtras,
+  saveExtras,
+  DEFAULT_EXTRAS,
   keepersFromLink,
   leagueIdFrom,
-  loadFormat,
   loadPlan,
   looksLikePlan,
   looksLikeRead,
@@ -22,11 +26,23 @@ import {
   readLeague,
   requestBody,
   resolveLinked,
-  saveFormat,
   type KeepersFetch,
 } from "../src/keepers/load";
+import { loadChoice, saveChoice } from "../src/league/load";
+import {
+  DEFAULT_SETUP,
+  loadSetup,
+  saveSetup,
+  withSlots,
+  type LeagueSetup,
+} from "../src/site/league-setup";
 import { Panel } from "../src/ui/Panel";
 import { demo, demoState, NOW } from "./helpers";
+import { loadLeagueForm } from "../src/site/league-form-later";
+import { takeMine } from "../src/site/keepers-mine";
+
+// What "Change" opens is a script of its own: here before the page is drawn.
+beforeAll(async () => void (await loadLeagueForm()));
 
 afterEach(cleanup);
 
@@ -93,6 +109,16 @@ function fake(answers: Record<string, { status: number; body: unknown }>, seen: 
   return fetchFn;
 }
 
+/** The round of each player on the list: what a folded line says, else what its box holds. */
+function listed(): string[] {
+  return [...document.querySelectorAll(".otk-list li")].map(
+    (line) =>
+      line.querySelector("input")?.value ??
+      /^Round (\d+)/.exec(line.querySelector(".otk-line")?.textContent ?? "")?.[1] ??
+      "",
+  );
+}
+
 describe("the request", () => {
   it("parses costs by draft type", () => {
     expect(parseCost("8", "snake")).toBe(8);
@@ -141,17 +167,47 @@ describe("the request", () => {
       draftType: "auction",
     });
     const s = store();
-    expect(loadFormat(s)).toEqual(DEFAULT_FORMAT);
+    expect(loadExtras(s)).toEqual(DEFAULT_EXTRAS);
     s.setItem("ontheclock.keepers.format.v1", "{not json");
-    expect(loadFormat(s)).toEqual(DEFAULT_FORMAT);
-    saveFormat(s, { ...DEFAULT_FORMAT, teams: 10 });
-    expect(loadFormat(s).teams).toBe(10);
+    expect(loadExtras(s)).toEqual(DEFAULT_EXTRAS);
+    // What the old page saved is kept: the rules it asked, not the league.
+    s.setItem(
+      "ontheclock.keepers.format.v1",
+      JSON.stringify({ teams: 10, maxKeepers: 2, reversalRound: 3, draftType: "linear" }),
+    );
+    expect(loadExtras(s)).toEqual({ maxKeepers: 2, reversalRound: 3, linear: true });
+    saveExtras(s, { maxKeepers: 4, reversalRound: 0, linear: false });
+    expect(loadExtras(s)).toEqual({ maxKeepers: 4, reversalRound: 0, linear: false });
     const linked = formatFromLink(
       "?teams=10&lineup=sf&type=auction&slot=3&budget=x",
       DEFAULT_FORMAT,
     );
     expect(linked).toMatchObject({ teams: 10, lineup: "sf", draftType: "auction", slot: 3 });
     expect(linked.budget).toBe(200);
+  });
+
+  it("builds the format from Your league and the keeper rules", () => {
+    const setup = {
+      ...DEFAULT_SETUP,
+      teams: 8,
+      scoring: "half" as const,
+      slot: 5,
+      slots: withSlots(DEFAULT_SETUP.slots, { lineup: "sf", flex: 2, bench: 4 }),
+    };
+    const extras = { maxKeepers: 2, reversalRound: 3, linear: false };
+    expect(formatFromSetup(setup, extras)).toMatchObject({
+      teams: 8, scoring: "half", lineup: "sf", flex: 2, bench: 4, slot: 5,
+      draftType: "snake", reversalRound: 3, maxKeepers: 2,
+    }); // prettier-ignore
+    expect(formatFromSetup(setup, { ...extras, linear: true })).toMatchObject({
+      draftType: "linear",
+      reversalRound: 0,
+    });
+    expect(formatFromSetup({ ...setup, auction: true, budget: 300 }, extras)).toMatchObject({
+      draftType: "auction",
+      budget: 300,
+      reversalRound: 0,
+    });
   });
 
   it("checks the plan's shape", () => {
@@ -232,6 +288,65 @@ describe("the page", () => {
     expect(screen.getByText(/Next best/).textContent).toContain("Ann Back + Bo Tight (+70)");
     const posted = seen.find((s) => s.method === "POST");
     expect(JSON.parse(posted?.body ?? "{}").candidates).toEqual([{ playerId: "1", round: 8 }]);
+    // Another cost is another question: the old answer goes.
+    fireEvent.input(screen.getByLabelText("Costs round"), { target: { value: "1" } });
+    await waitFor(() => expect(screen.queryByText(/worth about/)).toBeNull());
+  });
+
+  it("saves the advice for the league's practice and leads there", async () => {
+    localStorage.clear();
+    const fetchFn = fake({
+      "/keepers/players": {
+        status: 200,
+        body: [{ playerId: "1", name: "Ann Back", position: "RB", team: "KC" }],
+      },
+      "/api/v1/keepers": { status: 200, body: PLAN },
+    });
+    const storage = store();
+    storage.setItem("ontheclock.setup.v1", JSON.stringify({ source: { kind: "espn", id: "77" } }));
+    render(<KeepersApp serverUrl={SERVER} storage={storage} fetch={fetchFn} />);
+    fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+      target: { value: "ann" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Ann Back/ }));
+    fireEvent.input(screen.getByLabelText("Costs round"), { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Compare my keepers" }));
+    const link = await screen.findByRole("link", { name: "Practice with these keepers" });
+    expect(link.getAttribute("href")).toBe("/app/practice/");
+    expect(takeMine("espn:77")).toEqual([
+      { player: "1", name: "Ann Back", position: "RB", round: 8 },
+    ]);
+    localStorage.clear();
+  });
+
+  it("drops a late answer to the old question and lets the new one be asked", async () => {
+    const waiting: (() => void)[] = [];
+    const players = fake({
+      "/keepers/players": {
+        status: 200,
+        body: [{ playerId: "1", name: "Ann Back", position: "RB", team: "KC" }],
+      },
+    });
+    const fetchFn: typeof players = (url, init) =>
+      url.endsWith("/api/v1/keepers")
+        ? new Promise((done) => {
+            waiting.push(() => done({ status: 200, json: () => Promise.resolve(PLAN) }));
+          })
+        : players(url, init);
+    render(<KeepersApp serverUrl={SERVER} storage={store()} fetch={fetchFn} />);
+    fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+      target: { value: "ann" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Ann Back/ }));
+    const cost = screen.getByLabelText("Costs round");
+    fireEvent.input(cost, { target: { value: "8" } });
+    fireEvent.click(screen.getByRole("button", { name: "Compare my keepers" }));
+    fireEvent.input(cost, { target: { value: "1" } });
+    const again = await screen.findByRole("button", { name: "Work it out again" });
+    expect((again as HTMLButtonElement).disabled).toBe(false);
+    waiting[0]?.();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/worth about/)).toBeNull();
   });
 
   it("asks for a key when the server wants one", async () => {
@@ -247,24 +362,132 @@ describe("the page", () => {
     expect(s.getItem("ontheclock.dashboard.v1")).toContain("new-key");
   });
 
-  it("starts from the format a link gives", () => {
+  it("uses the format a link gives for that visit only", () => {
+    const s = store();
     render(
       <KeepersApp
         serverUrl={SERVER}
-        storage={store()}
+        storage={s}
         fetch={fake({})}
         search="?type=auction&teams=10"
       />,
     );
-    expect(screen.getByLabelText<HTMLInputElement>("Teams").value).toBe("10");
-    expect(screen.getByLabelText("Budget ($)")).toBeTruthy();
+    expect(screen.getByText(/This visit uses the draft's own settings/)).toBeTruthy();
+    // An auction has no round order or reversal round.
+    expect(screen.queryByLabelText("Round order")).toBeNull();
+    expect(s.getItem("ontheclock.setup.v1")).toBeNull();
+    // Changing anything in the bar goes back to the saved league.
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Teams"), { target: { value: "8" } });
+    expect(screen.queryByText(/This visit uses the draft's own settings/)).toBeNull();
+    expect(screen.getByLabelText("Round order")).toBeTruthy();
+  });
+
+  it("asks about the league set on any prep page, with no league form of its own", async () => {
+    const seen: Seen[] = [];
+    const fetchFn = fake(
+      {
+        "/keepers/players": { status: 200, body: [] },
+        "/api/v1/keepers": { status: 200, body: PLAN },
+      },
+      seen,
+    );
+    const s = store();
+    saveSetup(s, {
+      ...DEFAULT_SETUP,
+      teams: 8,
+      scoring: "half",
+      slot: 5,
+      slots: withSlots(DEFAULT_SETUP.slots, { lineup: "sf", flex: 2, bench: 4 }),
+    });
+    render(
+      <KeepersApp
+        serverUrl={SERVER}
+        storage={s}
+        fetch={fetchFn}
+        search={`?k=${encodeURIComponent("5|Ann Back|1")}`}
+      />,
+    );
+    expect(screen.getByText("8 teams · half PPR · superflex · snake · pick 5")).toBeTruthy();
+    expect(screen.queryByLabelText("Lineup")).toBeNull();
+    expect(screen.queryByLabelText("Scoring")).toBeNull();
+    fireEvent.click(await screen.findByRole("button", { name: "Compare my keepers" }));
+    await waitFor(() => expect(seen.some((x) => x.method === "POST")).toBe(true));
+    const league = JSON.parse(seen.find((x) => x.method === "POST")?.body ?? "{}").league;
+    expect(league).toMatchObject({
+      teams: 8, scoring: "half", lineup: "sf", flex: 2, bench: 4, slot: 5, draftType: "snake",
+    }); // prettier-ignore
+  });
+
+  it("sends no draft spot when it isn't known, and one when it is", async () => {
+    const seen: Seen[] = [];
+    const answers = {
+      "/keepers/players": { status: 200, body: [] },
+      "/api/v1/keepers": { status: 200, body: PLAN },
+    };
+    const link = `?k=${encodeURIComponent("5|Ann Back|1")}`;
+    const leagueOf = async (s: ReturnType<typeof store>) => {
+      seen.length = 0;
+      cleanup();
+      render(
+        <KeepersApp serverUrl={SERVER} storage={s} fetch={fake(answers, seen)} search={link} />,
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Compare my keepers" }));
+      await waitFor(() => expect(seen.some((x) => x.method === "POST")).toBe(true));
+      return JSON.parse(seen.find((x) => x.method === "POST")?.body ?? "{}").league;
+    };
+    expect(await leagueOf(store())).not.toHaveProperty("slot");
+    const old = store();
+    old.setItem("ontheclock.keepers.format.v1", JSON.stringify({ teams: 10, slot: 0 }));
+    expect(await leagueOf(old)).not.toHaveProperty("slot");
+    const known = store();
+    saveSetup(known, { ...DEFAULT_SETUP, slot: 7 });
+    expect((await leagueOf(known)).slot).toBe(7);
+  });
+
+  it("reads the league named in the bar after it changes, until something is typed", async () => {
+    const fetchFn = fake({ "/keepers/sleeper/": { status: 200, body: READ } });
+    const s = store();
+    saveSetup(s, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: "1180000000000000001" } });
+    render(<KeepersApp serverUrl={SERVER} storage={s} fetch={fetchFn} />);
+    expect(screen.getByLabelText<HTMLInputElement>("League link or id").value).toBe(
+      "1180000000000000001",
+    );
+    // Another league filled in from the bar is the one the box follows.
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.input(screen.getByLabelText("Sleeper league link"), {
+      target: { value: "1180000000000000002" },
+    });
+    fireEvent.input(screen.getAllByLabelText("Your Sleeper username")[0] as HTMLElement, {
+      target: { value: "me" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText<HTMLInputElement>("League link or id").value).toBe(
+        "1180000000000000002",
+      ),
+    );
+    // What the person types stays.
+    fireEvent.input(screen.getByLabelText("League link or id"), { target: { value: "99999999" } });
+    expect(screen.getByLabelText<HTMLInputElement>("League link or id").value).toBe("99999999");
+  });
+
+  it("keeps the keeper rules between visits", () => {
+    const s = store();
+    render(<KeepersApp serverUrl={SERVER} storage={s} fetch={fake({})} />);
+    fireEvent.change(screen.getByLabelText("Most keepers"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Round order"), { target: { value: "linear" } });
+    expect(loadExtras(s)).toMatchObject({ maxKeepers: 5, linear: true });
+    expect(screen.queryByLabelText(/Order flips again in round/)).toBeNull();
   });
 });
 
 const READ: LeagueReadOut = {
+  leagueName: "Porch League",
   league: {
-    teams: 10, lineup: "sf", scoring: "half", bench: 7, flex: 2, tePremium: 0.5, kicker: false,
-    draftType: "snake", reversalRound: 3, slot: 4, budget: 200, maxKeepers: 2,
+    teams: 10, lineup: "sf", scoring: "half", bench: 7, flex: 2, tePremium: 0.5, kicker: false, defenders: 0,
+    draftType: "snake", reversalRound: 3, slot: 4, budget: 200, maxKeepers: 2, slots: {}, passTd: null, draftDate: null, drafted: false,
+    scoringLeftOut: [], catchPoints: null, leagueTeams: null, leagueBudget: null, formatName: "",
   },
   players: [
     { playerId: "1", name: "Ann Back", position: "RB", team: "KC", points: 250, round: 5, price: null, drafted: true },
@@ -285,25 +508,40 @@ describe("reading a Sleeper league", () => {
     expect(leagueIdFrom("12")).toBeNull();
   });
 
-  it("fills the format and the projected players, blank where nothing was read", () => {
-    const filled = fromRead(READ, DEFAULT_FORMAT);
-    expect(filled.format).toMatchObject({
-      teams: 10, lineup: "sf", scoring: "half", bench: 7, flex: 2, tePremium: 0.5,
-      kicker: false, slot: 4, reversalRound: 3, maxKeepers: 2,
-    }); // prettier-ignore
-    expect(filled.candidates.map((c) => [c.playerId, c.cost])).toEqual([
+  it("lists the projected players, blank where nothing was read", () => {
+    const candidates = candidatesFromRead(READ);
+    expect(candidates.map((c) => [c.playerId, c.cost])).toEqual([
       ["1", "5"],
       ["2", ""],
     ]);
-    expect(readSummary(READ, filled.candidates)).toBe(
-      "Read 2 of your players. Costs are from the 2026 draft, 1 round(s) earlier: change any " +
-        "your league prices differently. 1 weren't drafted then (waiver pickups): give them " +
-        "your league's cost.",
+    const gone = " 1 of your players has no projection yet, so he isn't listed.";
+    expect(readSummary(READ, candidates)).toBe(
+      `Costs are the 2026 draft's rounds, 1 round earlier. Fill in the empty red box: he was a waiver pickup.${gone}`,
+    );
+    const both = candidates.map((c) => ({ ...c, cost: "" }));
+    expect(readSummary({ ...READ, roundsEarlier: 0 }, both)).toBe(
+      `Costs are the 2026 draft's rounds. Fill in the 2 empty red boxes: they were waiver pickups.${gone}`,
+    );
+    const auction = { ...READ, roundsEarlier: 0, league: { ...READ.league, draftType: "auction" } };
+    expect(readSummary(auction as LeagueReadOut, [])).toBe(
+      `Costs are the 2026 draft's prices.${gone}`,
     );
     const none = readSummary({ ...READ, costSeason: null }, []);
     expect(none).toContain("No finished draft was found");
     expect(looksLikeRead(READ)).toBe(true);
     expect(looksLikeRead({ players: [] })).toBe(false);
+  });
+
+  it("says how many players it can't list: none, one or three (#1456)", () => {
+    const nameless = (playerId: string) => ({ ...READ.players[2]!, playerId });
+    const said = (ids: readonly string[]) =>
+      readSummary({ ...READ, players: [...READ.players.slice(0, 2), ...ids.map(nameless)] }, []);
+    expect(said([])).not.toContain("projection");
+    expect(said(["KC"])).not.toContain("projection"); // a defense stays as before
+    expect(said(["3"])).toContain("1 of your players has no projection yet, so he isn't listed.");
+    expect(said(["3", "4", "5"])).toContain(
+      "3 of your players have no projection yet, so they aren't listed.",
+    );
   });
 
   it("asks the server with the username and rounds earlier", async () => {
@@ -331,13 +569,18 @@ describe("reading a Sleeper league", () => {
     });
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(read);
-    await waitFor(() => expect(screen.getByText(/Read 2 of your players/)).toBeTruthy());
-    expect(screen.getByLabelText<HTMLInputElement>("Teams").value).toBe("10");
-    expect(screen.getByLabelText<HTMLInputElement>(/Reversal round/).value).toBe("3");
-    expect(screen.getAllByLabelText<HTMLInputElement>("Costs round").map((i) => i.value)).toEqual([
-      "5",
-      "",
-    ]);
+    await waitFor(() => expect(screen.getByText(/Costs are the 2026 draft's/)).toBeTruthy());
+    // The league went into "Your league" (and so every prep page); the rules stayed here.
+    expect(screen.getByText(/10 teams · half PPR · superflex · snake/)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(/Order flips again in round/).value).toBe("3");
+    expect(screen.getByLabelText<HTMLInputElement>("Most keepers").value).toBe("2");
+    expect(loadSetup(s)).toMatchObject({
+      teams: 10, scoring: "half", slot: 4, source: { kind: "sleeper", id: "1180000000000000001" },
+    }); // prettier-ignore
+    expect(loadExtras(s)).toEqual({ maxKeepers: 2, reversalRound: 3, linear: false });
+    // And it is the League page's league too.
+    expect(loadChoice(s)).toEqual({ leagueId: "1180000000000000001", username: "me" });
+    expect(listed()).toEqual(["5", ""]);
     expect(s.getItem("ontheclock.keepers.sleeperUser.v1")).toBe("me");
   });
 
@@ -351,7 +594,220 @@ describe("reading a Sleeper league", () => {
     });
     fireEvent.input(screen.getByLabelText("Your Sleeper username"), { target: { value: "me" } });
     fireEvent.click(screen.getByRole("button", { name: "Read my league" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("you have no team in this league");
+    expect((await screen.findByRole("alert")).textContent).toBe("You have no team in this league.");
+  });
+});
+
+/** Requests that read Sleeper: the bar's read of the league's ticks (#2979) is our own. */
+const sleeperReads = (seen: Seen[]) =>
+  seen.filter((r) => r.url.includes("sleeper") && !r.url.includes("/prep-done/"));
+
+describe("filling the list in one tap", () => {
+  const LEAGUE = "1180000000000000001";
+
+  function known(source: LeagueSetup["source"] = { kind: "sleeper", id: LEAGUE }) {
+    const s = store();
+    saveSetup(s, { ...DEFAULT_SETUP, source });
+    saveChoice(s, { leagueId: LEAGUE, username: "me", name: "Porch" });
+    return s;
+  }
+
+  function open(s: ReturnType<typeof store>, fetchFn: KeepersFetch, hash = "") {
+    render(<KeepersApp serverUrl={SERVER} storage={s} fetch={fetchFn} hash={hash} />);
+  }
+
+  const FILL = { name: "Fill in my players" };
+  const costs = listed;
+  const ok = { "/keepers/sleeper/": { status: 200, body: READ } };
+
+  it("reads nothing until the tap, then lists the players", async () => {
+    const seen: Seen[] = [];
+    open(known(), fake(ok, seen));
+    expect(document.querySelector(".otk-fill-from")?.textContent).toBe("From Porch on Sleeper");
+    expect(sleeperReads(seen)).toEqual([]);
+    expect(screen.getByText("Use another league or username")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", FILL));
+    const note = await screen.findByText(/Costs are the 2026 draft's/);
+    expect(seen.map((r) => r.url)).toContain(
+      `${SERVER}/api/v1/keepers/sleeper/${LEAGUE}?user=me&roundsEarlier=0`,
+    );
+    expect(costs()).toEqual(["5", ""]);
+    expect(screen.queryByRole("button", FILL)).toBeNull();
+    expect(screen.getByText("Read my keepers from Sleeper")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(note));
+  });
+
+  it("does the same for a link that asks for it, without the tap", async () => {
+    const seen: Seen[] = [];
+    open(known(), fake(ok, seen), "#fill");
+    await screen.findByText(/Costs are the 2026 draft's/);
+    expect(seen.filter((r) => r.url.includes("/keepers/sleeper/"))).toHaveLength(1);
+  });
+
+  it("fills the fold's boxes with what is known, and lets them be emptied", () => {
+    open(known(), fake({}));
+    expect(screen.getByLabelText<HTMLInputElement>("League link or id").value).toBe(LEAGUE);
+    const user = screen.getByLabelText<HTMLInputElement>("Your Sleeper username");
+    expect(user.value).toBe("me");
+    fireEvent.input(user, { target: { value: "" } });
+    expect(user.value).toBe("");
+  });
+
+  it("uses the League page's league when Your league names none", () => {
+    open(known({ kind: "typed" }), fake({}));
+    expect(screen.getByRole("button", FILL)).toBeTruthy();
+  });
+
+  it("is not there for an ESPN league, no league, or no username, link or not", () => {
+    const seen: Seen[] = [];
+    const nameless = store();
+    saveSetup(nameless, { ...DEFAULT_SETUP, source: { kind: "sleeper", id: LEAGUE } });
+    for (const s of [known({ kind: "espn", id: "123456" }), store(), nameless]) {
+      open(s, fake(ok, seen), "#fill");
+      expect(screen.queryByRole("button", FILL)).toBeNull();
+      expect(screen.getByLabelText("Add a player (type a name)")).toBeTruthy();
+      cleanup();
+    }
+    expect(sleeperReads(seen)).toEqual([]);
+  });
+
+  it("says in one sentence what went wrong, and typing still works", async () => {
+    const cases = [
+      [{ status: 200, body: { ...READ, players: [] } }, "Your team has no players on Sleeper yet, so add them by name."],
+      [{ status: 200, body: { ...READ, players: READ.players.slice(2) } }, "None of your players has a projection yet, so there is nobody to compare."],
+      [{ status: 404, body: { detail: "you have no team in this league" } }, "You have no team in this league."],
+      [{ status: 500, body: {} }, /^Something went wrong on our side/],
+    ] as const; // prettier-ignore
+    for (const [answer, text] of cases) {
+      const s = known();
+      open(
+        s,
+        fake({
+          "/keepers/sleeper/": answer,
+          "/keepers/players": {
+            status: 200,
+            body: [{ playerId: "9", name: "Cy Wide", position: "WR", team: "KC" }],
+          },
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", FILL));
+      expect((await screen.findByRole("alert")).textContent).toMatch(text);
+      // Nothing was taken from a read that gave nobody.
+      expect(loadSetup(s).teams).toBe(DEFAULT_SETUP.teams);
+      expect(screen.getByRole("button", FILL)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Change league or username" }));
+      expect(document.activeElement).toBe(screen.getByLabelText("Your Sleeper username"));
+      fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+        target: { value: "Cy" },
+      });
+      fireEvent.click(await screen.findByRole("button", { name: /Cy Wide/ }));
+      expect(costs()).toEqual([""]);
+      cleanup();
+    }
+  });
+
+  /** Another league filled in from the bar's Change form, as a person does it. */
+  async function switchLeague(id: string): Promise<void> {
+    fireEvent.click(screen.getByRole("button", { name: /^Change/ }));
+    fireEvent.input(await screen.findByLabelText(/Sleeper league link/i), {
+      target: { value: id },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fill in from Sleeper" }));
+  }
+
+  it("doesn't keep one league's players and costs under another league", async () => {
+    const s = known();
+    open(s, fake(ok));
+    fireEvent.click(screen.getByRole("button", FILL));
+    await screen.findByText(/Costs are the 2026 draft's/);
+    await switchLeague("1180000000000000002");
+    await waitFor(() => expect(loadSetup(s).source).toMatchObject({ id: "1180000000000000002" }));
+    await waitFor(() => expect(screen.queryByText(/Costs are the 2026 draft's/)).toBeNull());
+    expect(costs()).toEqual([]);
+    expect(screen.getByRole("button", FILL)).toBeTruthy();
+  });
+
+  it("drops an answer for a league left while it was being read, and reads the new one", async () => {
+    const s = known();
+    s.setItem("ontheclock.keepers.sleeperUser.v1", "me");
+    let arrive: () => void = () => undefined;
+    const slow = fake(ok);
+    let first = true;
+    open(s, (url, init) => {
+      if (!first || !url.includes("/keepers/sleeper/")) return slow(url, init);
+      first = false;
+      return new Promise((resolve) => {
+        arrive = () => void slow(url, init).then(resolve);
+      });
+    });
+    fireEvent.click(screen.getByRole("button", FILL));
+    await switchLeague("1180000000000000002");
+    await waitFor(() => expect(loadSetup(s).source).toMatchObject({ id: "1180000000000000002" }));
+    arrive();
+    await new Promise((done) => setTimeout(done, 20));
+    expect(loadSetup(s).source).toMatchObject({ id: "1180000000000000002" });
+    expect(costs()).toEqual([]);
+    fireEvent.click(screen.getByRole("button", FILL));
+    await screen.findByText(/Costs are the 2026 draft's/);
+  });
+
+  it("keeps players typed by hand when the league changes", async () => {
+    const s = known();
+    s.setItem("ontheclock.keepers.sleeperUser.v1", "me");
+    const found = [{ playerId: "9", name: "Cy Wide", position: "WR", team: "KC" }];
+    open(s, fake({ ...ok, "/keepers/players": { status: 200, body: found } }));
+    fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+      target: { value: "Cy" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Cy Wide/ }));
+    await switchLeague("1180000000000000002");
+    await waitFor(() => expect(loadSetup(s).source).toMatchObject({ id: "1180000000000000002" }));
+    expect(costs()).toEqual([""]);
+  });
+
+  it("asks before it replaces players typed by hand, and keeps them on a no", async () => {
+    const s = known();
+    open(s, fake(ok));
+    fireEvent.click(screen.getByRole("button", FILL));
+    await screen.findByText(/Costs are the 2026 draft's/);
+    // A list just as it was read is read again without a question.
+    fireEvent.click(screen.getByRole("button", { name: "Read my league" }));
+    await waitFor(() => expect(screen.getAllByText(/Costs are the 2026 draft's/)).toHaveLength(1));
+    // The person gives a cost: now the list is theirs.
+    fireEvent.input(screen.getByLabelText("Costs round"), {
+      target: { value: "9" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Read my league" }));
+    await screen.findByText(/Your list already has 2 players/);
+    expect(costs()).toEqual(["5", "9"]);
+    fireEvent.click(screen.getByRole("button", { name: "Keep my list" }));
+    expect(costs()).toEqual(["5", "9"]);
+    expect(screen.queryByText(/Your list already has/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Read my league" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Replace my list" }));
+    expect(costs()).toEqual(["5", ""]);
+  });
+
+  it("asks about a player added while the read was on its way", async () => {
+    let give: (() => void) | undefined;
+    const fetchFn: KeepersFetch = (url) =>
+      url.includes("/keepers/sleeper/")
+        ? new Promise((done) => {
+            give = () => done({ status: 200, json: () => Promise.resolve(READ) });
+          })
+        : Promise.resolve({
+            status: 200,
+            json: () =>
+              Promise.resolve([{ playerId: "9", name: "Cy Wide", position: "WR", team: "KC" }]),
+          });
+    open(known(), fetchFn, "#fill");
+    fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+      target: { value: "Cy" },
+    });
+    fireEvent.click(await screen.findByRole("button", { name: /Cy Wide/ }));
+    give?.();
+    await screen.findByText(/Your list already has a player/);
+    expect(costs()).toEqual([""]);
   });
 });
 
@@ -401,7 +857,7 @@ describe("keepers named by the panel's link", () => {
       <KeepersApp serverUrl={SERVER} storage={store()} fetch={fetchFn} search="?k=7|Bo%20Tight" />,
     );
     await waitFor(() => expect(screen.getByText("Bo Tight")).toBeTruthy());
-    expect(screen.getByLabelText<HTMLInputElement>("Costs round").value).toBe("7");
+    expect(listed()).toEqual(["7"]);
   });
 });
 
@@ -539,5 +995,99 @@ describe("why Compare is off", () => {
     fireEvent.input(screen.getByLabelText("Costs round"), { target: { value: "8" } });
     expect(screen.queryByText(/still needs/)).toBeNull();
     expect(screen.getByLabelText("Costs round").getAttribute("aria-invalid")).toBe("false");
+  });
+});
+
+describe("the answer first (#3198)", () => {
+  const asked: string[] = [];
+  const answering = (read: unknown) => {
+    asked.length = 0;
+    const inner = fake({
+      "/keepers/sleeper/": { status: 200, body: read },
+      "/api/v1/keepers": { status: 200, body: PLAN },
+    });
+    return ((url: string, init?: { method?: string }) => {
+      if (init?.method === "POST") asked.push(url);
+      return inner(url, init as never);
+    }) as typeof inner;
+  };
+  const full = {
+    ...READ,
+    players: READ.players.map((p) => ({ ...p, round: p.round ?? 9 })),
+  };
+  const fill = () => fireEvent.click(screen.getByRole("button", { name: "Fill in my players" }));
+  const start = (read: unknown) => {
+    const s = store();
+    saveSetup(s, {
+      ...DEFAULT_SETUP,
+      source: { kind: "sleeper", id: "1180000000000000001", name: "Sunday Crew" },
+    });
+    s.setItem("ontheclock.keepers.sleeperUser.v1", "me");
+    render(<KeepersApp serverUrl={SERVER} storage={s} fetch={answering(read)} />);
+  };
+
+  it("works it out once after a fill, over a folded list, and not again on a change", async () => {
+    start(full);
+    fill();
+    expect(await screen.findByText(/worth about/)).toBeTruthy();
+    expect(asked).toHaveLength(1);
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings.indexOf("Which to keep")).toBeLessThan(
+      headings.indexOf("Players you may keep"),
+    );
+    expect(screen.queryByLabelText("Costs round")).toBeNull();
+    const pencil = screen.getAllByRole("button", { name: /^Edit / })[0] as HTMLElement;
+    fireEvent.click(pencil);
+    const box = screen.getByLabelText("Costs round");
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    expect(pencil.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.input(box, { target: { value: "2" } });
+    expect(await screen.findByText("Changed.")).toBeTruthy();
+    expect(screen.queryByText(/worth about/)).toBeNull();
+    expect(asked).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Work it out again" }));
+    expect(await screen.findByText(/worth about/)).toBeTruthy();
+    expect(asked).toHaveLength(2);
+  });
+
+  it("asks nothing while a player has no cost, and opens his line", async () => {
+    start(READ);
+    fill();
+    expect(await screen.findByText(/1 player still needs a round/)).toBeTruthy();
+    expect(asked).toHaveLength(0);
+    expect(screen.getAllByLabelText("Costs round")).toHaveLength(1);
+  });
+
+  it("keeps the button with the list once two players are typed by hand", async () => {
+    const found = [
+      { playerId: "1", name: "Ann Back", position: "RB", team: "KC" },
+      { playerId: "2", name: "Bo Tight", position: "TE", team: "KC" },
+    ];
+    render(
+      <KeepersApp
+        serverUrl={SERVER}
+        storage={store()}
+        fetch={fake({
+          "/keepers/players": { status: 200, body: found },
+          "/api/v1/keepers": { status: 200, body: PLAN },
+        })}
+      />,
+    );
+    for (const player of found) {
+      fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+        target: { value: player.name },
+      });
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp(player.name) }));
+    }
+    const compare = () => screen.getByRole("button", { name: "Compare my keepers" });
+    expect(compare().closest(".otk-stick")).not.toBeNull();
+    for (const box of screen.getAllByLabelText("Costs round")) {
+      fireEvent.input(box, { target: { value: "8" } });
+    }
+    fireEvent.click(compare());
+    expect(await screen.findByText(/worth about/)).toBeTruthy();
+    expect(document.querySelector(".otk-stick")).toBeNull();
+    // Boxes typed into stay open.
+    expect(screen.getAllByLabelText("Costs round")).toHaveLength(2);
   });
 });

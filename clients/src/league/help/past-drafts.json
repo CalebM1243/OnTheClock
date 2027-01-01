@@ -1,0 +1,8 @@
+{
+  "name": "Our drafts",
+  "href": "/app/league/#past-drafts",
+  "answers": "What your league drafted in past seasons, and how it turned out.",
+  "read": "Green beat its draft spot, red fell short. Press a player for his page.",
+  "source": "Your Sleeper league's earlier drafts and each season's points.",
+  "limits": "Season points only, not who started him. Managers who left aren't named."
+}

@@ -133,7 +133,8 @@ def test_a_kickoff_works_the_kept_bids_out_again_with_the_rested_teams() -> None
         answer = asyncio.run(waiver_api._kept_answer(app, CALLER, kept, lines))
         again = store.get(CALLER, SEEDED)
         assert again is not None
-        assert again.settled == lines.known  # kept, so the next look needn't work it out again
+        # Kept, so the next look needn't work it out again.
+        assert again.inputs.settled == lines.known
     assert "900" not in [m.add.player_id for m in answer.moves]
 
 
@@ -157,7 +158,7 @@ def test_a_restored_read_keeps_the_kicker_and_defense_values(
         asyncio.run(restore())
         kept = get_espn_store_of(app).get(CALLER, SEEDED)
     assert kept is not None
-    assert kept.corrected == {"900": 7.5}  # the next kickoff works the page out from them
+    assert kept.inputs.corrected == {"900": 7.5}  # the next kickoff works the page out from them
 
 
 def test_the_values_read_with_the_first_upload_stay_for_the_later_looks(
@@ -191,7 +192,7 @@ def test_the_values_read_with_the_first_upload_stay_for_the_later_looks(
         assert kept is not None
         # A kickoff the kept read has not seen: the page is worked out again from the
         # numbers it kept, not from none (nothing asks Sleeper again on this path).
-        store.refreshed(caller, kept, kept.advice, frozenset({"x"}))
+        store.refreshed(caller, kept, kept.advice, frozenset({"x"}), kept.inputs)
         again = store.get(caller, "1")
         assert again is not None
         asyncio.run(waiver_api._kept_answer(app, caller, again, lines))

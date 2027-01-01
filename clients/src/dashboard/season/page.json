@@ -1,0 +1,25 @@
+{
+  "label": "Season cards",
+  "report": "Season cards",
+  "related": ["/app/career/", "/app/season-values/", "/app/hindsight/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 152,
+    "icon": "award",
+    "label": "Your season",
+    "words": "cards year wrapped",
+    "where": "How it did"
+  },
+  "everything": {
+    "group": "After the season",
+    "line": "How did my season go, in cards?",
+    "icon": "award"
+  },
+  "description": "Your fantasy football season as a few cards, to swipe through and send.",
+  "early": [
+    "{league}/draft-report{user}",
+    "{league}/transactions{user}",
+    "{league}/playoff-odds{user}"
+  ]
+}

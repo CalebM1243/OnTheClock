@@ -1,0 +1,20 @@
+{
+  "label": "Host a draft",
+  "report": "Host a draft",
+  "related": ["/app/draft-order/", "/app/cheatsheet/", "/app/away/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 137,
+    "icon": "users",
+    "words": "living room tv board offline type picks party",
+    "where": "Prep"
+  },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Can we draft around the TV?"
+  },
+  "sharePicture": "share-host.png",
+  "description": "Host a fantasy football draft at home: type the picks in and show the draft board on your TV.",
+  "open": true
+}

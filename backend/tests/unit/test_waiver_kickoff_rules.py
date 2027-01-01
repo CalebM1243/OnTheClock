@@ -251,7 +251,7 @@ def test_the_store_drops_names_and_keeps_a_newer_snapshot() -> None:
     assert all(t.name is None and t.wins is None for t in old.snapshot.teams)
     put()
     newer = store.get("me", "1")
-    store.refreshed("me", old, replace(advice, week=1), frozenset({"x"}))
+    store.refreshed("me", old, replace(advice, week=1), frozenset({"x"}), old.inputs)
     assert store.get("me", "1") is newer
 
 

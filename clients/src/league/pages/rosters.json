@@ -1,0 +1,23 @@
+{
+  "id": "all-rosters",
+  "label": "All rosters",
+  "needsOpponents": false,
+  "order": 70,
+  "group": "race",
+  "section": "The league",
+  "about": "Every team's players, side by side.",
+  "icon": "list-ordered",
+  "search": {
+    "order": 90,
+    "icon": "users",
+    "words": "all rosters every team who has whom squads depth",
+    "group": "Your league",
+    "line": "Who is on each team?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "every team's roster",
+  "before": null,
+  "early": ["{league}/trade-league{user}"],
+  "related": ["trade", "power", "/app/trade-chart/"]
+}

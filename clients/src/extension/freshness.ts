@@ -4,6 +4,11 @@
  * at the top of the settings page saying what to do.
  *
  * Three causes:
+ * - **Out of date, hand-install copy** (`kind: "hand"`: the zip from /app/extension/): the
+ *   server publishes the fingerprint of the extension's own code (`extension` in
+ *   build-id.json, scripts/extension-fingerprint.mjs), so a change only to the dashboard
+ *   asks for nothing. Same 24 hours, then it says to download the new zip. Nobody else
+ *   updates such a copy. A web store build never asks (the store updates it).
  * - **Out of date** (development builds only): the server publishes the fingerprint of the
  *   client source it was built from (`/app/build-id.json`, scripts/source-fingerprint.mjs);
  *   the extension has its own baked in. A copy that differs for more than 24 hours in a row
@@ -44,15 +49,25 @@ export const CHECK_MESSAGE = "ontheclock-check-freshness";
 export interface Attention {
   readonly kind: "out-of-date" | "sign-in" | "league";
   readonly text: string;
+  /** A page on the server that helps ("extension": /app/extension/). */
+  readonly link?: "extension";
 }
+
+/** What a hand-install copy says when the server has a newer one. */
+export const HAND_OUT_OF_DATE =
+  "A newer Handcuff is ready. Download it, replace the folder's contents, then press the " +
+  "round arrow on chrome://extensions.";
 
 const FINGERPRINT = /^[0-9a-f]{64}$/;
 
 /** The fingerprint in the server's answer, or null for anything else (an HTML page, an
  * older server). */
-export function remoteSource(body: unknown): string | null {
+export function remoteSource(
+  body: unknown,
+  field: "source" | "extension" = "source",
+): string | null {
   if (typeof body !== "object" || body === null) return null;
-  const source = (body as { source?: unknown }).source;
+  const source = (body as Record<string, unknown>)[field];
   return typeof source === "string" && FINGERPRINT.test(source) ? source : null;
 }
 
@@ -77,8 +92,11 @@ function weekday(time: number): string {
 export interface FreshnessDeps {
   readonly local: KeyValueStore;
   readonly now: () => number;
-  /** The fingerprint baked into this build; null in a store build. */
+  /** The fingerprint baked into this build; null in a web store build. */
   readonly builtSource: string | null;
+  /** "hand": a zip installed by hand (the fingerprint is the extension's own code);
+   * "home": a development build (the fingerprint is all of the client source). */
+  readonly kind?: "home" | "hand";
   /** The server's published fingerprint, or null when it can't be read (offline, no such
    * file, an HTML page). Only asked in a development build. */
   readonly fetchRemote: () => Promise<string | null>;
@@ -148,6 +166,7 @@ export class Freshness {
    * the toolbar mark. Also called when the ESPN leagues change. */
   async show(): Promise<Attention[]> {
     const { local, now, builtSource } = this.deps;
+    const hand = this.deps.kind === "hand";
     const kept = await local.get([STALE_KEY, REFUSED_KEY, LEAGUES, ENABLED_KEY]);
     const lines: Attention[] = [];
     const diff = readDiff(kept[STALE_KEY]);
@@ -157,12 +176,16 @@ export class Freshness {
       diff.builtAs === builtSource &&
       now() - diff.since > OUT_OF_DATE_AFTER_MS
     ) {
-      lines.push({
-        kind: "out-of-date",
-        text:
-          `This copy is older than the server's (since ${weekday(diff.since)}). Your PC should ` +
-          "have updated it: run the home setup command, then press Reload on chrome://extensions.",
-      });
+      lines.push(
+        hand
+          ? { kind: "out-of-date", text: HAND_OUT_OF_DATE, link: "extension" }
+          : {
+              kind: "out-of-date",
+              text:
+                `This copy is older than the newest one (since ${weekday(diff.since)}). Your PC should ` +
+                "have updated it: run the home setup command, then press Reload on chrome://extensions.",
+            },
+      );
     }
     if (kept[REFUSED_KEY] === true) {
       lines.push({ kind: "sign-in", text: "Sign in again." });
@@ -245,11 +268,15 @@ async function timed<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T | 
 
 /** The fingerprint the server publishes, or null (no server set up, unreachable, no such
  * file, an HTML page). Sends no key: the file is public. */
-export function fetchBuildId(server: Server, fetchFn: Fetch): Promise<string | null> {
+export function fetchBuildId(
+  server: Server,
+  fetchFn: Fetch,
+  field: "source" | "extension" = "source",
+): Promise<string | null> {
   if (!server.ok) return Promise.resolve(null);
   return timed(async (signal) => {
     const reply = await fetchFn(`${server.url}${BUILD_ID_PATH}`, { signal });
-    return reply.ok ? remoteSource(await reply.json()) : null;
+    return reply.ok ? remoteSource(await reply.json(), field) : null;
   });
 }
 

@@ -133,6 +133,14 @@ def test_error_log_records_anywhere_count_only_while_counting() -> None:
     assert monitor2.health().alerts == ()
 
 
+def test_one_count_left_listening_does_not_use_up_anothers_errors() -> None:
+    elsewhere = logging.getLogger("ontheclock.somewhere")
+    first, second = Monitor(MonitorLimits(error_alert=1)), Monitor(MonitorLimits(error_alert=1))
+    with counting_errors(first), counting_errors(second):
+        elsewhere.error("both count it")
+    assert first.health().alerts == second.health().alerts == (ERRORS,)
+
+
 def test_healthz_says_ok_then_degraded_with_the_alert_names_only(
     fake_sleeper: FakeSleeperAPI,
 ) -> None:

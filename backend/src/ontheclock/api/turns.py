@@ -18,6 +18,7 @@ from weakref import WeakValueDictionary
 
 from fastapi import FastAPI, HTTPException
 
+from ontheclock.route_times import QUEUE, waiting
 from ontheclock.sessions.tasks import looked_at
 
 MAX_AT_ONCE = 2
@@ -61,7 +62,10 @@ class Turns:
                 lock = self._locks.get(caller)
                 if lock is None:
                     lock = self._locks[caller] = asyncio.Lock()
-                async with lock, self._slots:
+                async with contextlib.AsyncExitStack() as held:
+                    with waiting(QUEUE):
+                        await held.enter_async_context(lock)
+                        await held.enter_async_context(self._slots)
                     return await asyncio.to_thread(work, *args, **kwargs)
             finally:
                 self._held[caller] -= 1
@@ -96,8 +100,12 @@ class Places:
             slots = self._slots.get(caller)
             if slots is None:
                 slots = self._slots[caller] = asyncio.Semaphore(self._at_once)
-            async with slots:
+            with waiting(QUEUE):
+                await slots.acquire()
+            try:
                 yield
+            finally:
+                slots.release()
         finally:
             self._held[caller] -= 1
             if not self._held[caller]:

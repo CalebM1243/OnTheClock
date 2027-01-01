@@ -124,6 +124,24 @@ there. A failed daily run shows red in Actions; it opens no issue.
 gives a wrong week, and the run must fail; `tests/unit/test_sleeper_live_leagues.py`
 proves it on a made-up Sleeper, with the no-names promise.
 
+## The front page's own read
+
+"See your own league first" on the front page reads Sleeper from the visitor's browser, so
+the server's health checks and the checks above can't see it break.
+[`front-peek.yml`](../.github/workflows/front-peek.yml) does (issue #1988): daily all year,
+and on a pull request that touches it, it runs `clients/tests/live/front-peek.ts`, which
+reads up to three real leagues with the page's own functions (`peek-read.ts`,
+`peek-facts.ts`), found from the same documentation examples, in at most 80 calls, one at a
+time. It fails when a played league gives no teams, names, points, weekly scores, place or
+record, or when an answer lacks the header that lets our address read it
+(`access-control-allow-origin`), which only a browser would notice by itself. A busy
+Sleeper (429 or 5xx, asked again after a minute) counts neither way. It prints only counts,
+"L1" and fixed codes. Two failed days in a row open an issue ([MONITORING.md](MONITORING.md)).
+
+From `clients/` (no install needed, Node 24): `node tests/live/front-peek.ts`.
+`OTC_PEEK_BREAK=field|header` breaks the answers, and the run must fail;
+`tests/front-peek-check.test.ts` proves it on a made-up Sleeper.
+
 ## Run it yourself
 
 From `clients/`, after `npm run build:extension` and `uv sync` in `backend/`:

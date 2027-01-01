@@ -75,6 +75,79 @@ def test_only_quotes_half_an_hour_old_count_and_the_last_snapshot_of_each_game()
     assert props.shown([after], KICK + 5 * HOUR) == {}
 
 
+def test_a_thinner_later_copy_does_not_hide_what_an_earlier_one_priced() -> None:
+    """Issue #1838: the last copy is read per game, book and market."""
+    full = [
+        _quote(player="qb", market="player_pass_yds", value=250.0, snapshot=KICK - 5 * HOUR),
+        _quote(player="wr", market="player_reception_yds", value=60.0, snapshot=KICK - 5 * HOUR),
+        _quote(player="wr", market="player_receptions", value=5.0, snapshot=KICK - 5 * HOUR),
+    ]
+    thin = _quote(player="qb", market="player_pass_yds", value=270.0, snapshot=KICK - 2 * HOUR)
+    found = props.shown([*full, thin], KICK)
+    assert found["wr"].values == {"player_reception_yds": 60.0, "player_receptions": 5.0}
+    assert found["qb"].values == {"player_pass_yds": 270.0}  # its newer copy still wins
+    # before the thin copy could be read, the full one is all there is
+    assert props.shown([*full, thin], KICK - 2 * HOUR)["qb"].values == {"player_pass_yds": 250.0}
+
+
+def test_a_player_a_books_last_copy_of_a_market_leaves_out_stays_unpriced() -> None:
+    early = [
+        _quote(player="a", value=40.0, snapshot=KICK - 5 * HOUR),
+        _quote(player="b", value=70.0, snapshot=KICK - 5 * HOUR),
+    ]
+    late = _quote(player="a", value=45.0, snapshot=KICK - 2 * HOUR)
+    found = props.shown([*early, late], KICK)
+    assert set(found) == {"a"}  # a pulled price is information
+    assert found["a"].values == {"player_rush_yds": 45.0}
+    # ... by that book: another book's last copy that still holds him prices him
+    other = _quote(player="b", value=80.0, snapshot=KICK - 3 * HOUR, book="betmgm")
+    assert props.shown([*early, late, other], KICK)["b"].values == {"player_rush_yds": 80.0}
+
+
+def test_two_books_whose_last_copies_have_different_times_are_both_read() -> None:
+    quotes = [
+        _quote(value=10.0, snapshot=KICK - 30 * HOUR),
+        _quote(value=20.0, snapshot=KICK - 20 * HOUR),
+        _quote(value=40.0, snapshot=KICK - 2 * HOUR, book="draftkings"),
+        _quote(value=70.0, snapshot=KICK - 9 * HOUR, book="betmgm"),
+    ]
+    # the median of each book's own last copy: 20, 40 and 70
+    assert props.shown(quotes, KICK)["g1"].values == {"player_rush_yds": 40.0}
+    # one book's copies of two games are told apart, and so are a book's markets
+    twice = [
+        _quote(event="e1", value=10.0, snapshot=KICK - 5 * HOUR),
+        _quote(event="e2", player="g2", value=30.0, snapshot=KICK - 2 * HOUR),
+    ]
+    assert {p: s.values["player_rush_yds"] for p, s in props.shown(twice, KICK).items()} == {
+        "g1": 10.0,
+        "g2": 30.0,
+    }
+
+
+def test_a_copy_too_late_is_not_read_even_when_it_is_a_books_only_copy_of_a_market() -> None:
+    early = _quote(value=10.0, snapshot=KICK - 5 * HOUR)
+    for late in (KICK - props.EARLY_S + 1, KICK, KICK + HOUR):
+        for more in ({}, {"book": "draftkings"}, {"market": "player_receptions"}):
+            found = props.shown([early, _quote(value=99.0, snapshot=late, **more)], KICK + 5 * HOUR)
+            if late < KICK:  # readable by the later game's decision, older than its kickoff
+                continue
+            assert found["g1"].values == {"player_rush_yds": 10.0}
+            assert found["g1"].fair_td is None
+        at_this_look = props.shown([early, _quote(value=99.0, snapshot=late)], KICK)
+        assert at_this_look["g1"].values == {"player_rush_yds": 10.0}
+
+
+def test_two_sided_and_one_sided_touchdown_prices_are_each_books_last_copy() -> None:
+    quotes = [
+        _quote(market=props.ANY_TD, value=0.5, fair=True, snapshot=KICK - 5 * HOUR),
+        _quote(market=props.ANY_TD, value=0.4, fair=False, snapshot=KICK - 2 * HOUR),
+        _quote(market=props.ANY_TD, value=0.3, fair=True, snapshot=KICK - 3 * HOUR, book="betmgm"),
+    ]
+    found = props.shown(quotes, KICK)["g1"]
+    assert found.fair_td == 0.3  # the first book's newer copy is one-sided
+    assert found.values == {props.ANY_TD: 0.4}
+
+
 def test_the_edges_of_what_can_be_read() -> None:
     # a chance of exactly 0.2 or 0.8 is already too one-sided
     assert props.price("player_rush_yds", 60.0, 400, -400) is None
@@ -400,11 +473,36 @@ def test_the_verdict_and_its_dummy(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "the lead is closed" in props.text(_rows(-1.0), (1,), sealed=False)
     open_ = [*_rows(5.0)[:2], *_rows(-5.0)[2:4]]
     assert "does not disprove" in props.text(open_, (1,), sealed=False)
-    assert "PASSES, so this question's test is broken" in props.text(
-        _rows(1.0, 1.0), (1,), sealed=False
+    assert "   VERDICT: NOT SHOWN. So the lead is closed (the range ends below +0.3)." in (
+        props.text(_rows(-1.0), (1,), sealed=False)
     )
     with pytest.raises(SystemExit, match="no league gave question 6"):
         props.text([{"league": "a", "skipped": "x"}], (1,), sealed=False)
+
+
+def test_a_passing_dummy_makes_question_6_void(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Issue #1839: as in question 7, a broken test decides nothing."""
+    monkeypatch.setattr(rg, "DRAWS", 100)
+    for gain in (1.0, -1.0):
+        for sealed in (False, True):
+            void = props.text(_rows(gain, 1.0), (1,), sealed=sealed)
+            assert (
+                "   VERDICT: VOID. The dummy passed, so this question's test is broken and "
+                "decides nothing.\n"
+            ) in void
+            assert void.count("VERDICT") == 1
+            assert "PASSES, so this question's test is broken" in void
+            for action in ("PASS.", "NOT SHOWN", "#707", "lead", "So "):
+                assert action not in void
+    # a dummy that fails leaves every line as it was
+    fails, broken = (props.text(_rows(1.0, d), (1,), sealed=False).splitlines() for d in (0.0, 1.0))
+    assert len(fails) == len(broken)
+    assert [i for i, (a, b) in enumerate(zip(fails, broken, strict=True)) if a != b] == [4, 5]
+    assert fails[4] == "   VERDICT: PASS. So issue #707 may be built."
+    assert fails[5].endswith(": fails, as it must")
+    # a dummy whose range only touches 0 has not passed
+    edge = props.text(_rows(1.0, 0.0), (1,), sealed=False)
+    assert "VOID" not in edge
 
 
 def test_a_swaps_range_comes_from_what_is_above_a_starters_usual_points(

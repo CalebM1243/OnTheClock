@@ -1,0 +1,8 @@
+{
+  "name": "Trending",
+  "href": "/app/trending/",
+  "answers": "Whom everybody is adding and dropping today, and whether he is free in your leagues.",
+  "read": "The number is how many Sleeper teams added or dropped him in the last day.",
+  "source": "Sleeper's counts of adds and drops, and your league's rosters.",
+  "limits": "A popular add is not always a good one."
+}

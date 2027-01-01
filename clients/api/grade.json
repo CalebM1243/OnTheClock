@@ -1,0 +1,264 @@
+{
+ "paths": {
+  "/api/v1/grade": {
+   "get": {
+    "operationId": "grade_open_api_v1_grade_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GradeOpen"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Grade Open",
+    "tags": [
+     "grade"
+    ]
+   },
+   "post": {
+    "operationId": "grade_api_v1_grade_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/GradeRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/GradeOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Grade",
+    "tags": [
+     "grade"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "GradeOpen": {
+   "additionalProperties": false,
+   "properties": {
+    "season": {
+     "title": "Season",
+     "type": "string"
+    }
+   },
+   "required": [
+    "season"
+   ],
+   "title": "GradeOpen",
+   "type": "object"
+  },
+  "GradeOut": {
+   "additionalProperties": false,
+   "properties": {
+    "kind": {
+     "enum": [
+      "snake",
+      "auction"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    },
+    "teams": {
+     "items": {
+      "$ref": "#/components/schemas/GradeTeam"
+     },
+     "title": "Teams",
+     "type": "array"
+    }
+   },
+   "required": [
+    "season",
+    "kind",
+    "teams"
+   ],
+   "title": "GradeOut",
+   "type": "object"
+  },
+  "GradePlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "nflTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nflteam"
+    },
+    "pickNo": {
+     "title": "Pickno",
+     "type": "integer"
+    },
+    "playerId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playerid"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Position"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "price": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Price"
+    }
+   },
+   "required": [
+    "name",
+    "position",
+    "nflTeam",
+    "playerId",
+    "pickNo",
+    "price"
+   ],
+   "title": "GradePlayer",
+   "type": "object"
+  },
+  "GradeRequest": {
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "pattern": "^\\d{1,25}$",
+     "title": "Id",
+     "type": "string"
+    },
+    "kind": {
+     "default": "any",
+     "enum": [
+      "draft",
+      "league",
+      "any"
+     ],
+     "title": "Kind",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "title": "GradeRequest",
+   "type": "object"
+  },
+  "GradeTeam": {
+   "additionalProperties": false,
+   "properties": {
+    "grade": {
+     "title": "Grade",
+     "type": "string"
+    },
+    "lineup": {
+     "items": {
+      "$ref": "#/components/schemas/SlotStrength"
+     },
+     "title": "Lineup",
+     "type": "array"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "place": {
+     "title": "Place",
+     "type": "integer"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/GradePlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "playoffs": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playoffs"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    },
+    "winRate": {
+     "title": "Winrate",
+     "type": "number"
+    }
+   },
+   "required": [
+    "place",
+    "name",
+    "grade",
+    "points",
+    "winRate",
+    "playoffs",
+    "lineup",
+    "players"
+   ],
+   "title": "GradeTeam",
+   "type": "object"
+  }
+ }
+}

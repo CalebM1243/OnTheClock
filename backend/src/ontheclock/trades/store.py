@@ -11,12 +11,13 @@ from dataclasses import replace
 
 from fastapi import FastAPI
 
+from ontheclock.config import MAX_ACCOUNTS_LIMIT
 from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.tendency import Event, tendencies
 
 KEEP_SECONDS = 7 * 24 * 3600.0
 MAX_LEAGUES_PER_CALLER = 10
-MAX_CALLERS = 1000
+MAX_CALLERS = MAX_ACCOUNTS_LIMIT
 
 
 class CallerLeagues[L]:
@@ -50,12 +51,26 @@ class CallerLeagues[L]:
             return None
         return kept[0]
 
+    def ids(self, caller: str) -> list[str]:
+        """The leagues kept for ``caller``, the latest last."""
+        return list(self._by_caller.get(caller, {}))
+
     def count(self, caller: str) -> int:
         return len(self._by_caller.get(caller, {}))
 
     def forget(self, caller: str) -> int:
         """Drop everything kept for ``caller`` (their account was deleted)."""
         return len(self._by_caller.pop(caller, {}))
+
+    def drop_league(self, caller: str, league_id: str) -> bool:
+        """Let one league go from memory (it comes back from its saved copy). Whether it
+        was kept."""
+        leagues = self._by_caller.get(caller)
+        if leagues is None or leagues.pop(league_id, None) is None:
+            return False
+        if not leagues:
+            del self._by_caller[caller]
+        return True
 
 
 class TradeLeagueStore(CallerLeagues[TradeLeague]):
@@ -87,17 +102,32 @@ class TradeLeagueStore(CallerLeagues[TradeLeague]):
         return None if league is None else self.labelled(caller, league_id, league)
 
     def labelled(self, caller: str, league_id: str, league: TradeLeague) -> TradeLeague:
-        """``league`` with who tends to trade, when the league's history was read."""
+        """``league`` with the team names of the kept one (the waiver helper's copy of a
+        read has none), and with who tends to trade when the league's history was read."""
+        named = super().get(caller, league_id)
+        if named is not None and named is not league:
+            names = {t.team_id: t.label for t in named.teams}
+            teams = tuple(replace(t, label=names.get(t.team_id, t.label)) for t in league.teams)
+            league = replace(league, teams=teams)
         kept = self._events.get(caller, league_id)
         if kept is None or kept[0] != league.season:
             return league  # no history of this season: no label
-        teams = [t.team_id for t in league.teams]
-        return replace(league, tendency=tendencies(teams, kept[1], league.week))
+        ids = [t.team_id for t in league.teams]
+        return replace(league, tendency=tendencies(ids, kept[1], league.week))
 
     def forget(self, caller: str) -> int:
         """Drop everything kept for ``caller`` (their account was deleted)."""
         self._events.forget(caller)
         return super().forget(caller)
+
+    def drop_league(self, caller: str, league_id: str, *, events: bool = True) -> bool:
+        """Let one league go from memory, and (``events``) its trade history."""
+        gone = self.drop_events(caller, league_id) if events else False
+        return super().drop_league(caller, league_id) or gone
+
+    def drop_events(self, caller: str, league_id: str) -> bool:
+        """Let the trade history of one league go from memory."""
+        return self._events.drop_league(caller, league_id)
 
 
 def get_trade_store_of(app: FastAPI) -> TradeLeagueStore:

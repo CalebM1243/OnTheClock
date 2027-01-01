@@ -27,7 +27,7 @@ from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.alerts import _cleared
 from ontheclock.waivers.elimination import elimination_state, league_advice
 from ontheclock.waivers.espn import EspnSnapshotPlayer, EspnWaiverSnapshot, live_player
-from ontheclock.waivers.guillotine_bids import late_bids
+from ontheclock.waivers.guillotine_bids import guillotine_bids
 from ontheclock.waivers.matchup import Game, WeekLines
 
 ROUTE = "/api/v1/espn/leagues/11111111"
@@ -151,7 +151,7 @@ def test_the_advice_knows_when_espn_was_read(knockout: bool) -> None:
     assert counted == [pytest.approx(8.82), 14.0]
 
 
-def test_late_bids_drop_the_doubt_once_the_inactives_are_out() -> None:
+def test_guillotine_bids_drop_the_doubt_once_the_inactives_are_out() -> None:
     raw = _snapshot(
         leagueType=6,
         faabBudget=100,
@@ -166,7 +166,7 @@ def test_late_bids_drop_the_doubt_once_the_inactives_are_out() -> None:
     gains = []
     for minutes in (91, 90):
         games = _games(READ + timedelta(minutes=minutes))
-        moves = late_bids(snapshot, state, games=games, read_at=READ)
+        moves = guillotine_bids(snapshot, state, games=games, read_at=READ)
         assert moves is not None
         gains.append(next(m.gain for m in moves if m.add.player_id == "3"))
     assert gains[0] < gains[1]
@@ -200,7 +200,7 @@ def test_a_cleared_questionable_player_always_plays() -> None:
     assert _cleared({"1": player}, "1", 12.0)["1"].plays == 1.0
 
 
-def test_the_knockout_advice_hands_the_schedule_to_the_late_bids() -> None:
+def test_the_knockout_advice_hands_the_schedule_to_the_guillotine_bids() -> None:
     raw = _snapshot(
         leagueType=6,
         faabBudget=100,

@@ -86,6 +86,7 @@ def _slots(league: EspnLeague) -> dict[int, int]:
 def _picks(league: EspnLeague, slots: dict[int, int], resolver: PlayerResolver) -> list[CorpusPick]:
     picks: list[CorpusPick] = []
     teams = len(slots)
+    auction = map_draft_type(league.settings.draft_settings.type) is DraftType.AUCTION
     for pick in sorted(league.draft_detail.picks, key=lambda p: p.overall_pick_number or 0):
         number, player = pick.overall_pick_number, pick.player_id
         if number is None or number < 1 or player is None or player == -1 or player == 0:
@@ -108,6 +109,7 @@ def _picks(league: EspnLeague, slots: dict[int, int], resolver: PlayerResolver) 
                 position=ref.position,
                 nfl_team=ref.nfl_team,
                 is_keeper=pick.keeper or pick.reserved_for_keeper,
+                amount=(pick.bid_amount or None) if auction else None,
             )
         )
     return picks

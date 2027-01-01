@@ -419,6 +419,22 @@ function judge(seen) {
     }
 }
 
+/** What the page, the extension and the server said when the panel never came, in the log
+ * of the run: this happened by chance in three of about 190 runs (22-25 December), and
+ * nothing in their logs said why. Rehearsals only, as below. */
+async function sayWhyNoPanel(page) {
+    const notice = await page
+        .locator("#ontheclock-espn-notice")
+        .textContent({ timeout: 1000 })
+        .catch(() => null);
+    log(`no panel. The page's own notice: ${notice ?? "none"}`);
+    for (const line of extensionSaid.slice(-10)) log(`  the page's console: ${line}`);
+    const server = existsSync(join(OUT, "server.log"))
+        ? readFileSync(join(OUT, "server.log"), "utf8").trimEnd().split("\n").slice(-15)
+        : [];
+    for (const line of server) log(`  the server: ${line}`);
+}
+
 /** The room's picture, ESPN's board HTML and the panel's text: for rehearsals only
  * (KEEP_DETAIL), as a live room shows real people's names. */
 async function saveDetail(page, panelText) {
@@ -437,6 +453,7 @@ async function saveDetail(page, panelText) {
 }
 
 let feedsFile = "";
+const extensionSaid = [];
 
 async function main() {
     if (MODE === "live" && (S2 === "" || SWID === "")) {
@@ -463,6 +480,7 @@ async function main() {
     await configureExtension();
     const page = await context.newPage();
     page.on("dialog", (dialog) => void dialog.accept().catch(() => {}));
+    page.on("console", (line) => extensionSaid.push(line.text().slice(0, 300)));
     const cdp = await context.newCDPSession(page);
     const panel = panelOf(page, cdp);
     let play = null;
@@ -490,6 +508,7 @@ async function main() {
     const seen = await watchDraft(page, panel, play);
     const panelText = await panel.text().catch(() => "");
     if (KEEP_DETAIL) await saveDetail(page, panelText);
+    if (KEEP_DETAIL && !seen.panelSeen) await sayWhyNoPanel(page);
     if (/server is busy|could not read this league|sign in first/i.test(panelText)) {
         found.problems.push(
             `Panel: it says "${panelText.match(/server is busy|could not read this league|sign in first/i)[0]}".`,

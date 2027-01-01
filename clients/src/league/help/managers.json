@@ -1,0 +1,8 @@
+{
+  "name": "Managers",
+  "href": "/app/league/#managers",
+  "answers": "Each manager's habits and lineup skill.",
+  "read": "A share such as pickups that helped is the part of their pickups that scored more than the player dropped.",
+  "source": "Your league's moves and lineups.",
+  "limits": "A few moves make a weak pattern."
+}

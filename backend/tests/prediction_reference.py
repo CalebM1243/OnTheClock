@@ -38,6 +38,7 @@ def reference_run_mixture(
     rng: np.random.Generator,
     log_posteriors: Mapping[int, Array],
     record: Callable[[int, NDArray[np.int64]], None],
+    offsets: Mapping[int, NDArray[np.float32]] | None = None,
 ) -> None:
     comps = model.all_components
     k = len(comps)
@@ -96,8 +97,11 @@ def reference_run_mixture(
                 ranks[auto] = ranks_among(allowed[auto], listed)
         u += rank_table[arch[:, None], ranks]
         stack_u = stack_utility(model.stacks, universe, batch, team)
+        lean = None if offsets is None else offsets.get(team)
+        if lean is not None:
+            stack_u = lean[None, :] if stack_u is None else stack_u + lean
         if stack_u is not None:
-            # Same-team stacks lean the learned styles only, not autopick.
+            # Same-team stacks and own-guys offsets lean the learned styles only.
             learned = arch < len(model.components)
             u += np.where(learned[:, None], stack_u, np.float32(0.0))
         # Gumbel-max: adding Gumbel noise and taking the best is one softmax sample per run.

@@ -6,17 +6,23 @@ fitting and simulating in tests takes well under the per-test timeout.
 
 from __future__ import annotations
 
+import hashlib
 import json
+import pickle
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
-from functools import cache
+from dataclasses import replace
+from functools import cache, partial
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from ontheclock.domain.draft_order import position_of_pick
 from ontheclock.domain.enums import DraftType, LeagueKind, Position, RosterSlot
+from ontheclock.prediction import cli as prediction_cli
 from ontheclock.prediction import history_check as history_check_module
 from ontheclock.prediction import pipeline as pipeline_module
 from ontheclock.prediction.adp import AdpEntry, AdpTable
@@ -26,7 +32,7 @@ from ontheclock.prediction.evaluate import EvalConfig
 from ontheclock.prediction.features import FEATURE_NAMES, N_FEATURES, Weights
 from ontheclock.prediction.models import LogitMixture, save_model
 from ontheclock.prediction.pipeline import PipelineConfig, PipelineResult, run_pipeline
-from ontheclock.prediction.state import DraftSpec
+from ontheclock.prediction.state import BatchState, DraftSpec
 from ontheclock.prediction.synthetic import LINEUP, SyntheticWorld, generate_drafts, make_world
 from ontheclock.prediction.training import Examples, Prepared, build_examples
 from ontheclock.prediction.universe import Universe
@@ -41,11 +47,26 @@ FAST_PIPELINE = PipelineConfig(
     em_max_iter=3,
     baseline_picks=80,
     eval=EvalConfig(sim_runs=60),
+    # Scoring held-out drafts was two thirds of a run. A test that counts the scored drafts
+    # asks for :data:`EVERY_DRAFT`.
+    max_eval_drafts=6,
     # One style per manager for the whole draft: the tests of switching autopick fit
     # their own drafts, where managers do walk away.
     switching=False,
 )
 
+EVERY_DRAFT = PipelineConfig().max_eval_drafts
+
+BARELY_SCORED = replace(
+    FAST_PIPELINE,
+    baseline_picks=16,
+    baseline_sim_drafts=1,
+    eval=EvalConfig(sim_runs=10, max_windows_per_draft=1),
+    max_eval_drafts=2,
+)
+"""The same models as :data:`FAST_PIPELINE` fits, with a rough baseline and hardly any
+scoring: about half the time. For a test that asks what a run fitted, counted, left out or
+reported. One that asks how good the scores are needs :data:`FAST_PIPELINE`."""
 POSITION_CYCLE = (Position.RB, Position.WR, Position.QB, Position.TE, Position.K, Position.DEF)
 
 
@@ -115,6 +136,23 @@ def make_draft(
     )
 
 
+@contextmanager
+def quick_command_fits() -> Iterator[None]:
+    """Inside, ``predict train`` fits its baseline on as few picks as :data:`BARELY_SCORED`
+    does, and simulates the odds of one window per scored draft (these settings have no flag,
+    and at their full size they were a third of a run)."""
+    quick = partial(
+        PipelineConfig,
+        baseline_picks=BARELY_SCORED.baseline_picks,
+        baseline_sim_drafts=BARELY_SCORED.baseline_sim_drafts,
+        choice_set=FAST_PIPELINE.choice_set,
+    )
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(prediction_cli, "PipelineConfig", quick)
+        patch.setattr(prediction_cli, "EvalConfig", partial(EvalConfig, max_windows_per_draft=1))
+        yield
+
+
 @cache
 def small_world() -> SyntheticWorld:
     return make_world(managers=80, seed=3)
@@ -165,6 +203,35 @@ def nothing_sealed() -> Iterator[None]:
         yield
 
 
+@contextmanager
+def picks_scored_once() -> Iterator[None]:
+    """Inside, a model works out its odds for one pick of one board once, however many
+    history checks ask. A check replays each draft up to three times, and the checks of one
+    test file replay the same drafts again with other weights, which come in later.
+
+    Kept by the whole content of what goes in (the players, the board so far, the seat and
+    the pick), so a changed draft or table is always worked out afresh, and read-only, so no
+    test can change what another one reads."""
+    real = LogitMixture.component_log_probs
+    known: dict[tuple[int, bytes], NDArray[np.float64]] = {}
+    models: dict[int, LogitMixture] = {}  # (kept, so that no id is used twice)
+
+    def once(
+        self: LogitMixture, universe: Universe, state: BatchState, *rest: Any, **named: Any
+    ) -> NDArray[np.float64]:
+        models[id(self)] = self
+        content = pickle.dumps((universe, vars(state), rest, named))
+        key = (id(self), hashlib.sha256(content).digest())
+        if key not in known:
+            known[key] = real(self, universe, state, *rest, **named)
+            known[key].setflags(write=False)
+        return known[key]
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(LogitMixture, "component_log_probs", once)
+        yield
+
+
 @cache
 def fast_pipeline() -> PipelineResult:
     """The whole training pipeline on :func:`small_drafts`, with settings small enough
@@ -174,7 +241,19 @@ def fast_pipeline() -> PipelineResult:
     and the tests that share the models were written around all of them. What the seal
     does to a run has tests of its own (test_prediction_pipeline.py)."""
     with nothing_sealed():
-        return run_pipeline(lambda: small_drafts(), FAST_PIPELINE)
+        # Every pick of every held-out draft is scored; a few windows of simulated odds a
+        # draft are enough for the tests that read those (all of them were half the run).
+        few_windows = replace(FAST_PIPELINE.eval, max_windows_per_draft=4)
+        config = replace(FAST_PIPELINE, eval=few_windows, max_eval_drafts=EVERY_DRAFT)
+        return run_pipeline(lambda: small_drafts(), config)
+
+
+@cache
+def rough_pipeline() -> PipelineResult:
+    """:func:`fast_pipeline` with hardly any scoring, in half its time: the choice model and
+    the styles are the same to the last digit, the baseline and the scores are not."""
+    with nothing_sealed():
+        return run_pipeline(lambda: small_drafts(), BARELY_SCORED)
 
 
 # ---------------------------------------------------- hand-made tables and models

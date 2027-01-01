@@ -1,0 +1,564 @@
+{
+ "paths": {
+  "/api/v1/account": {
+   "delete": {
+    "description": "Delete the caller's account and everything kept for it. Can't be undone.",
+    "operationId": "delete_account_api_v1_account_delete",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DeleteRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeletedOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Account",
+    "tags": [
+     "account"
+    ]
+   },
+   "get": {
+    "description": "Everything the server keeps for the caller's account.",
+    "operationId": "account_data_api_v1_account_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/AccountDataOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Account Data",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/api/v1/account/data": {
+   "get": {
+    "description": "Everything kept under the caller's account, as a file a person can read\n(:mod:`ontheclock.account_export`).",
+    "operationId": "download_data_api_v1_account_data_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Download Data",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/api/v1/account/draft-reading": {
+   "get": {
+    "description": "When this account's browser last read a draft room on each platform.",
+    "operationId": "draft_reading_api_v1_account_draft_reading_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DraftReadingsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Draft Reading",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/api/v1/account/league": {
+   "get": {
+    "description": "The league this account follows, as last chosen on any of its devices.",
+    "operationId": "saved_league_api_v1_account_league_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SavedLeagueOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Saved League",
+    "tags": [
+     "account"
+    ]
+   },
+   "put": {
+    "description": "Keep the league chosen on this device, for the account's other devices.",
+    "operationId": "save_league_api_v1_account_league_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/LeagueChoice"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Save League",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/api/v1/last-season": {
+   "get": {
+    "description": "This account's ESPN leagues as their last season ended.",
+    "operationId": "list_last_seasons_api_v1_last_season_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/LastSeasonOut"
+         },
+         "title": "Response List Last Seasons Api V1 Last Season Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "List Last Seasons",
+    "tags": [
+     "account"
+    ]
+   }
+  },
+  "/api/v1/last-season/{league}": {
+   "delete": {
+    "description": "Delete one league's copy, now and for that season.",
+    "operationId": "delete_last_season_api_v1_last_season__league__delete",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-zA-Z_-]{8,128}$",
+       "title": "League",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "404": {
+      "description": "No such copy."
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Delete Last Season",
+    "tags": [
+     "account"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "AccountDataOut": {
+   "additionalProperties": false,
+   "properties": {
+    "createdAt": {
+     "format": "date-time",
+     "title": "Createdat",
+     "type": "string"
+    },
+    "email": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Email"
+    },
+    "kept": {
+     "items": {
+      "$ref": "#/components/schemas/KeptOut"
+     },
+     "title": "Kept",
+     "type": "array"
+    },
+    "lastSeenAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Lastseenat"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "sessions": {
+     "items": {
+      "$ref": "#/components/schemas/SessionOut"
+     },
+     "title": "Sessions",
+     "type": "array"
+    },
+    "signIn": {
+     "enum": [
+      "google",
+      "key"
+     ],
+     "title": "Signin",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "signIn",
+    "email",
+    "createdAt",
+    "lastSeenAt",
+    "sessions",
+    "kept"
+   ],
+   "title": "AccountDataOut",
+   "type": "object"
+  },
+  "DeleteRequest": {
+   "additionalProperties": false,
+   "properties": {
+    "confirm": {
+     "maxLength": 64,
+     "minLength": 1,
+     "title": "Confirm",
+     "type": "string"
+    }
+   },
+   "required": [
+    "confirm"
+   ],
+   "title": "DeleteRequest",
+   "type": "object"
+  },
+  "DeletedOut": {
+   "additionalProperties": false,
+   "properties": {
+    "inviteRemoved": {
+     "title": "Inviteremoved",
+     "type": "boolean"
+    },
+    "removed": {
+     "items": {
+      "$ref": "#/components/schemas/KeptOut"
+     },
+     "title": "Removed",
+     "type": "array"
+    },
+    "sessionsEnded": {
+     "title": "Sessionsended",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "sessionsEnded",
+    "inviteRemoved",
+    "removed"
+   ],
+   "title": "DeletedOut",
+   "type": "object"
+  },
+  "DraftReadingOut": {
+   "additionalProperties": false,
+   "properties": {
+    "at": {
+     "format": "date-time",
+     "title": "At",
+     "type": "string"
+    },
+    "picks": {
+     "title": "Picks",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "at",
+    "picks"
+   ],
+   "title": "DraftReadingOut",
+   "type": "object"
+  },
+  "DraftReadingsOut": {
+   "additionalProperties": false,
+   "properties": {
+    "espn": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DraftReadingOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "sleeper": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/DraftReadingOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "title": "DraftReadingsOut",
+   "type": "object"
+  },
+  "KeptOut": {
+   "additionalProperties": false,
+   "properties": {
+    "count": {
+     "title": "Count",
+     "type": "integer"
+    },
+    "what": {
+     "title": "What",
+     "type": "string"
+    }
+   },
+   "required": [
+    "what",
+    "count"
+   ],
+   "title": "KeptOut",
+   "type": "object"
+  },
+  "LastSeasonOut": {
+   "additionalProperties": false,
+   "properties": {
+    "league": {
+     "title": "League",
+     "type": "string"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "readAt": {
+     "format": "date-time",
+     "title": "Readat",
+     "type": "string"
+    },
+    "season": {
+     "title": "Season",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "league",
+    "name",
+    "season",
+    "readAt"
+   ],
+   "title": "LastSeasonOut",
+   "type": "object"
+  },
+  "LeagueChoice": {
+   "additionalProperties": false,
+   "properties": {
+    "leagueId": {
+     "maxLength": 25,
+     "title": "Leagueid",
+     "type": "string"
+    },
+    "platform": {
+     "enum": [
+      "sleeper",
+      "espn",
+      "yahoo"
+     ],
+     "title": "Platform",
+     "type": "string"
+    },
+    "username": {
+     "anyOf": [
+      {
+       "maxLength": 40,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Username"
+    }
+   },
+   "required": [
+    "platform",
+    "leagueId"
+   ],
+   "title": "LeagueChoice",
+   "type": "object"
+  },
+  "SavedLeagueOut": {
+   "additionalProperties": false,
+   "properties": {
+    "leagueId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Leagueid"
+    },
+    "platform": {
+     "anyOf": [
+      {
+       "enum": [
+        "sleeper",
+        "espn",
+        "yahoo"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Platform"
+    },
+    "username": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Username"
+    }
+   },
+   "title": "SavedLeagueOut",
+   "type": "object"
+  },
+  "SessionOut": {
+   "additionalProperties": false,
+   "properties": {
+    "createdAt": {
+     "format": "date-time",
+     "title": "Createdat",
+     "type": "string"
+    },
+    "current": {
+     "title": "Current",
+     "type": "boolean"
+    },
+    "expiresAt": {
+     "format": "date-time",
+     "title": "Expiresat",
+     "type": "string"
+    },
+    "id": {
+     "title": "Id",
+     "type": "integer"
+    },
+    "kind": {
+     "title": "Kind",
+     "type": "string"
+    },
+    "lastUsedAt": {
+     "format": "date-time",
+     "title": "Lastusedat",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "current",
+    "lastUsedAt",
+    "kind",
+    "createdAt",
+    "expiresAt"
+   ],
+   "title": "SessionOut",
+   "type": "object"
+  }
+ }
+}

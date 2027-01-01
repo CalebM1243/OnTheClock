@@ -1,11 +1,13 @@
-"""Late guillotine bids, from made-up ESPN snapshots worked out by hand."""
+"""Guillotine bids, from made-up ESPN snapshots worked out by hand."""
 
 from __future__ import annotations
 
 import asyncio
 import json
 import random
-from collections.abc import Mapping
+import time
+from collections.abc import Callable, Mapping
+from dataclasses import replace
 from datetime import UTC, datetime
 from itertools import combinations
 from typing import Any
@@ -20,10 +22,19 @@ from ontheclock.api.waivers import get_espn_store_of
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
+from ontheclock.waivers import guillotine_bids as bids
+from ontheclock.waivers.alerts import AlertAction, following
 from ontheclock.waivers.elimination import elimination_state, league_advice
 from ontheclock.waivers.espn import EspnWaiverSnapshot, SleeperStatus, espn_advice
-from ontheclock.waivers.guillotine_bids import Resting, _likely_to_sit, late_bids, simple_claims
-from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.espn_inputs import NOTHING
+from ontheclock.waivers.guillotine_bids import (
+    Resting,
+    _likely_to_sit,
+    guillotine_bids,
+    horizon,
+    simple_claims,
+)
+from ontheclock.waivers.live import LiveAdvice, LivePlayer
 from ontheclock.waivers.matchup import GameLines, WeekLines
 from ontheclock.waivers.replay import SeatView, best_lineup, lineup_seats
 
@@ -87,7 +98,7 @@ def test_a_quarter_of_the_money_for_a_big_gain_and_a_dollar_for_a_small_one() ->
     snapshot = _snapshot()
     state = elimination_state(snapshot)
     assert state is not None
-    moves = late_bids(snapshot, state)
+    moves = guillotine_bids(snapshot, state)
     assert moves is not None
     # The RB (24) replaces the 12-point one: 12 points a week, a quarter of $400. Then the
     # WR (13) replaces the 12-point one: 1 point a week, $1. The IR player takes no spot.
@@ -105,19 +116,19 @@ def test_no_free_player_who_helps_means_no_claim() -> None:
     snapshot = _snapshot(free=((900, 2, 1.0),))
     state = elimination_state(snapshot)
     assert state is not None
-    assert late_bids(snapshot, state) == ()
+    assert guillotine_bids(snapshot, state) == ()
 
 
 @pytest.mark.parametrize(
     "change",
-    [{"teams": 7}, {"faabBudget": None}, {"period": 19}],
-    ids=["too many teams", "no FAAB", "season over"],
+    [{"faabBudget": None}, {"period": 19}],
+    ids=["no FAAB", "season over"],
 )
 def test_outside_what_was_tested_the_usual_moves_stand(change: dict[str, Any]) -> None:
     snapshot = _snapshot(**change)
     state = elimination_state(snapshot)
     assert state is not None
-    assert late_bids(snapshot, state) is None
+    assert guillotine_bids(snapshot, state) is None
     read = datetime(2026, 12, 22, tzinfo=UTC)
     assert league_advice(snapshot, read).moves == espn_advice(snapshot, read).moves
 
@@ -130,7 +141,7 @@ def test_a_person_who_is_out_gets_nothing() -> None:
     )
     state = elimination_state(snapshot)
     assert state is not None
-    assert late_bids(snapshot, state) is None
+    assert guillotine_bids(snapshot, state) is None
     assert league_advice(snapshot, datetime(2026, 12, 22, tzinfo=UTC)).moves == ()
 
 
@@ -148,7 +159,8 @@ def _full_league(teams: int = 6, period: int = 16) -> EspnWaiverSnapshot:
     players = [player(*p) for p in free]
     rosters = []
     for team in range(1, teams + 1):
-        ids = [team * 100 + i for i in range(7)]
+        # Big leagues start at 10100 so no roster reaches the free players, 900-904.
+        ids = [(10000 if teams > 8 else 0) + team * 100 + i for i in range(7)]
         spots = (*SPOTS, (2, 3.0))
         players += [player(p, pos, pts) for p, (pos, pts) in zip(ids, spots, strict=True)]
         rosters.append(
@@ -163,7 +175,7 @@ def _full_league(teams: int = 6, period: int = 16) -> EspnWaiverSnapshot:
 def _claims(snapshot: EspnWaiverSnapshot) -> list[tuple[str, str | None, int | None, float]]:
     state = elimination_state(snapshot)
     assert state is not None
-    moves = late_bids(snapshot, state)
+    moves = guillotine_bids(snapshot, state)
     assert moves is not None
     return [
         (m.add.player_id, m.drop.player_id if m.drop else None, m.bid, round(m.gain, 2))
@@ -186,13 +198,13 @@ def test_two_teams_still_get_bids_and_one_does_not() -> None:
     assert len(_claims(_full_league(teams=2))) == 3
     state = elimination_state(_full_league(teams=1))
     assert state is not None
-    assert late_bids(_full_league(teams=1), state) is None
+    assert guillotine_bids(_full_league(teams=1), state) is None
 
 
 def test_a_free_player_who_has_played_counts_from_next_week() -> None:
     state = elimination_state(_full_league())
     assert state is not None
-    moves = late_bids(_full_league(), state, frozenset({"900"}))
+    moves = guillotine_bids(_full_league(), state, frozenset({"900"}))
     assert moves is not None
     # The RB (24 for 12) now adds 12 points in two of the three weeks: 24, not 36. That
     # ties the WR, and the lower id goes first. The TE's gain is unchanged.
@@ -203,12 +215,136 @@ def test_a_free_player_who_has_played_counts_from_next_week() -> None:
     ]
 
 
+LOCKED = {"100": 0, "101": 2, "102": 2, "103": 4, "104": 4}
+"""The person's QB, RBs and WRs, by ESPN's slot id; the TE (105) is still to play."""
+
+
+def _in_the_last_week(free: tuple[tuple[int, int, float], ...]) -> EspnWaiverSnapshot:
+    """The last week, once everyone in ``LOCKED`` has played."""
+    raw = _snapshot(free=free, finalScoringPeriod=16).model_dump(by_alias=True)
+    lineup = [{"playerId": int(p), "slotId": s, "locked": True} for p, s in LOCKED.items()]
+    raw["lineup"] = [*lineup, {"playerId": 105, "slotId": 6, "locked": False}]
+    return EspnWaiverSnapshot.model_validate(raw)
+
+
+Played = Callable[[EspnWaiverSnapshot], LiveAdvice]
+
+
+@pytest.fixture
+def played(monkeypatch: pytest.MonkeyPatch) -> Played:
+    """The page's advice once the games of everyone in ``LOCKED`` have started."""
+    clubs = {nfl_team(1 + int(p) % 30) for p in LOCKED}
+    monkeypatch.setattr(WeekLines, "started", lambda self, team, now: team in clubs)
+    read = datetime(2026, 12, 27, tzinfo=UTC)
+    return lambda snapshot: league_advice(snapshot, read, WeekLines(games={}, read_at=read), read)
+
+
+def test_nobody_is_claimed_for_a_slot_a_played_starter_holds(played: Played) -> None:
+    # The RB and the QB are better than the ones who played, whose slots are taken.
+    assert played(_in_the_last_week(((900, 2, 24.0), (901, 1, 30.0)))).moves == ()
+
+
+def test_a_slot_still_open_this_week_gets_a_claim(played: Played) -> None:
+    advice = played(_in_the_last_week(((900, 2, 24.0), (902, 4, 12.0))))
+    # Only the TE's slot is open: 12 points for 9.
+    assert [(m.add.player_id, round(m.gain, 2)) for m in advice.moves] == [("902", 3.0)]
+
+
+def test_a_taken_slot_is_open_again_next_week(played: Played) -> None:
+    raw = _in_the_last_week(((900, 2, 24.0),)).model_dump(by_alias=True)
+    snapshot = EspnWaiverSnapshot.model_validate(raw | {"finalScoringPeriod": 17})
+    (move,) = played(snapshot).moves
+    # The RB (24 for 12) helps in week 17 alone, where a player counts for 0.92 of his game.
+    assert (move.add.player_id, round(move.gain, 2)) == ("900", 11.04)
+
+
+@pytest.mark.parametrize(
+    ("free", "claims"),
+    [((902, 3, 14.5), []), ((900, 2, 20.0), [("900", "101")])],
+    ids=["a WR who helps next week only", "a better RB"],
+)
+def test_no_claim_whose_drop_costs_more_than_it_adds(
+    monkeypatch: pytest.MonkeyPatch, free: tuple[int, int, float], claims: list[tuple[str, str]]
+) -> None:
+    """Two weeks left, and all but the first RB (14 points) have played, the spare RB (3)
+    too: he is the only one free to go. The WR adds 2.5 points next week and costs 14 now
+    and 11 then. The RB (20 for 14) is worth it in both weeks."""
+    clubs = {nfl_team(1 + i % 30) for i in (100, 102, 103, 104, 105, 106)}
+    monkeypatch.setattr(WeekLines, "started", lambda self, team, now: team in clubs)
+    raw = _full_league().model_dump(by_alias=True)
+    players = [p for p in raw["players"] if p["id"] < 900]
+    slots = {100: 0, 101: 2, 102: 2, 103: 4, 104: 4, 105: 6}
+    lineup = [{"playerId": p, "slotId": s, "locked": p != 101} for p, s in slots.items()]
+    change = {"players": [*players, _player(*free)], "lineup": lineup, "finalScoringPeriod": 17}
+    snapshot = EspnWaiverSnapshot.model_validate(raw | change)
+    read = datetime(2026, 12, 27, tzinfo=UTC)
+    advice = league_advice(snapshot, read, WeekLines(games={}, read_at=read), read)
+    assert [(m.add.player_id, m.drop and m.drop.player_id) for m in advice.moves] == claims
+
+
+def test_few_free_players_are_looked_at_when_none_is_worth_his_drop(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    looks = 0
+
+    def never(*_: object) -> bool:
+        nonlocal looks
+        looks += 1
+        return False
+
+    monkeypatch.setattr(bids, "_worth_its_drop", never)
+    raw = _full_league().model_dump(by_alias=True)
+    players = [p for p in raw["players"] if p["id"] < 900]
+    free = [_player(1000 + i, 2, 24.0) for i in range(100)]
+    snapshot = EspnWaiverSnapshot.model_validate(raw | {"players": [*players, *free]})
+    state = elimination_state(snapshot)
+    assert state is not None
+    assert guillotine_bids(snapshot, state) == ()
+    assert looks == bids.MOST_LOOKED_AT
+
+
 def test_the_page_knows_which_games_have_kicked_off(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(WeekLines, "started", lambda self, team, now: team is not None)
     read = datetime(2026, 12, 22, tzinfo=UTC)
-    advice = league_advice(_full_league(), read, WeekLines(games={}, read_at=read), read)
+    raw = _full_league().model_dump(by_alias=True)
+    raw["lineupSlotCounts"][20] += 1  # a spare spot: everyone held has played and is locked
+    snapshot = EspnWaiverSnapshot.model_validate(raw)
+    advice = league_advice(snapshot, read, WeekLines(games={}, read_at=read), read)
     assert advice.moves
-    assert all(m.from_next_week for m in advice.moves)
+    assert all(m.from_next_week and m.drop is None for m in advice.moves)
+
+
+def test_the_news_alert_names_the_move_the_page_lists() -> None:
+    """A starter is out and an IR spot is open. The usual moves would put him there; the
+    guillotine's bid drops someone, and the alert says the same."""
+    raw = _full_league().model_dump(by_alias=True)
+    for player in raw["players"]:
+        if player["id"] in (101, 102):  # both his starting backs
+            player |= {"injuryStatus": "OUT", "projected": 0.0}
+    snapshot = EspnWaiverSnapshot.model_validate(raw)
+    read = datetime(2026, 12, 22, tzinfo=UTC)
+    usual = espn_advice(snapshot, read)
+    assert any(a.replacement is not None and a.replacement.to_ir for a in usual.alerts)
+
+    advice = league_advice(snapshot, read)
+    move = next(m for m in advice.moves if m.add.position is Position.RB)
+    assert move.drop is not None
+    told = [a for a in advice.alerts if a.replacement is not None]
+    assert {a.player.player_id for a in told} == {"101", "102"}
+    assert all(a.replacement == move for a in told)
+
+
+def test_the_news_alert_names_no_pickup_when_the_page_lists_none_at_his_position() -> None:
+    raw = _full_league().model_dump(by_alias=True)
+    for player in raw["players"]:
+        if player["id"] == 101:
+            player |= {"injuryStatus": "OUT", "projected": 0.0}
+    advice = league_advice(
+        EspnWaiverSnapshot.model_validate(raw), datetime(2026, 12, 22, tzinfo=UTC)
+    )
+    (alert,) = following(advice.alerts, [m for m in advice.moves if m.add.position is Position.WR])
+    assert (alert.action, alert.replacement) == (AlertAction.SIT, None)
+    assert alert.points_at_stake == advice.alerts[0].points_at_stake
 
 
 def test_a_later_drop_never_counts_on_an_earlier_claim() -> None:
@@ -233,7 +369,7 @@ def test_the_only_player_at_a_position_goes_for_one_who_plays_it() -> None:
     snapshot = EspnWaiverSnapshot.model_validate(base | {"players": players})
     state = elimination_state(snapshot)
     assert state is not None
-    moves = late_bids(snapshot, state)
+    moves = guillotine_bids(snapshot, state)
     assert moves is not None
     assert moves[0].drop is not None
     assert moves[0].add.player_id == "902"
@@ -253,7 +389,7 @@ def _bids(
 ) -> list[tuple[str, int | None]]:
     state = elimination_state(snapshot)
     assert state is not None
-    moves = late_bids(snapshot, state, statuses=statuses)
+    moves = guillotine_bids(snapshot, state, statuses=statuses)
     assert moves is not None
     read = datetime(2026, 12, 22, tzinfo=UTC)
     assert league_advice(snapshot, read, statuses=statuses).moves == moves
@@ -381,8 +517,8 @@ def test_a_regular_whose_club_has_its_seed_counts_for_less_in_week_18() -> None:
     club = next(p for p in snapshot.players if p.id == 900).pro_team_id
     team = nfl_team(club)
     assert team is not None
-    full = late_bids(snapshot, state)
-    rested = late_bids(snapshot, state, settled=frozenset({team}))
+    full = guillotine_bids(snapshot, state)
+    rested = guillotine_bids(snapshot, state, settled=frozenset({team}))
     assert full is not None
     assert rested is not None
     # One week left. The RB adds 12 points (24 for 12): $100. Rested, he is worth 6.72,
@@ -399,11 +535,11 @@ def test_resting_changes_week_18_only_and_leaves_backups_alone() -> None:
     for player in raw["players"]:
         player["seasonPerGame"] = 5.0
     weak = EspnWaiverSnapshot.model_validate(raw)
-    strong = late_bids(_full_league(), state, settled=everyone)
+    strong = guillotine_bids(_full_league(), state, settled=everyone)
     assert strong is not None
     # Week 16: two weeks still count in full, the third at 28%.
     assert strong[0].gain == pytest.approx(12 * 2.28)
-    assert late_bids(weak, state, settled=everyone) == late_bids(weak, state)
+    assert guillotine_bids(weak, state, settled=everyone) == guillotine_bids(weak, state)
 
 
 def test_a_regular_is_ten_points_a_game_at_a_position_that_rests() -> None:
@@ -497,7 +633,7 @@ def test_late_kicker_values_keep_sleepers_numbers(monkeypatch: pytest.MonkeyPatc
         read = datetime.now(UTC)
         store.put(
             "me", "1", 2026, league_advice(snapshot, read), read,
-            snapshot=snapshot, sleeper={900: 12.0},
+            snapshot=snapshot, inputs=replace(NOTHING, sleeper={900: 12.0}),
         )  # fmt: skip
         asyncio.run(waiver_api._with_late_values(app, "me", "1", _Seeds()))
     assert given == [{900: 12.0}]
@@ -521,9 +657,97 @@ def test_new_seeds_keep_the_kicker_values_already_had(monkeypatch: pytest.Monkey
         read = datetime.now(UTC)
         store.put(
             "me", "1", 2026, league_advice(snapshot, read), read,
-            snapshot=snapshot, corrected={"5": 3.0},
+            snapshot=snapshot, inputs=replace(NOTHING, corrected={"5": 3.0}),
         )  # fmt: skip
         lines = _Seeds()
         lines.known = frozenset({club})
         asyncio.run(waiver_api._with_late_values(app, "me", "1", lines))
     assert given == [{"5": 3.0}]
+
+
+def test_twelve_and_eighteen_teams_bid_a_quarter_of_what_is_left_over_four_weeks() -> None:
+    for teams in (12, 18):
+        # Week 3 of 18: the rule counts only this week and the next three.
+        snapshot = _full_league(teams=teams, period=3)
+        state = elimination_state(snapshot)
+        assert state is not None
+        assert len(state.alive) == teams
+        moves = guillotine_bids(snapshot, state)
+        assert moves is not None
+        assert [m.bid for m in moves] == [100, 75, 56]  # a quarter of $400, $300, $225
+        assert [m.weeks_left for m in moves] == [4, 4, 4]
+        assert [m.add.player_id for m in moves] == ["900", "901", "902"]
+
+
+def test_a_small_gain_early_is_a_dollar() -> None:
+    snapshot = _snapshot(teams=12, free=((9000, 3, 13.0),), period=3)
+    state = elimination_state(snapshot)
+    assert state is not None
+    moves = guillotine_bids(snapshot, state)
+    assert moves is not None
+    assert [m.bid for m in moves] == [1]
+
+
+def test_early_weeks_count_four_weeks_and_the_end_of_the_season_caps_them() -> None:
+    view = _random_view(random.Random(3))  # noqa: S311
+    long = replace(view, week=3, remaining=tuple(range(3, 19)))
+    assert horizon(long, 7).remaining == (3, 4, 5, 6)
+    assert horizon(long, 6) is long
+    assert horizon(long, None) is long
+    assert horizon(long, 2) is long
+    near_end = replace(view, week=16, remaining=(16, 17, 18))
+    assert horizon(near_end, 12).remaining == (16, 17, 18)
+
+
+def test_a_player_who_only_helps_after_four_weeks_is_not_bid_on_early() -> None:
+    names = ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX"]
+    worth = {str(i): 10.0 for i in range(8)}
+    positions = {str(i): Position.RB for i in range(8)}
+    worth["99"] = 30.0
+    positions["99"] = Position.RB
+
+    class Late(_Fixed):
+        def outlook(self, player_id: str, week: int, now: int) -> float:
+            return self.worth[player_id] if player_id != "99" or week >= 7 else 0.0
+
+    view = SeatView(
+        week=3,
+        remaining=tuple(range(3, 19)),
+        roster=frozenset(str(i) for i in range(7)),
+        free=frozenset({"7", "99"}),
+        budget=100,
+        roster_cap=9,
+        seats=lineup_seats(names),
+        positions=positions,
+        knowledge=Late(worth),
+    )
+    early = simple_claims(view, teams_left=12)
+    assert all(c.add != "99" for c in early)
+    assert "99" in [c.add for c in simple_claims(view, teams_left=6)]
+
+
+def test_every_answer_with_two_to_six_teams_is_the_old_one() -> None:
+    rng = random.Random(7)  # noqa: S311
+    for _ in range(60):
+        view = _random_view(rng)
+        for teams in range(2, 7):
+            assert simple_claims(view, teams_left=teams) == simple_claims(view)
+    for teams in range(2, 7):
+        snapshot = _full_league(teams=teams)
+        state = elimination_state(snapshot)
+        assert state is not None
+        moves = guillotine_bids(snapshot, state)
+        assert moves is not None
+        assert [m.weeks_left for m in moves] == [3, 3, 3]  # weeks 16 to 18, as before
+
+
+def test_an_eighteen_team_league_answers_in_two_seconds() -> None:
+    snapshot = _full_league(teams=18, period=3)
+    state = elimination_state(snapshot)
+    assert state is not None
+    best = float("inf")
+    for _ in range(3):  # the best of three, so a busy CI machine does not fail it
+        start = time.monotonic()
+        assert guillotine_bids(snapshot, state) is not None
+        best = min(best, time.monotonic() - start)
+    assert best < 2.0

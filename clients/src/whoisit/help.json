@@ -1,0 +1,8 @@
+{
+  "name": "Who is it?",
+  "href": "/app/who-is-it/",
+  "answers": "A daily guessing game about players with great fantasy seasons.",
+  "read": "You start with his best season. Each wrong guess shows four things about it and gives one more clue.",
+  "source": "NFL game records since 1999, in half-PPR points.",
+  "limits": "Your results stay in this browser."
+}

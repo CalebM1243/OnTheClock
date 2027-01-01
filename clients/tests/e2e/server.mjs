@@ -8,6 +8,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { createServer } from "node:http";
 import { extname, join } from "node:path";
 
+import { themeInitHash } from "../../scripts/theme-init-plugin.mjs";
+
 /** One websocket text frame, server to client (never masked). */
 function frame(text) {
     const data = Buffer.from(text);
@@ -60,13 +62,22 @@ const TYPES = {
     ".css": "text/css; charset=utf-8",
     ".svg": "image/svg+xml",
     ".png": "image/png",
+    ".mp4": "video/mp4",
+    ".woff2": "font/woff2",
     ".json": "application/json",
+    ".webmanifest": "application/manifest+json",
 };
 
 const DASHBOARD_CSP =
-    "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; " +
-    "style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
+    `default-src 'none'; script-src 'self' '${themeInitHash()}'; connect-src 'self'; img-src 'self' data: https://a.espncdn.com https://g.espncdn.com https://sleepercdn.com; media-src 'self'; ` +
+    "style-src 'unsafe-inline'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; " +
     "manifest-src 'self'; worker-src 'self'";
+
+/** The draft page's alone (`askSleeper`): it reads a followed draft from Sleeper. */
+const DRAFT_PAGE_CSP = DASHBOARD_CSP.replace(
+    "connect-src 'self'",
+    "connect-src 'self' https://api.sleeper.app",
+);
 
 /** Every file under `folder`, by the path it is served at. Read once, up front, so
  * a request can only ever name one of them. */
@@ -89,31 +100,40 @@ function filesIn(folder, prefix = "/") {
 
 /**
  * @param {unknown[]} recorded the messages every hello is answered with
- * @param {{ staticDir?: string, stats?: { body: unknown, token: string }, strategies?: { body: unknown, token: string }, mine?: { body: unknown, token: string }, access?: { token: string, account: string }, refuseChannel?: boolean }} [options]
+ * @param {{ askSleeper?: boolean, staticDir?: string, stats?: { body: unknown, token: string }, strategies?: { body: unknown, token: string }, mine?: { body: unknown, token: string }, access?: { token: string, account: string }, refuseChannel?: boolean, me?: Record<string, unknown> }} [options]
  *   `stats`: answer `GET /api/v1/stats` with `body` to a caller with `token`, 401 else
  *   `strategies`: the same for `GET /api/v1/strategies`
  *   `access`: answer `GET /api/v1/access` (the settings page's key check) as the
  *   backend does (api/access.py): `account` to a caller with `token`, 401 else
  *   `mine`: the same as `stats` for `GET /api/v1/espn/feeds/mine`
+ *   `me`: what `GET /auth/me` answers (a server without Google sign-in by default)
+ *   `askSleeper`: the draft page gets the backend's policy for it, which allows Sleeper's
+ *   API (the test must answer those requests itself); without it the browser refuses them
  *   `refuseChannel`: drop every websocket as soon as it opens (a broken server)
  * @returns the server (not yet listening), the hellos it has been sent, what
- *   clients said after their hello, and the Sleeper feeds posted to it
+ *   clients said after their hello, the Sleeper feeds posted to it, `push(messages)` (one or
+ *   a list) to every open channel, and `dropChannels()`, which loses the connection for good
  */
 export function standInServer(recorded, options = {}) {
     const files = options.staticDir ? filesIn(options.staticDir) : new Map();
     const hellos = [];
     const said = [];
     const feeds = [];
+    const channels = new Set();
+    let cut = false;
     const server = createServer((request, response) => {
         const path = new URL(request.url ?? "/", "http://stand-in").pathname;
-        const file = files.get(path === "/" ? "/index.html" : path);
+        const name = path === "/" ? "/index.html" : path;
+        const file = files.get(name);
+        const draftPage =
+            options.askSleeper === true && ["/index.html", "/host/index.html"].includes(name);
         if (file !== undefined) {
             // The backend's CSP for the dashboard (api/web.py), so a page that breaks it
             // fails here as it would on the server.
             response.writeHead(200, {
                 "content-type": file.type,
                 "cache-control": "no-store",
-                "content-security-policy": DASHBOARD_CSP,
+                "content-security-policy": draftPage ? DRAFT_PAGE_CSP : DASHBOARD_CSP,
             });
             response.end(file.body);
             return;
@@ -121,13 +141,62 @@ export function standInServer(recorded, options = {}) {
         if (path === "/auth/me") {
             // A server without Google sign-in, as the backend says it (api/auth.py).
             response.writeHead(200, { "content-type": "application/json" });
-            response.end(JSON.stringify({ signedIn: false, google: false }));
+            response.end(JSON.stringify(options.me ?? { signedIn: false, google: false }));
+            return;
+        }
+        if (path === "/api/v1/account/draft-reading") {
+            // The "Get ready" line on the Draft page (issue #1358): no draft room read yet.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ espn: null, sleeper: null }));
             return;
         }
         if (path === "/api/v1/board/notes") {
             // The person's prep-board notes (api/board.py): one tag, for the panel's badge.
             response.writeHead(200, { "content-type": "application/json" });
             response.end(JSON.stringify(options.notes ?? []));
+            return;
+        }
+        if (path === "/api/v1/board/notes/order") {
+            // The order they put their list in: none.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ players: [] }));
+            return;
+        }
+        if (path === "/api/v1/board/since") {
+            // "Since you last looked" (issue #2708): the season runs, so no card.
+            response.writeHead(200, { "content-type": "application/json" });
+            const since = { since: "2027-09-01", off: true, hasList: false, players: [] };
+            response.end(JSON.stringify(since));
+            return;
+        }
+        if (path === "/api/v1/nfl/byes") {
+            // Read as a draft opens (api/nfl_byes.py): none are known here.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ season: null, byes: {} }));
+            return;
+        }
+        if (path.startsWith("/api/v1/plans/")) {
+            // The person's draft plan (api/plan.py), read as a draft opens: they have none.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ rounds: [] }));
+            return;
+        }
+        if (path.startsWith("/api/v1/mate-notes/")) {
+            // The person's notes on leaguemates (api/mates.py): they have none.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ notes: [], questions: [] }));
+            return;
+        }
+        if (path === "/api/v1/rewind") {
+            // The seasons ready to replay (api/rewind.py): one, so the menu keeps its link.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify(["2025"]));
+            return;
+        }
+        if (path === "/api/v1/espn/leagues" || path === "/api/v1/practice/espn-leagues") {
+            // The Draft page asks for both (#2377): this account has no ESPN league.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end("[]");
             return;
         }
         const showcase =
@@ -167,10 +236,12 @@ export function standInServer(recorded, options = {}) {
         response.end("{}");
     });
     server.on("upgrade", (request, socket) => {
-        if (options.refuseChannel) {
+        if (options.refuseChannel || cut) {
             socket.destroy();
             return;
         }
+        channels.add(socket);
+        socket.on("close", () => channels.delete(socket));
         const accept = createHash("sha1")
             .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
             .digest("base64");
@@ -196,5 +267,16 @@ export function standInServer(recorded, options = {}) {
             }
         });
     });
-    return { server, hellos, said, feeds };
+    /** Cut every open channel and refuse new ones: the connection is lost. */
+    const dropChannels = () => {
+        cut = true;
+        for (const socket of channels) socket.destroy();
+    };
+    /** Send more of what the backend says to every open channel. */
+    const push = (messages) => {
+        for (const socket of channels) {
+            for (const message of [messages].flat()) socket.write(frame(JSON.stringify(message)));
+        }
+    };
+    return { server, hellos, said, feeds, dropChannels, push };
 }

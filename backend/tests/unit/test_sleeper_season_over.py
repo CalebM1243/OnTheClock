@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from ontheclock.waivers.season_end import season_over_text, sleeper_over
@@ -62,3 +64,31 @@ def test_guillotine_and_playoff_less_leagues_are_never_called_over(
     with _api() as api:
         answer = api.get(ROUTE, params={"user": "me_user"})
     assert "season ended" not in answer.text
+
+
+# ---------------------------------------------------------------- finished_week
+
+
+@pytest.mark.parametrize(
+    ("settings", "state", "expected"),
+    [
+        ({}, {"season": "2026", "season_type": "pre", "week": 1}, 0),
+        ({}, {"season": "2026", "season_type": "regular", "week": 1}, 0),
+        ({}, {"season": "2026", "season_type": "regular", "week": 2}, 1),
+        ({}, {"season": "2026", "season_type": "regular", "week": 0}, 0),
+        ({"last_scored_leg": 9}, {"season": "2026", "season_type": "regular", "week": 10}, 9),
+        ({"last_scored_leg": 4}, {"season": "2026", "season_type": "regular", "week": 2}, 1),
+        ({}, {"season": "2026", "season_type": "post", "week": 1}, 18),
+        ({}, {"season": "2026", "season_type": "off", "week": 1}, 18),
+        ({"last_scored_leg": 17}, {"season": "2027", "season_type": "pre", "week": 1}, 17),
+        ({"last_scored_leg": 17}, {"season": "2025", "season_type": "regular", "week": 9}, 0),
+        ({}, {"season": "2026", "season_type": "regular", "week": "2"}, 18),
+        ({}, {"season": "2026", "season_type": "regular", "week": True}, 18),
+        ({}, {"season": "soon", "season_type": "pre", "week": 1}, 18),
+    ],
+)
+def test_finished_week(settings: dict[str, Any], state: dict[str, Any], expected: int) -> None:
+    from ontheclock.adapters.sleeper.seasons import finished_week
+
+    league = {"season": "2026", "settings": settings}
+    assert finished_week(league, state, max_week=18) == expected

@@ -133,7 +133,7 @@ export async function standInSleeper(spec, { breakage = "", log = () => {} } = {
     }
 
     async function install(context) {
-        // Nothing leaves the machine: Sleeper's other addresses and OnTheClock's own
+        // Nothing leaves the machine: Sleeper's other addresses and Handcuff's own
         // server (the extension's default before it is set up) get no answer. Routes
         // added later win, so the stand-in's own come after these.
         await context.route(/^https:\/\/([a-z0-9-]+\.)*sleeper\.(com|app)\//, (route) =>

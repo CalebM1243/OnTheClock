@@ -13,8 +13,10 @@ column names, and pick one with :func:`newest_complete`.
 
 **Terms.** The DynastyProcess repository is GPL-3; the rankings in it are FantasyPros'
 data, for personal, non-commercial use only (with attribution). So nothing reads them
-unless the server is told to (``ONTHECLOCK_ADVICE_CONSENSUS``), and that must stay off
-in any public or paid release until a licence is in place (issue #222).
+unless the server is told to (``ONTHECLOCK_ADVICE_CONSENSUS``): ``owner`` mixes them for
+the operator's own account only, and ``all`` (everyone) is refused while sign-up is open
+and must stay off in any public or paid release until a licence is in place (issues #222,
+#1111).
 
 Nothing here trusts the files: sizes are capped, rows that don't parse are skipped, and a
 file without a usable table raises :class:`ValueError` for the caller to fall back on.

@@ -22,6 +22,8 @@ from collections import Counter
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
+
 from ontheclock.prediction.auction_export import export_auctions, summary
 from ontheclock.prediction.corpus import read_drafts, shard_files
 from ontheclock.prediction.dataset import (
@@ -34,7 +36,8 @@ from ontheclock.prediction.dataset import (
 from ontheclock.prediction.evaluate import EvalConfig
 from ontheclock.prediction.formats import FormatCheckConfig, rounds_bucket, run_format_check
 from ontheclock.prediction.history_check import HistoryCheckConfig, run_history_check
-from ontheclock.prediction.models import LogitMixture, load_model
+from ontheclock.prediction.leans import LeanWeights
+from ontheclock.prediction.models import LogitMixture, load_model, save_model
 from ontheclock.prediction.pipeline import (
     MAX_WORKERS,
     PipelineConfig,
@@ -293,6 +296,21 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     history.add_argument("--out", type=Path, help="write the numbers to this JSON file")
     history.add_argument("--seed", type=int, default=0)
 
+    leans = commands.add_parser(
+        "leans",
+        help="write own-guys weights into a model folder's archetypes.json, or take them out",
+    )
+    leans.add_argument("--models", type=Path, required=True, help="folder with archetypes.json")
+    switch = leans.add_mutually_exclusive_group(required=True)
+    switch.add_argument(
+        "--weights",
+        type=float,
+        nargs=3,
+        metavar=("TAKEN", "PASSED", "CLUB"),
+        help="turn them on with these weights",
+    )
+    switch.add_argument("--off", action="store_true", help="take the weights out again")
+
     demo = commands.add_parser("demo", help="run the pipeline on synthetic drafts")
     demo.add_argument("--drafts", type=_positive, default=120)
     _add_pipeline_options(demo)
@@ -480,6 +498,30 @@ def _history(args: argparse.Namespace) -> None:
         print(f"wrote {args.out}")
 
 
+def _leans(args: argparse.Namespace) -> int:
+    """Set or clear the own-guys weights of a model folder (a copy of the file is kept
+    next to it as ``archetypes.json.before-leans`` the first time)."""
+    path = args.models / "archetypes.json"
+    if not path.is_file():
+        raise SystemExit(f"no archetypes.json in {args.models}")
+    model = load_model(path)
+    if not isinstance(model, LogitMixture):
+        raise SystemExit("this model has no draft styles to carry the weights")
+    try:
+        weights = None if args.off else LeanWeights(np.asarray(args.weights, dtype=np.float64))
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from None
+    backup = path.with_name(path.name + ".before-leans")
+    if not backup.exists():
+        backup.write_bytes(path.read_bytes())
+    # Write beside the file and rename, so a crash leaves the live model whole.
+    staged = path.with_name(path.name + ".tmp")
+    save_model(replace(model, leans=weights), staged)
+    staged.replace(path)
+    print("own-guys weights off" if weights is None else f"own-guys weights {weights.weights}")
+    return 0
+
+
 def run(args: argparse.Namespace) -> int:
     if args.command == "auctions":
         return _auctions(args.corpus, args.out)
@@ -489,6 +531,8 @@ def run(args: argparse.Namespace) -> int:
     if args.command == "history":
         _history(args)
         return 0
+    if args.command == "leans":
+        return _leans(args)
     if args.command == "formats":
         _require_corpus(args.corpus)
         try:

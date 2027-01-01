@@ -1,0 +1,8 @@
+{
+  "name": "How offenses play",
+  "href": "/app/offenses/",
+  "answers": "How each NFL offense moves the ball.",
+  "read": "Plays a game, pace, pass share and points, with each team's share among its players.",
+  "source": "The NFL's play-by-play records, counted each night.",
+  "limits": "A few games can say little about how a team will play next."
+}

@@ -74,6 +74,11 @@ class SeasonStats:
     def week_points(self, week: int) -> Mapping[str, float]:
         return self.points[week - 1] if 1 <= week <= self.weeks else {}
 
+    def shown_points(self, week: int) -> Mapping[str, float]:
+        """:meth:`week_points` as a page shows them. The same here; see
+        :class:`~ontheclock.waivers.shown.ShownStats`."""
+        return self.week_points(week)
+
     def is_active(self, player_id: str, week: int) -> bool:
         """Whether the player was on the gameday active list for ``week`` (not whether
         he got snaps: an active backup who never saw the field still counts)."""

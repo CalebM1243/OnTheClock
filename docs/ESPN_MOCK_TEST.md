@@ -26,7 +26,7 @@ Every night at 09:17 UTC (3:17 AM Central in winter), a GitHub runner:
 | `Clock:` | on our turn the panel did not say "You're on the clock" within 20 s |
 | `Advice:` | on our turn the panel showed no best pick within 20 s |
 | `Roster:` | our team on ESPN's board differs from our team on our board |
-| `Panel:` | the panel never appeared, or says the server is busy, can't read the league, or to sign in |
+| `Panel:` | the panel never appeared, or says the server is busy, can't read the league, or to sign in; when it never appeared, a rehearsal's log also shows what the page, the extension and the server said |
 | `Server:` | no line from ESPN's room reached our server (the extension never started a feed) |
 | `Room:` | ESPN's lobby, waiting room or board could not be read: **ESPN changed its page**, or the test's reader needs updating (`clients/tests/espn-live/espn-page.mjs` holds every selector) |
 | `Account:` | the test account is signed out: renew its cookies (below) |

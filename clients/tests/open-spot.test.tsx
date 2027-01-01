@@ -73,6 +73,19 @@ describe("openSpots", () => {
   });
 });
 
+describe("the level option follows the toss-up line of the kind of answer", () => {
+  const opts = [best, option({ name: "Level WR", position: "WR", behindBest: 2.5 })];
+  it("is 1 point for a quick answer and 3 for the whole-draft check's", () => {
+    expect(openSpots(best, opts, { WR: 1 }, 1, false)?.rival).toBeNull();
+    expect(openSpots(best, opts, { WR: 1 }, 1, true)?.rival).toEqual({
+      name: "Level WR",
+      position: "WR",
+    });
+    const far = [best, option({ name: "Far WR", position: "WR", behindBest: 3.1 })];
+    expect(openSpots(best, far, { WR: 1 }, 1, true)?.rival).toBeNull();
+  });
+});
+
 describe("openSpotReason", () => {
   it("words one, two and three positions, and a level option", () => {
     expect(openSpotReason({ positions: ["WR"], rival: null })).toBe(
@@ -117,11 +130,10 @@ const reasons = (view: PanelView) => view.advice.best?.reasons ?? [];
 describe("on the card", () => {
   it("adds the reason, and it takes the place of the 'points ahead' one", () => {
     const view = buildView(late({ open: { WR: 1, BN: 3 }, have: 14 }), 7, NOW);
-    expect(reasons(view)).toHaveLength(3);
     expect(reasons(view)).toContain(
       "WR is still open, but no WR left helps your team more than this pick.",
     );
-    expect(reasons(view).some((line) => line.includes("ahead of the next option"))).toBe(false);
+    expect(reasons(view).some((line) => line.includes("points ahead of "))).toBe(false);
   });
 
   it("is not there early in the draft, for a starter, or with a full lineup", () => {

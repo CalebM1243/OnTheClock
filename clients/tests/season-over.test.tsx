@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { Lineup } from "../src/league/Lineup";
 import { TradeAnalyzer } from "../src/league/TradeAnalyzer";
-import { LINEUP_409, loadLineup } from "../src/league/lineup-load";
+import { loadLineup } from "../src/league/lineup-load";
 import { ESPN_REOPEN, loadAdvice, loadEspnAdvice, type LeagueFetch } from "../src/league/load";
 import { SEASON_OVER_START, seasonOverOf, seasonOverSentence } from "../src/league/season-over";
 import { loadTradeLeague } from "../src/league/trade-load";
@@ -15,7 +15,7 @@ afterEach(cleanup);
 const SERVER = "https://ontheclock.example";
 const TOKEN = "league-token-0123456789";
 const LEAGUE = "1180208371531350016";
-const OVER = "This league's season ended after week 17. The look-back tabs still work.";
+const OVER = "This league's season ended after week 17. The pages under More still work.";
 const REGULAR = "Waiver advice is for leagues in the regular season.";
 
 const answer = (status: number, body: unknown = {}) => ({
@@ -67,7 +67,7 @@ describe("the loaders", () => {
       LEAGUE,
       "me",
     );
-    expect(sleeper).toEqual({ kind: "problem", message: LINEUP_409 });
+    expect(sleeper).toEqual({ kind: "stale", message: REGULAR });
     const espn = await loadLineup(server(409, {}), SERVER, TOKEN, "espn", LEAGUE, null);
     expect(espn).toEqual({ kind: "stale", message: ESPN_REOPEN });
   });
@@ -86,7 +86,7 @@ describe("the loaders", () => {
     });
     const other = server(409, { detail: REGULAR });
     expect(await loadAdvice(other, SERVER, TOKEN, LEAGUE, "me")).toEqual({
-      kind: "problem",
+      kind: "stale",
       message: REGULAR,
     });
     expect(await loadEspnAdvice(other, SERVER, TOKEN, LEAGUE)).toEqual({
@@ -109,7 +109,7 @@ describe("the loaders", () => {
       const other = await loadTradeLeague(server(409, {}), SERVER, TOKEN, p, LEAGUE, null);
       expect(other).toEqual({
         kind: "problem",
-        message: "Trades are analyzed during the regular season.",
+        message: "This isn't ready yet. Try again soon.",
       });
     }
   });

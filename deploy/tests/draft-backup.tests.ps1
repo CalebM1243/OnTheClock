@@ -63,12 +63,24 @@ function Test-Gone {
     # No stand-in server from any run is still alive (given a few seconds to go).
     $pidFile = Join-Path $out "pids.txt"
     if (-not (Test-Path $pidFile)) { return $true }
-    $ids = @(Get-Content $pidFile | Where-Object { $_ } | ForEach-Object { [int]$_ })
+    $servers = @(Get-Content $pidFile | Where-Object { $_ } | ForEach-Object {
+        $id, $wrote = $_ -split " "
+        [pscustomobject]@{ Id = [int]$id; Wrote = [DateTimeOffset]::FromUnixTimeMilliseconds([long]$wrote).UtcDateTime }
+    })
     for ($i = 0; $i -lt 40; $i++) {
-        $alive = @($ids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+        $alive = @($servers | ForEach-Object {
+            $server = $_
+            # A process that started after the server wrote its line only has its old number;
+            # one whose start can't be read is the system's, not ours.
+            Get-Process -Id $server.Id -ErrorAction SilentlyContinue | Where-Object {
+                try { $_.StartTime.ToUniversalTime() -le $server.Wrote.AddSeconds(1) } catch { $false }
+            }
+        })
         if ($alive.Count -eq 0) { return $true }
         Start-Sleep -Milliseconds 250
     }
+    # Which ones, or a failure says nothing about its cause.
+    $alive | ForEach-Object { Write-Host "     still running: $($_.ProcessName) (process $($_.Id))" }
     return $false
 }
 

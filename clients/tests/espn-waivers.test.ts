@@ -26,6 +26,7 @@ import {
   LeagueReader,
   REFRESH_MS,
   sendSnapshot,
+  WAIVERS_LAST_SEASON,
   snapshotMessage,
   type ReaderFetch,
   type SnapshotMessage,
@@ -94,7 +95,7 @@ const LEAGUE = {
   scoringPeriodId: 14,
   members: [{ id: ME, displayName: "secret" }],
   settings: {
-    name: "Secret league name",
+    name: "Sunday League",
     acquisitionSettings: { isUsingAcquisitionBudget: true, acquisitionBudget: 1000 },
     rosterSettings: { lineupSlotCounts: { "0": 1, "2": 2, "20": 6, "21": 1, x: 3 } },
     scheduleSettings: { matchupPeriodCount: 14, playoffTeamCount: 6 },
@@ -167,6 +168,20 @@ describe("ESPN league pages", () => {
     if (!("snapshot" in answer)) throw new Error(answer.problem);
     const flags = new Map(answer.snapshot.players.map((p) => [p.id, p.rosterLocked]));
     expect([flags.get(1), flags.get(2), flags.get(11)]).toEqual([true, undefined, undefined]);
+  });
+
+  it.each([
+    ["  Sunday League  ", "Sunday League"],
+    ["\u{1F3C8}".repeat(101), "\u{1F3C8}".repeat(100)],
+    ["   ", undefined],
+    [7, undefined],
+    [undefined, undefined],
+  ])("sends the league's own name, trimmed and cut at 100 characters (%#)", (given, sent) => {
+    const settings = { ...LEAGUE.settings, name: given };
+    const answer = waiverSnapshot({ ...LEAGUE, settings }, null, 3, 2026);
+    if (!("snapshot" in answer)) throw new Error(answer.problem);
+    expect(answer.snapshot.name).toBe(sent);
+    expect("name" in answer.snapshot).toBe(sent !== undefined);
   });
 
   it("sends the league's scoring rules, leaving out what isn't one", () => {
@@ -400,6 +415,7 @@ describe("ESPN league pages", () => {
       seasonProjected: null,
       seasonPerGame: null,
     });
+    expect(snap.name).toBe("Sunday League");
     const text = JSON.stringify(snap);
     for (const secret of ["secret", "Secret", "streak", ME, OTHER, "percentOwned", "1797"]) {
       expect(text).not.toContain(secret);
@@ -667,6 +683,15 @@ describe("the worker's side", () => {
     ).toContain("422");
   });
 
+  it("says it was last season's page when the server answers about a newer one", async () => {
+    const server = { ok: true, url: "https://s.test", token: "t" } as const;
+    const answering = (season: number | null) => () =>
+      Promise.resolve({ status: 200, json: () => Promise.resolve({ season }) });
+    expect(await sendSnapshot(server, message, answering(2027))).toBe(WAIVERS_LAST_SEASON);
+    expect(await sendSnapshot(server, message, answering(2026))).toBe(WAIVERS_SENT);
+    expect(await sendSnapshot(server, message, answering(null))).toBe(WAIVERS_SENT);
+  });
+
   it("reads the trade deadline, and none from a missing or odd value", () => {
     const at = 1_796_230_800_000;
     expect(tradeDeadline({ tradeSettings: { deadlineDate: at } })).toBe(at);
@@ -724,8 +749,16 @@ describe("this matchup, for the Lineup tab", () => {
   };
 
   it("names the other team and the matchup's length", () => {
-    expect(matchupOf(league, schedule, 3)).toEqual({ opponentTeamId: 5, matchupWeeks: 2 });
-    expect(matchupOf(league, schedule, 5)).toEqual({ opponentTeamId: 3, matchupWeeks: 2 });
+    expect(matchupOf(league, schedule, 3)).toEqual({
+      opponentTeamId: 5,
+      matchupWeeks: 2,
+      games: [[5, 3]],
+    });
+    expect(matchupOf(league, schedule, 5)).toEqual({
+      opponentTeamId: 3,
+      matchupWeeks: 2,
+      games: [[5, 3]],
+    });
   });
 
   it("says nothing it cannot read", () => {

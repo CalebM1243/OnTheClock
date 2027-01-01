@@ -15,6 +15,7 @@ from ontheclock.adapters.errors import (
     PlatformUnavailableError,
     UnexpectedPayloadError,
 )
+from ontheclock.adapters.sleeper.projections import SleeperStatRow
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.lineups.sleeper import LineupService
 from ontheclock.trades.sleeper import TradeService
@@ -311,6 +312,7 @@ class _Store:
 
 def test_warm_up_reads_once_in_the_regular_season_and_pages_then_read_nothing_new() -> None:
     client = _Client()
+    client.rows = [SleeperStatRow.model_validate(row) for row in ROWS]
     service = _service(client)
     store = _Store()
     service._weekly = store  # type: ignore[assignment]

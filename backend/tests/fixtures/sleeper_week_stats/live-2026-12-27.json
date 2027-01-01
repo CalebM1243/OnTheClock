@@ -1,0 +1,426 @@
+[
+ {
+  "player_id": "12641",
+  "team": "WAS",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "13121",
+  "team": "MIN",
+  "position": "TE",
+  "stats": {}
+ },
+ {
+  "player_id": "13301",
+  "team": "WAS",
+  "position": "WR",
+  "stats": {
+   "pts_ppr": 9.9,
+   "rec": 3.0,
+   "rec_tgt": 3.0,
+   "rec_yd": 69.0
+  }
+ },
+ {
+  "player_id": "13963",
+  "team": "WAS",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "2078",
+  "team": "MIN",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "4219",
+  "team": "WAS",
+  "position": "RB",
+  "stats": {}
+ },
+ {
+  "player_id": "6931",
+  "team": "MIN",
+  "position": "RB",
+  "stats": {}
+ },
+ {
+  "player_id": "7716",
+  "team": "WAS",
+  "position": "TE",
+  "stats": {}
+ },
+ {
+  "player_id": "8136",
+  "team": "WAS",
+  "position": "RB",
+  "stats": {
+   "rec_tgt": 1.0
+  }
+ },
+ {
+  "player_id": "MIN",
+  "team": "MIN",
+  "position": "DEF",
+  "stats": {
+   "sack": 2.0,
+   "pts_allow": 10.0,
+   "pts_ppr": 8.0
+  }
+ },
+ {
+  "player_id": "WAS",
+  "team": "WAS",
+  "position": "DEF",
+  "stats": {
+   "pts_allow": 10.0,
+   "pts_ppr": 5.0
+  }
+ },
+ {
+  "player_id": "11792",
+  "team": "MIN",
+  "position": "K",
+  "stats": {
+   "fga": 1.0,
+   "fgm": 1.0,
+   "pts_ppr": 6.0,
+   "xpa": 1.0,
+   "xpm": 1.0
+  }
+ },
+ {
+  "player_id": "11942",
+  "team": "WAS",
+  "position": "TE",
+  "stats": {}
+ },
+ {
+  "player_id": "13312",
+  "team": "MIN",
+  "position": "TE",
+  "stats": {}
+ },
+ {
+  "player_id": "4199",
+  "team": "MIN",
+  "position": "RB",
+  "stats": {
+   "rec": 2.0,
+   "rush_att": 11.0,
+   "rush_yd": 65.0,
+   "rec_tgt": 2.0,
+   "pts_ppr": 10.1,
+   "rec_yd": 16.0
+  }
+ },
+ {
+  "player_id": "4663",
+  "team": "WAS",
+  "position": "RB",
+  "stats": {
+   "pts_ppr": 3.5,
+   "rec": 1.0,
+   "rec_tgt": 2.0,
+   "rec_yd": 16.0,
+   "rush_att": 4.0,
+   "rush_yd": 9.0
+  }
+ },
+ {
+  "player_id": "5973",
+  "team": "MIN",
+  "position": "TE",
+  "stats": {}
+ },
+ {
+  "player_id": "7039",
+  "team": "MIN",
+  "position": "WR",
+  "stats": {
+   "pts_ppr": 1.8,
+   "rec": 1.0,
+   "rec_tgt": 1.0,
+   "rec_yd": 8.0
+  }
+ },
+ {
+  "player_id": "11210",
+  "team": "WAS",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "1166",
+  "team": "MIN",
+  "position": "QB",
+  "stats": {
+   "rush_td": 1.0,
+   "pass_att": 18.0,
+   "rush_att": 1.0,
+   "pass_cmp": 14.0,
+   "pass_yd": 97.0,
+   "rush_yd": 1.0,
+   "pts_ppr": 9.98
+  }
+ },
+ {
+  "player_id": "12496",
+  "team": "MIN",
+  "position": "WR",
+  "stats": {
+   "pts_ppr": 1.2,
+   "rec": 1.0,
+   "rec_tgt": 1.0,
+   "rec_yd": 2.0
+  }
+ },
+ {
+  "player_id": "12533",
+  "team": "WAS",
+  "position": "RB",
+  "stats": {
+   "rush_td": 1.0,
+   "rec": 1.0,
+   "rush_att": 13.0,
+   "rush_yd": 78.0,
+   "rec_tgt": 1.0,
+   "pts_ppr": 16.2,
+   "rec_yd": 14.0
+  }
+ },
+ {
+  "player_id": "12700",
+  "team": "MIN",
+  "position": "TE",
+  "stats": {}
+ },
+ {
+  "player_id": "13075",
+  "team": "MIN",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "13516",
+  "team": "MIN",
+  "position": "RB",
+  "stats": {}
+ },
+ {
+  "player_id": "2449",
+  "team": "WAS",
+  "position": "WR",
+  "stats": {
+   "pts_ppr": 1.7,
+   "rec": 1.0,
+   "rec_tgt": 1.0,
+   "rec_yd": 7.0
+  }
+ },
+ {
+  "player_id": "5844",
+  "team": "MIN",
+  "position": "TE",
+  "stats": {
+   "pts_ppr": 5.1,
+   "rec": 3.0,
+   "rec_tgt": 4.0,
+   "rec_yd": 21.0
+  }
+ },
+ {
+  "player_id": "5849",
+  "team": "MIN",
+  "position": "QB",
+  "stats": {}
+ },
+ {
+  "player_id": "6149",
+  "team": "MIN",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "6794",
+  "team": "MIN",
+  "position": "WR",
+  "stats": {
+   "pts_ppr": 4.4,
+   "rec": 2.0,
+   "rec_tgt": 4.0,
+   "rec_yd": 24.0
+  }
+ },
+ {
+  "player_id": "6803",
+  "team": "WAS",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "7612",
+  "team": "MIN",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "8210",
+  "team": "WAS",
+  "position": "TE",
+  "stats": {
+   "pts_ppr": 4.6,
+   "rec": 2.0,
+   "rec_tgt": 2.0,
+   "rec_yd": 26.0
+  }
+ },
+ {
+  "player_id": "11596",
+  "team": "WAS",
+  "position": "TE",
+  "stats": {
+   "pts_ppr": 5.0,
+   "rec": 2.0,
+   "rec_tgt": 2.0,
+   "rec_yd": 30.0
+  }
+ },
+ {
+  "player_id": "12476",
+  "team": "WAS",
+  "position": "RB",
+  "stats": {}
+ },
+ {
+  "player_id": "13347",
+  "team": "MIN",
+  "position": "RB",
+  "stats": {}
+ },
+ {
+  "player_id": "13890",
+  "team": "MIN",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "2307",
+  "team": "WAS",
+  "position": "QB",
+  "stats": {}
+ },
+ {
+  "player_id": "7587",
+  "team": "WAS",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "11566",
+  "team": "WAS",
+  "position": "QB",
+  "stats": {
+   "pass_att": 12.0,
+   "rush_att": 1.0,
+   "pass_cmp": 10.0,
+   "pass_yd": 162.0,
+   "rush_yd": 6.0,
+   "pts_ppr": 7.08
+  }
+ },
+ {
+  "player_id": "11650",
+  "team": "WAS",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "13760",
+  "team": "WAS",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "6853",
+  "team": "WAS",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "7922",
+  "team": "WAS",
+  "position": "K",
+  "stats": {
+   "fga": 2.0,
+   "fgm": 1.0,
+   "pts_ppr": 3.0,
+   "xpa": 1.0,
+   "xpm": 1.0
+  }
+ },
+ {
+  "player_id": "9756",
+  "team": "MIN",
+  "position": "WR",
+  "stats": {
+   "pts_ppr": 4.1,
+   "rec": 3.0,
+   "rec_tgt": 4.0,
+   "rec_yd": 13.0,
+   "rush_att": 1.0,
+   "rush_yd": -2.0
+  }
+ },
+ {
+  "player_id": "11558",
+  "team": "WAS",
+  "position": "QB",
+  "stats": {}
+ },
+ {
+  "player_id": "11820",
+  "team": "MIN",
+  "position": "TE",
+  "stats": {}
+ },
+ {
+  "player_id": "13870",
+  "team": "WAS",
+  "position": "TE",
+  "stats": {}
+ },
+ {
+  "player_id": "13949",
+  "team": "MIN",
+  "position": "RB",
+  "stats": {}
+ },
+ {
+  "player_id": "13968",
+  "team": "WAS",
+  "position": "K",
+  "stats": {}
+ },
+ {
+  "player_id": "5927",
+  "team": "WAS",
+  "position": "WR",
+  "stats": {}
+ },
+ {
+  "player_id": "8408",
+  "team": "MIN",
+  "position": "RB",
+  "stats": {
+   "pts_ppr": 7.9,
+   "rec": 2.0,
+   "rec_tgt": 2.0,
+   "rec_yd": 13.0,
+   "rush_att": 9.0,
+   "rush_yd": 46.0
+  }
+ }
+]

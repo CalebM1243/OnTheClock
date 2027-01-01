@@ -1,0 +1,8 @@
+{
+  "name": "Lineup regret",
+  "href": "/app/league/#regret",
+  "answers": "How many points each team left on the bench.",
+  "read": "A week's number is the best lineup's score minus the one that was set.",
+  "source": "Weekly lineups and scores.",
+  "limits": "The best lineup is only clear afterward."
+}

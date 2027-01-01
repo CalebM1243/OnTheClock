@@ -1,0 +1,201 @@
+{
+ "paths": {
+  "/api/v1/prep-done/{league}": {
+   "get": {
+    "description": "What the caller has done for a league; empty when nothing is kept.",
+    "operationId": "get_prep_done_api_v1_prep_done__league__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^(sleeper|espn|yahoo):[A-Za-z0-9_.-]{1,40}$",
+       "title": "League",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PrepDone"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Prep Done",
+    "tags": [
+     "prep-done"
+    ]
+   },
+   "put": {
+    "description": "Keep what was just done; what is left out stays as it was.",
+    "operationId": "put_prep_done_api_v1_prep_done__league__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^(sleeper|espn|yahoo):[A-Za-z0-9_.-]{1,40}$",
+       "title": "League",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PrepDone"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PrepDone"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Prep Done",
+    "tags": [
+     "prep-done"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "PrepDone": {
+   "additionalProperties": false,
+   "properties": {
+    "practicedAt": {
+     "anyOf": [
+      {
+       "maximum": 4102444800000.0,
+       "minimum": 0.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Practicedat"
+    },
+    "printed": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/PrintedSheet"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "title": "PrepDone",
+   "type": "object"
+  },
+  "PrintedSheet": {
+   "additionalProperties": false,
+   "description": "What a printed sheet was made for (``Printed`` in clients/src/site/ready.ts).",
+   "properties": {
+    "at": {
+     "maximum": 4102444800000.0,
+     "minimum": 0.0,
+     "title": "At",
+     "type": "integer"
+    },
+    "auction": {
+     "default": false,
+     "title": "Auction",
+     "type": "boolean"
+    },
+    "dateMs": {
+     "anyOf": [
+      {
+       "maximum": 4102444800000.0,
+       "minimum": 0.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Datems"
+    },
+    "lineup": {
+     "default": "1qb",
+     "enum": [
+      "1qb",
+      "sf",
+      "2qb"
+     ],
+     "title": "Lineup",
+     "type": "string"
+    },
+    "scoring": {
+     "enum": [
+      "ppr",
+      "half",
+      "std"
+     ],
+     "title": "Scoring",
+     "type": "string"
+    },
+    "spot": {
+     "maximum": 32.0,
+     "minimum": 0.0,
+     "title": "Spot",
+     "type": "integer"
+    },
+    "teams": {
+     "maximum": 64.0,
+     "minimum": 1.0,
+     "title": "Teams",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "at",
+    "spot",
+    "teams",
+    "scoring"
+   ],
+   "title": "PrintedSheet",
+   "type": "object"
+  }
+ }
+}

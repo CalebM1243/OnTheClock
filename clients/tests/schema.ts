@@ -1,13 +1,19 @@
 /**
  * A small checker of a JSON value against the backend's OpenAPI schemas
- * (api/openapi.json), for the contract tests. Strict on purpose: every property of a
+ * (api/), for the contract tests. Strict on purpose: every property of a
  * schema must be present and nothing else may be, because the generated types say
  * exactly that about what the server sends.
  */
-import openapi from "../api/openapi.json";
 
 type Schema = Record<string, unknown>;
-const schemas = (openapi as { components: { schemas: Record<string, Schema> } }).components.schemas;
+const files = import.meta.glob<{ schemas: Record<string, Schema> }>("../api/*.json", {
+  eager: true,
+  import: "default",
+});
+const schemas: Record<string, Schema> = Object.assign(
+  {},
+  ...Object.values(files).map((file) => file.schemas),
+);
 
 export function problemsWith(value: unknown, schemaName: string): string[] {
   const problems: string[] = [];
@@ -78,6 +84,9 @@ function check(value: unknown, schema: Schema, where: string, problems: string[]
           if (!(key in object)) {
             // Left out while the setting it describes is off.
             if (!property["x-omitted"]) problems.push(`${where}.${key}: missing`);
+          } else if (property["x-omitted"] && object[key] === null) {
+            // Absent is how the server says "none" for such a field, never null (#1061).
+            problems.push(`${where}.${key}: null, but the server leaves it out instead`);
           } else check(object[key], property, `${where}.${key}`, problems);
         }
         for (const key of Object.keys(object)) {
@@ -104,9 +113,16 @@ export function channelProblems(message: Record<string, unknown>): string[] {
   switch (type) {
     case "live": {
       // The channel's own fields on top of the /live body (not in the OpenAPI document).
-      const { takesHints, beatSeconds, ...draft } = body;
+      const { takesHints, takesVisibility, beatSeconds, sentAt, ...draft } = body;
       return [
         ...(takesHints === true ? [] : ["takesHints: should be true"]),
+        ...([undefined, true].includes(takesVisibility as boolean)
+          ? []
+          : ["takesVisibility: should be true"]),
+        ...(sentAt === undefined ||
+        (typeof sentAt === "string" && Number.isFinite(Date.parse(sentAt)))
+          ? []
+          : ["sentAt: should be a time"]),
         ...(typeof beatSeconds === "number" && beatSeconds > 0
           ? []
           : ["beatSeconds: should be a number of seconds"]),
@@ -124,6 +140,7 @@ export function channelProblems(message: Record<string, unknown>): string[] {
       return problemsWith(body, "ServedAdvice");
     case "unavailable":
     case "adviceUnavailable":
+    case "busy":
     case "reportUnavailable":
       return typeof body.detail === "string" && Object.keys(body).length === 1 ? [] : ["detail"];
     case "block":

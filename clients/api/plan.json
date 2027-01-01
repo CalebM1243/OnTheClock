@@ -1,0 +1,354 @@
+{
+ "paths": {
+  "/api/v1/plans/{league}": {
+   "get": {
+    "description": "The caller's own plan for a league; empty when there is none.",
+    "operationId": "get_plan_api_v1_plans__league__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^(sleeper|espn|yahoo|none)(:[A-Za-z0-9_.-]{1,40})?$",
+       "title": "League",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlanOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Plan",
+    "tags": [
+     "plan"
+    ]
+   },
+   "put": {
+    "description": "Replace the plan (the newest save wins); one with nothing in it is removed.",
+    "operationId": "put_plan_api_v1_plans__league__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^(sleeper|espn|yahoo|none)(:[A-Za-z0-9_.-]{1,40})?$",
+       "title": "League",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PlanIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PlanOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Plan",
+    "tags": [
+     "plan"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "PlanIn": {
+   "additionalProperties": false,
+   "properties": {
+    "base": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Base"
+    },
+    "money": {
+     "anyOf": [
+      {
+       "maximum": 100000.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Money",
+     "x-omitted": true
+    },
+    "rounds": {
+     "items": {
+      "$ref": "#/components/schemas/PlanRound"
+     },
+     "maxItems": 25,
+     "title": "Rounds",
+     "type": "array"
+    },
+    "spot": {
+     "anyOf": [
+      {
+       "maximum": 32.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Spot"
+    },
+    "spots": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/components/schemas/PlanSpot"
+       },
+       "maxItems": 80,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Spots",
+     "x-omitted": true
+    }
+   },
+   "title": "PlanIn",
+   "type": "object"
+  },
+  "PlanOut": {
+   "additionalProperties": false,
+   "properties": {
+    "money": {
+     "anyOf": [
+      {
+       "maximum": 100000.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Money",
+     "x-omitted": true
+    },
+    "replaced": {
+     "default": false,
+     "title": "Replaced",
+     "type": "boolean"
+    },
+    "rounds": {
+     "items": {
+      "$ref": "#/components/schemas/PlanRound"
+     },
+     "maxItems": 25,
+     "title": "Rounds",
+     "type": "array"
+    },
+    "spot": {
+     "anyOf": [
+      {
+       "maximum": 32.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Spot"
+    },
+    "spots": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/components/schemas/PlanSpot"
+       },
+       "maxItems": 80,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Spots",
+     "x-omitted": true
+    },
+    "updatedAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Updatedat"
+    }
+   },
+   "title": "PlanOut",
+   "type": "object"
+  },
+  "PlanPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "maxLength": 60,
+     "minLength": 1,
+     "title": "Name",
+     "type": "string"
+    },
+    "playerId": {
+     "pattern": "^[A-Za-z0-9_:]{1,48}$",
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "maxLength": 8,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "maxLength": 8,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "playerId",
+    "name"
+   ],
+   "title": "PlanPlayer",
+   "type": "object"
+  },
+  "PlanRound": {
+   "additionalProperties": false,
+   "properties": {
+    "note": {
+     "default": "",
+     "maxLength": 200,
+     "title": "Note",
+     "type": "string"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/PlanPlayer"
+     },
+     "maxItems": 4,
+     "title": "Players",
+     "type": "array"
+    },
+    "round": {
+     "maximum": 25.0,
+     "minimum": 1.0,
+     "title": "Round",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "round"
+   ],
+   "title": "PlanRound",
+   "type": "object"
+  },
+  "PlanSpot": {
+   "additionalProperties": false,
+   "description": "A roster spot of an auction plan, named as the pages name it (``RB1``, ``FLEX1``).",
+   "properties": {
+    "dollars": {
+     "maximum": 100000.0,
+     "minimum": 0.0,
+     "title": "Dollars",
+     "type": "integer"
+    },
+    "id": {
+     "pattern": "^(QB|RB|WR|TE|WRRB_FLEX|REC_FLEX|FLEX|SUPER_FLEX|K|DEF|BN)[1-9][0-9]?$",
+     "title": "Id",
+     "type": "string"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/PlanPlayer"
+     },
+     "maxItems": 4,
+     "title": "Players",
+     "type": "array"
+    }
+   },
+   "required": [
+    "id",
+    "dollars"
+   ],
+   "title": "PlanSpot",
+   "type": "object"
+  }
+ }
+}

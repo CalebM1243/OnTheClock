@@ -17,12 +17,15 @@ import {
   type Digest,
 } from "../core/espn";
 import { teamNames } from "../core/espn-history";
-import type { LeaguePage } from "../core/espn-waivers";
+import { draftedOf, type LeaguePage } from "../core/espn-waivers";
 
 export interface ScoutingSnapshot {
   readonly season: number;
   readonly teams: readonly { id: number; name: string; ownerKey: string }[];
   readonly seasons: readonly Record<string, unknown>[];
+  /** ESPN's `draftDetail.drafted` (null when it doesn't say): a league that hasn't drafted
+   * is kept for weeks on the server (issue #997). */
+  readonly drafted: boolean | null;
 }
 
 /** Reads one ESPN URL with the page's login; null when it can't. */
@@ -65,7 +68,7 @@ export async function readScouting(
     const seasons = (await Promise.all(reads)).filter(
       (season): season is Record<string, unknown> => season !== null,
     );
-    return { snapshot: { season: page.season, teams, seasons } };
+    return { snapshot: { season: page.season, teams, seasons, drafted: draftedOf(current) } };
   } catch {
     return { problem: "couldn't read the league's past drafts" };
   }

@@ -84,7 +84,13 @@ class AppFinder:
             return []
         season = max(k.season for k in kept)
         return [
-            Found("espn", k.league_id, "", ready=bool(k.upload), season=k.season)
+            Found(
+                "espn",
+                k.league_id,
+                clean_title((k.shape.name or "") if k.shape else ""),
+                ready=bool(k.upload),
+                season=k.season,
+            )
             for k in kept
             if k.season == season
         ]

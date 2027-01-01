@@ -91,6 +91,50 @@ time before 1 July 2027; until then each run prints one line and exits.
 
 To check it worked: `--list`, or the last lines of `task.log`.
 
+## Fantasy Football Calculator's draft prices (ADP)
+
+Prices come from [Fantasy Football Calculator](https://fantasyfootballcalculator.com)
+(its [ADP REST API](https://help.fantasyfootballcalculator.com/article/42-adp-rest-api)
+is free to use with a mention, and asks not to be called too often since the numbers
+change once a day). It is our longest ADP series (2010 to 2025), but it can't be extended
+by asking later: the API takes a year, not a date, and answers with one window of a few
+days.
+
+* For 2018 to 2025 the window it kept ends on 1 to 4 September, before the first game.
+* **For 2026 it covers 8 to 15 September, and the first game was on 9 September** (read
+  23 December 2026). 2026's clean August prices are gone.
+
+So from July 2027 a daily copy is kept:
+
+```bash
+uv run ontheclock ffc snapshot --out data/ffc --season 2027            # inside the window
+uv run ontheclock ffc snapshot --out data/ffc --season 2027 --any-date # ignore the window
+uv run ontheclock ffc snapshot --out data/ffc --list --first-game 2027-09-09
+```
+
+It reads `ppr`, `half-ppr`, `standard` and `2qb` (12 teams, all positions): four calls,
+2 seconds apart, 60-second timeout each, under the client name `adp-snapshot/1.0`, no
+login. Each answer is kept as sent, gzipped, under
+`adp/<season>/<format>/<UTC time>.json.gz`, with a line in `manifest.jsonl` (time, format,
+SHA-256, players, the answer's `start_date`, `end_date` and `total_drafts`, file). The
+same content as the last copy gives an `unchanged` line and no file. Guards:
+
+* default window `07-01:09-15` (`--window`, or `--any-date`); a format read under 20
+  hours ago is not read again;
+* an answer that is not JSON, has a `status` other than `Success`, fewer than 100
+  players, a player without `name`, `position` and a number in `adp`, or is over 2 MB,
+  is refused: nothing is written, the exit code is 1, and the other formats still run;
+* `Invalid year` (the year isn't served yet) prints `not open yet`, writes nothing and
+  exits 0 until 31 July of the season; from 1 August it is a failure (exit 1), so that
+  someone looks;
+* a lock file against two runs, and files written under a temporary name and renamed.
+
+`--list` prints the manifest. With `--first-game YYYY-MM-DD` it marks every window that
+ends on or after that day `[NOT CLEAN]`: those hold prices from after the season began.
+**A test uses the last copy whose `end_date` is before the first game.**
+
+The data belongs to Fantasy Football Calculator: keep it out of the repository.
+
 ## FantasyPros ECR: not fetched here
 
 FantasyPros' terms of service do not allow scraping their site, so this job does not

@@ -15,6 +15,8 @@ build/
 
 # Node (extension, dashboard: coming later)
 node_modules/
+# A link called node_modules (a worktree borrowing another checkout's) is not a folder.
+node_modules
 
 # Local config and secrets
 .env
@@ -34,3 +36,6 @@ models/
 # Deploy bundle: filled at deploy time from local folders; only its README is tracked
 deploy/bundle/*
 !deploy/bundle/README.md
+
+# The clients' types, made from clients/api/ by clients/scripts/gen-api.mjs
+clients/src/core/api.gen.ts
