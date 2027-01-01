@@ -17,6 +17,7 @@ COPY clients/ ./
 # Some pages are drawn into their HTML from data the server also answers from
 # (clients/scripts/drawn-page-plugin.mjs): each such file is named here.
 COPY backend/src/ontheclock/showcase/strategies.json /backend/src/ontheclock/showcase/
+COPY backend/src/ontheclock/seasons_past/last_season.json /backend/src/ontheclock/seasons_past/
 # The Chrome extension zip people install by hand is made here too, from the same source,
 # and served at /app/extension/ (clients/scripts/publish-extension.mjs). It is the
 # hand-install zip, never the web store one (no "key": Google sign-in would refuse it).

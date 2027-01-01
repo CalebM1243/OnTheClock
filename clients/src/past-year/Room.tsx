@@ -7,7 +7,7 @@ import { AgainButton, useHeadingOnNew } from "../site/AgainButton";
 import { Problem } from "../site/Problem";
 import { Locked } from "../site/SignInGate";
 import { Skeleton } from "../site/Skeleton";
-import { keepGoing, type Choices, type Going, type tabStore } from "./choices";
+import { keepGoing, LAST, type Choices, type Going, type tabStore } from "./choices";
 import { Draft } from "./Draft";
 import { played } from "./rules";
 import { End } from "./End";
@@ -86,17 +86,20 @@ function Waiting(props: {
 
 export function Room(props: RoomProps): JSX.Element {
   const { door, choices, going } = props;
+  const [through] = useState(() => going?.through ?? LAST);
   const [read, again] = useRead<PastYearBoard>(
-    () => loadBoard(door, choices, going?.seed ?? null),
+    () => loadBoard(door, choices, going?.seed ?? null, through),
     [door.token],
   );
   if (read?.kind !== "ok")
     return <Waiting {...props} read={read} year={choices.year} what="that year" onRetry={again} />;
-  return <Played {...props} board={read.found} />;
+  return <Played {...props} board={read.found} through={through} />;
 }
 
-function Played(props: RoomProps & { readonly board: PastYearBoard }): JSX.Element {
-  const { tab, board, choices, going } = props;
+function Played(
+  props: RoomProps & { readonly board: PastYearBoard; readonly through: number },
+): JSX.Element {
+  const { tab, board, through, choices, going } = props;
   const [picks, setPicks] = useState<readonly number[]>(going?.picks ?? []);
   /** The week on screen; `null`: still drafting. */
   const [week, setWeek] = useState<number | null>(going?.weeks ?? null);
@@ -107,7 +110,13 @@ function Played(props: RoomProps & { readonly board: PastYearBoard }): JSX.Eleme
   const mine = taken.filter((t) => t.seat === board.seat).map((t) => t.at);
   const playing = week !== null && mine.length === board.rounds;
   useEffect(() => {
-    keepGoing(tab, { choices, seed: board.seed, picks: mine, weeks: playing ? week : null });
+    keepGoing(tab, {
+      choices,
+      seed: board.seed,
+      through,
+      picks: mine,
+      weeks: playing ? week : null,
+    });
   }, [picks, week]);
   const title = useRef<HTMLHeadingElement>(null);
   if (playing) return <Seasons {...props} mine={mine} week={week} onWeek={setWeek} />;
@@ -129,11 +138,15 @@ function Seasons(
     readonly board: PastYearBoard;
     readonly mine: readonly number[];
     readonly week: number;
+    readonly through: number;
     readonly onWeek: (week: number) => void;
   },
 ): JSX.Element {
-  const { door, board, mine, week, choices } = props;
-  const [read, again] = useRead<PastYearSeason>(() => playSeason(door, board, mine), [door.token]);
+  const { door, board, mine, week, choices, through } = props;
+  const [read, again] = useRead<PastYearSeason>(
+    () => playSeason(door, board, mine, through),
+    [door.token],
+  );
   const season = read?.kind === "ok" ? read.found : null;
   const title = useRef<HTMLHeadingElement>(null);
   // The button that was pressed is gone with its screen.

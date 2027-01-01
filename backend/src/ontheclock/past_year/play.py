@@ -71,9 +71,16 @@ class Taken:
     man: Man
 
 
-def surprise(seed: str, scoring: str) -> int:
-    """The year of a draft that doesn't say which: always the same for a seed."""
-    years = range(NO_HALF_BEFORE if scoring == "half" else FIRST, LAST + 1)
+FIRST_THROUGH = 2025
+"""The last year when a page didn't yet say which it began with."""
+
+
+def surprise(seed: str, scoring: str, through: int | None = None) -> int:
+    """The year of a draft that doesn't say which: always the same for a seed and the last
+    year there was when the draft began (``through``), so that a draft under way keeps its
+    year when a new one joins."""
+    end = min(max(through or FIRST_THROUGH, NO_HALF_BEFORE), LAST)
+    years = range(NO_HALF_BEFORE if scoring == "half" else FIRST, end + 1)
     return years[_number(seed, "year") % len(years)]
 
 

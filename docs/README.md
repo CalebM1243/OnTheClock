@@ -65,6 +65,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [ESPN_RANKINGS.md](ESPN_RANKINGS.md) | ESPN's own ranking as an ESPN room's list (predictions and auction prices) |
 | [KEEPERS.md](KEEPERS.md) | The keeper calculator (`/app/keepers/`) |
 | [PRACTICE.md](PRACTICE.md) | Practice drafts against computer leaguemates (`/app/practice/`) |
+| [PAST_SEASONS.md](PAST_SEASONS.md) | Turning the past-season pages over to a new season, once a year |
 | [REWIND.md](REWIND.md) | Replaying your past Sleeper drafts against the advice (`/app/rewind/`) |
 | [PREP_BOARD.md](PREP_BOARD.md) | The pre-draft prep board: value tiers, ADP sleepers and movers, notes shown as panel badges (`/app/board/`) |
 | [SCOUTING.md](SCOUTING.md) | The pre-draft scouting report: which leaguemate habits repeat (`/app/scouting/`) |

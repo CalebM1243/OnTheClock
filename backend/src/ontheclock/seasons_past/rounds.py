@@ -22,10 +22,11 @@ from typing import Any
 from ontheclock.adapters.sleeper.projections import league_table, played_scorer
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.ffc.snapshot import BASE_URL, CALL_GAP_SECONDS, Fetch, http_fetch
+from ontheclock.seasons_past.last import LAST_SEASON
 from ontheclock.seasons_past.leaders import Season, every_season
 
 FIRST = 2015
-LAST = 2025
+LAST = LAST_SEASON
 TEAMS = 12
 ROUNDS = 15
 POSITIONS = ("QB", "RB", "WR", "TE")
@@ -198,16 +199,23 @@ def read_year(theirs: str, year: int, source: Path | None, fetch: Fetch) -> list
     return players
 
 
-def build(source: Path | None = None, fetch: Fetch = http_fetch) -> dict[str, Any]:
+def build(
+    source: Path | None = None,
+    fetch: Fetch = http_fetch,
+    *,
+    last: int | None = None,
+    seasons: Mapping[int, Sequence[Season]] | None = None,
+) -> dict[str, Any]:
     """The whole file. Prints whom it could not find in rounds 1 to 3, to check that each
     was hurt or poor and not spelled another way."""
-    seasons = every_season()
+    last = LAST if last is None else last
+    seasons = every_season() if seasons is None else seasons
     known = _known(seasons)
     scorings: dict[str, Any] = {}
     for scoring, (theirs, per_catch) in SCORINGS.items():
         years: list[int] = []
         picks: list[dict[str, Any]] = []
-        for year in range(FIRST, LAST + 1):
+        for year in range(FIRST, last + 1):
             drafted = read_year(theirs, year, source, fetch)
             if drafted is None:
                 print(f"{theirs} {year}: none")

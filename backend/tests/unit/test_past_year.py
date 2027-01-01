@@ -18,7 +18,7 @@ from ontheclock.api import past_year
 from ontheclock.config import Settings
 from ontheclock.main import create_app
 from ontheclock.past_year import data, play
-from ontheclock.past_year.data import Man, Year, Years, YearUnavailableError
+from ontheclock.past_year.data import LAST, Man, Year, Years, YearUnavailableError
 from ontheclock.past_year.kept import MAX_PER_ACCOUNT, PastDrafts
 from ontheclock.sealing import DataKey
 
@@ -115,8 +115,8 @@ def test_a_pick_that_was_gone_or_too_few_picks_is_refused() -> None:
 
 def test_a_surprise_is_one_year_for_a_seed_and_half_a_point_only_where_there_is_a_list() -> None:
     seeds = [f"seed{n:04}" for n in range(400)]
-    assert {play.surprise(s, "ppr") for s in seeds} == set(range(2015, 2026))
-    assert {play.surprise(s, "half") for s in seeds} == set(range(2018, 2026))
+    assert {play.surprise(s, "ppr", LAST) for s in seeds} == set(range(2015, LAST + 1))
+    assert {play.surprise(s, "half", LAST) for s in seeds} == set(range(2018, LAST + 1))
     assert play.surprise(SEED, "ppr") == play.surprise(SEED, "ppr")
     assert {play.random_seat(s, 8) for s in seeds} == set(range(1, 9))
 
