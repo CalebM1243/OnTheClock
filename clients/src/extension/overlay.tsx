@@ -34,6 +34,7 @@ import type { SaveTag } from "../ui/useStars";
 import { PanelGuard } from "../ui/PanelGuard";
 import { PANEL_CSS } from "../ui/styles";
 import { DOCK_STYLE_ID, dockPlace, dockedHostCss, pageCss, type DockSpec } from "./dock";
+import { RoomPieces } from "./room-pieces";
 import { ROOM_CSS } from "./room.styles";
 import type { ToPage, ToWorker } from "./protocol";
 import {
@@ -440,23 +441,26 @@ export class Overlay {
           <PictureAddressesContext.Provider value={this.deps.pictures ?? null}>
             <ByesContext.Provider value={this.byes}>
               <LookPastContext.Provider value={this.lookPast()}>
-                <LivePanel
-                  store={this.store}
-                  slot={this.slot}
-                  notice={this.seatNotice ?? this.notice}
-                  collapsed={this.collapsed}
-                  theme={this.theme === "device" ? undefined : this.theme}
-                  onChooseSlot={(slot) => this.chooseSlot(slot)}
-                  onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
-                  onRetry={() => this.retry()}
-                  onCopyDiagnostics={() => this.copyDiagnostics()}
-                  onCollapse={(collapsed) => this.setCollapsed(collapsed)}
-                  onOpenSettings={() => this.say({ kind: "openSettings" })}
-                  onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
-                  tags={this.tags}
-                  saveTag={this.saveTag}
-                  {...(this.deps.now ? { now: this.deps.now } : {})}
-                />
+                <RoomPieces>
+                  <LivePanel
+                    waitCosts
+                    store={this.store}
+                    slot={this.slot}
+                    notice={this.seatNotice ?? this.notice}
+                    collapsed={this.collapsed}
+                    theme={this.theme === "device" ? undefined : this.theme}
+                    onChooseSlot={(slot) => this.chooseSlot(slot)}
+                    onSayPresence={(slot, presence) => this.sayPresence(slot, presence)}
+                    onRetry={() => this.retry()}
+                    onCopyDiagnostics={() => this.copyDiagnostics()}
+                    onCollapse={(collapsed) => this.setCollapsed(collapsed)}
+                    onOpenSettings={() => this.say({ kind: "openSettings" })}
+                    onGoByHand={(offer) => this.say({ kind: "openPractice", ...offer })}
+                    tags={this.tags}
+                    saveTag={this.saveTag}
+                    {...(this.deps.now ? { now: this.deps.now } : {})}
+                  />
+                </RoomPieces>
               </LookPastContext.Provider>
             </ByesContext.Provider>
           </PictureAddressesContext.Provider>

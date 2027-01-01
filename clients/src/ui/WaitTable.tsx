@@ -1,11 +1,11 @@
-/** The website's "what waiting costs" table and line (core/waiting.ts). The extension
- * gives no view here and keeps its "Likely gone" line. */
+/** The "what waiting costs" table and line (core/waiting.ts). A panel that gives no view
+ * here keeps its "Likely gone" line. */
 import { createContext, type ComponentChildren, type JSX } from "preact";
 import { useContext, useState } from "preact/hooks";
 
 import type { OddsView } from "../core/view";
 import { waitLine, waitRows, type WaitRow } from "../core/waiting";
-import { isNarrowScreen } from "./narrow";
+import { useNarrow } from "./strip";
 
 export const WaitContext = createContext<OddsView | null>(null);
 
@@ -37,7 +37,7 @@ export function WaitTable(props: {
 }): JSX.Element {
   const odds = useContext(WaitContext);
   const [opened, setOpened] = useState(false);
-  const narrow = isNarrowScreen();
+  const narrow = useNarrow();
   const rows = odds === null ? null : waitRows(odds);
   if (odds === null || rows === null) return <>{props.children}</>;
   const most = Math.max(...rows.map((row) => row.now));

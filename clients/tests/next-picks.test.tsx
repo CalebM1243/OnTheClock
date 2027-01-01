@@ -298,21 +298,21 @@ describe("the fold", () => {
 });
 
 describe("other options under a toss-up", () => {
-  /** Which option, counted from 1, each row is: the rows carry names and no rank. */
-  const listed = (names: readonly string[]) =>
-    [...document.querySelectorAll('.otc-table[aria-label="Other options"] .otc-row')].map(
-      (row) => names.findIndex((name) => row.textContent?.includes(name)) + 1,
+  const listed = () =>
+    [...document.querySelectorAll('.otc-table[aria-label="Other options"] .otc-player-name')].map(
+      (name) => name.textContent,
     );
 
+  // The list has no numbers; the players the tiles draw are left out of it.
   it.each([
     [2, 3],
     [3, 4],
     [6, 4],
-  ])("with %i level, starts at rank %i", (count, first) => {
+  ])("with %i level, starts at the one in place %i", (count, first) => {
     const gaps = Array.from({ length: 7 }, (_, i) => (i < count ? i : 30 + i));
-    let names: string[] = [];
-    show(board(gaps, LEADS, (m) => (names = m.advice.advice.options.map((o: any) => o.name))));
-    expect(listed(names)[0]).toBe(first);
+    const state = board(gaps, LEADS);
+    show(state);
+    expect(listed()[0]).toContain(buildView(state, 7, NOW).advice.others[first - 2]!.name);
   });
 });
 
