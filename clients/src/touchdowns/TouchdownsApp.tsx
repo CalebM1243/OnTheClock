@@ -84,7 +84,13 @@ export function TouchdownsApp(props: TouchdownsAppProps): JSX.Element {
   }
   return (
     <div class="ots-frame">
-      <PageHeader page={null} back heading="Touchdown luck" line="Scored against chances." />
+      <PageHeader
+        page={null}
+        back
+        heading="Touchdown luck"
+        help="touchdowns"
+        line="Scored against chances."
+      />
       <LeagueLine storage={props.storage} />
       <TouchdownsIntro group={group} weeks={weeks} onGroup={setGroup} onWeeks={setWeeks} />
       {result === null && <Loading shape="rows">Reading the season…</Loading>}

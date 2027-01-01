@@ -738,7 +738,14 @@
           "points",
           "per_game",
           "ahead",
-          "name"
+          "name",
+          "games",
+          "last",
+          "owned",
+          "started",
+          "change",
+          "bye",
+          "opponent"
          ],
          "type": "string"
         },
@@ -784,10 +791,21 @@
        "default": "points",
        "enum": [
         "points",
-        "use"
+        "use",
+        "all"
        ],
        "title": "Show",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "reverse",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Reverse",
+       "type": "boolean"
       }
      }
     ],
@@ -1778,6 +1796,105 @@
     ]
    }
   },
+  "/api/v1/players/{player_id}/since-last-season": {
+   "get": {
+    "description": "``platform``: whose number ``player_id`` is.",
+    "operationId": "since_last_season_api_v1_players__player_id__since_last_season_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "player_id",
+      "required": true,
+      "schema": {
+       "pattern": "^-?[A-Za-z0-9]{1,20}$",
+       "title": "Player Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "platform",
+      "required": false,
+      "schema": {
+       "default": "sleeper",
+       "enum": [
+        "sleeper",
+        "espn"
+       ],
+       "title": "Platform",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "scoring",
+      "required": false,
+      "schema": {
+       "default": "half",
+       "enum": [
+        "ppr",
+        "half",
+        "std"
+       ],
+       "title": "Scoring",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "passTd",
+      "required": false,
+      "schema": {
+       "default": 4,
+       "enum": [
+        4,
+        6
+       ],
+       "title": "Passtd",
+       "type": "integer"
+      }
+     },
+     {
+      "in": "query",
+      "name": "tePremium",
+      "required": false,
+      "schema": {
+       "default": 0.0,
+       "maximum": 2.0,
+       "minimum": 0.0,
+       "title": "Tepremium",
+       "type": "number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SinceLastSeason"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Since Last Season",
+    "tags": [
+     "waivers"
+    ]
+   }
+  },
   "/api/v1/rankings": {
    "get": {
     "description": "Who is expected to score most, in the scoring asked for.",
@@ -2707,7 +2824,14 @@
           "points",
           "per_game",
           "ahead",
-          "name"
+          "name",
+          "games",
+          "last",
+          "owned",
+          "started",
+          "change",
+          "bye",
+          "opponent"
          ],
          "type": "string"
         },
@@ -2753,10 +2877,21 @@
        "default": "points",
        "enum": [
         "points",
-        "use"
+        "use",
+        "all"
        ],
        "title": "Show",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "reverse",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "Reverse",
+       "type": "boolean"
       }
      }
     ],
@@ -3828,6 +3963,16 @@
        ],
        "title": "Te Premium",
        "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "more",
+      "required": false,
+      "schema": {
+       "default": false,
+       "title": "More",
+       "type": "boolean"
       }
      }
     ],
@@ -5214,6 +5359,17 @@
      ],
      "title": "Kickoff"
     },
+    "meets": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MeetsOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "owned": {
      "anyOf": [
       {
@@ -5284,9 +5440,25 @@
   "FreePlayersAnswer": {
    "additionalProperties": false,
    "properties": {
+    "best": {
+     "items": {
+      "$ref": "#/components/schemas/SidePlayerOut"
+     },
+     "title": "Best",
+     "type": "array",
+     "x-omitted": true
+    },
     "inPlay": {
      "title": "Inplay",
      "type": "boolean"
+    },
+    "mine": {
+     "items": {
+      "$ref": "#/components/schemas/SidePlayerOut"
+     },
+     "title": "Mine",
+     "type": "array",
+     "x-omitted": true
     },
     "players": {
      "items": {
@@ -5777,6 +5949,216 @@
    "title": "MissedStretch",
    "type": "object"
   },
+  "MoreOut": {
+   "additionalProperties": false,
+   "description": "The numbers asked for with ``more=1``. Counts are totals or a game's average; rates\nand shares are from the sums, shares and completion, TD and interception rates 0 to\n100.",
+   "properties": {
+    "afterContact": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Aftercontact"
+    },
+    "brokenTackles": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Brokentackles"
+    },
+    "carryShare": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Carryshare"
+    },
+    "catchDepth": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Catchdepth"
+    },
+    "completionRate": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Completionrate"
+    },
+    "drops": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Drops"
+    },
+    "few": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Few",
+     "type": "array"
+    },
+    "intRate": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Intrate"
+    },
+    "recFirstDowns": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Recfirstdowns"
+    },
+    "rushFirstDowns": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Rushfirstdowns"
+    },
+    "sacks": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Sacks"
+    },
+    "targetShare": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Targetshare"
+    },
+    "tdRate": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Tdrate"
+    },
+    "yacCatch": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Yaccatch"
+    },
+    "yardsAttempt": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Yardsattempt"
+    },
+    "yardsCarry": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Yardscarry"
+    },
+    "yardsTarget": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Yardstarget"
+    }
+   },
+   "required": [
+    "recFirstDowns",
+    "rushFirstDowns",
+    "drops",
+    "brokenTackles",
+    "afterContact",
+    "sacks",
+    "catchDepth",
+    "yacCatch",
+    "yardsTarget",
+    "yardsCarry",
+    "yardsAttempt",
+    "completionRate",
+    "tdRate",
+    "intRate",
+    "targetShare",
+    "carryShare",
+    "few"
+   ],
+   "title": "MoreOut",
+   "type": "object"
+  },
   "MyPlayer": {
    "additionalProperties": false,
    "description": "One of the person's own players, to fill in the Keepers page with.",
@@ -6176,6 +6558,18 @@
      ],
      "title": "Bye"
     },
+    "change": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Change",
+     "x-omitted": true
+    },
     "expected": {
      "anyOf": [
       {
@@ -6202,9 +6596,44 @@
      ],
      "title": "Injury"
     },
+    "last": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Last",
+     "x-omitted": true
+    },
+    "meets": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MeetsOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "name": {
      "title": "Name",
      "type": "string"
+    },
+    "owned": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Owned",
+     "x-omitted": true
     },
     "owner": {
      "anyOf": [
@@ -6253,6 +6682,18 @@
       }
      ],
      "title": "Position"
+    },
+    "started": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Started",
+     "x-omitted": true
     },
     "status": {
      "enum": [
@@ -6374,6 +6815,18 @@
     "latestWeek": {
      "title": "Latestweek",
      "type": "integer"
+    },
+    "moreFrom": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Morefrom",
+     "x-omitted": true
     },
     "per": {
      "enum": [
@@ -7770,6 +8223,293 @@
    "title": "SeatOut",
    "type": "object"
   },
+  "SidePlayerOut": {
+   "additionalProperties": false,
+   "description": "A player in the free list's numbers, to set yours beside the free ones.",
+   "properties": {
+    "ahead": {
+     "title": "Ahead",
+     "type": "number"
+    },
+    "player": {
+     "$ref": "#/components/schemas/WaiverPlayer"
+    },
+    "reserve": {
+     "title": "Reserve",
+     "type": "boolean"
+    },
+    "state": {
+     "enum": [
+      "ahead",
+      "started",
+      "bye",
+      "unknown"
+     ],
+     "title": "State",
+     "type": "string"
+    }
+   },
+   "required": [
+    "player",
+    "ahead",
+    "state",
+    "reserve"
+   ],
+   "title": "SidePlayerOut",
+   "type": "object"
+  },
+  "SinceLastSeason": {
+   "additionalProperties": false,
+   "properties": {
+    "lines": {
+     "items": {
+      "$ref": "#/components/schemas/SinceLine"
+     },
+     "title": "Lines",
+     "type": "array"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "season": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Season"
+    }
+   },
+   "required": [
+    "playerId"
+   ],
+   "title": "SinceLastSeason",
+   "type": "object"
+  },
+  "SinceLine": {
+   "additionalProperties": false,
+   "description": "One fact. ``kind`` says which of the other fields it has.",
+   "properties": {
+    "age": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Age"
+    },
+    "before": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Before"
+    },
+    "beforeTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Beforeteam"
+    },
+    "college": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "College"
+    },
+    "days": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Days"
+    },
+    "games": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Games"
+    },
+    "injury": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Injury"
+    },
+    "kind": {
+     "enum": [
+      "last_season",
+      "rookie",
+      "no_club",
+      "new_club",
+      "new_quarterback",
+      "ending",
+      "average_pick",
+      "work_left",
+      "added",
+      "missed",
+      "age"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "name": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Name"
+    },
+    "now": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Now"
+    },
+    "perGame": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pergame"
+    },
+    "pick": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pick"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "rank": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Rank"
+    },
+    "round": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Round"
+    },
+    "share": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Share"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    },
+    "what": {
+     "anyOf": [
+      {
+       "enum": [
+        "targets",
+        "carries",
+        "throws"
+       ],
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "What"
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "title": "SinceLine",
+   "type": "object"
+  },
   "SleeperLeagueFormat": {
    "additionalProperties": false,
    "properties": {
@@ -8203,6 +8943,17 @@
       }
      ],
      "title": "Interceptions"
+    },
+    "more": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MoreOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
     },
     "name": {
      "title": "Name",

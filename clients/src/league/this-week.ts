@@ -63,6 +63,8 @@ export interface Job extends Move {
   readonly runs?: number;
   /** It adds a defense. */
   readonly defense?: boolean;
+  /** The other of two defenses for one spot: part of that change, not one of its own. */
+  readonly instead?: boolean;
 }
 
 /** What a move is marked done under, the same on every tab that lists it. */
@@ -387,17 +389,9 @@ export function joinPickups(
   return { jobs: rows, picked: { ...picked, pickups } };
 }
 
-/** How many of the listed jobs can be done: a spot nobody can fill is no change by itself,
- * and neither is a pickup who can't be added today. */
-function doable(
-  ir: readonly Job[],
-  jobs: readonly Job[],
-  changes: number,
-  picked: Pickups | null,
-): number {
-  const adds = (picked?.pickups ?? []).filter((job) => job.later !== true).length;
-  return ir.length + (jobs.length === 0 ? 0 : changes) + adds;
-}
+/** How many changes the list holds: one a row, but for a pickup who can't be added today. */
+const doable = (...lists: (readonly Job[])[]): number =>
+  lists.flat().filter((job) => job.later !== true).length;
 
 /** What was answered, the pickups as they stand once a team is back within its limit. */
 function answersOf(lineup: LoadedLineup | null, advice: Loaded | null) {
@@ -430,7 +424,7 @@ export function workOut(lineup: LoadedLineup | null, advice: Loaded | null, site
     /** A pickup is listed, under its own heading or for an empty spot. */
     adds: all !== null && all.pickups.length > 0,
     changes,
-    todo: doable(ir, jobs, changes, all),
+    todo: doable(ir, jobs, picked?.pickups ?? []),
     ir: held,
     jobs,
     count: ir.length + jobs.length + (picked?.pickups.length ?? 0),
@@ -514,7 +508,9 @@ export function oneDefense(work: Work): Work {
   if (marked.length === 2) return work;
   const other = marked[0] === second ? first : second;
   const noted = (jobs: readonly Job[]): readonly Job[] =>
-    jobs.map((job) => (job === other ? { ...job, notes: [...job.notes, ONE_DEFENSE] } : job));
+    jobs.map((job) =>
+      job === other ? { ...job, instead: true, notes: [...job.notes, ONE_DEFENSE] } : job,
+    );
   const { picked } = work;
   return {
     ...work,

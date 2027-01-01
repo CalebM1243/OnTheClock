@@ -1,5 +1,5 @@
 /**
- * "Save my notes to a file" and "Load notes from a file", on the My notes tab. The one
+ * "Save my notes to a file" and "Load notes from a file", on the My list tab. The one
  * thing on the server's disk that can't be made again in minutes is what a person typed
  * by hand, so it can be kept elsewhere. Loading says what it will do first.
  */

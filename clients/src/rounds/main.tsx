@@ -1,4 +1,5 @@
 /** The "What each round gives" page: glue between the browser and `RoundsApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { SITE_NAV_CSS } from "../ui/SiteNav";
@@ -13,11 +14,7 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + SITE_NAV_CSS + ROUNDS_CSS + PLAYER_PIC_CSS;
   document.head.append(style);
   mountPage(
-    <RoundsApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <RoundsApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

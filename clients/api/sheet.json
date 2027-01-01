@@ -4,6 +4,20 @@
    "post": {
     "description": "The cheat sheet for a league described by its settings.",
     "operationId": "sheet_from_settings_api_v1_sheet_post",
+    "parameters": [
+     {
+      "description": "Count the caller's own calls on players.",
+      "in": "query",
+      "name": "own_calls",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Count the caller's own calls on players.",
+       "title": "Own Calls",
+       "type": "boolean"
+      }
+     }
+    ],
     "requestBody": {
      "content": {
       "application/json": {
@@ -67,6 +81,18 @@
        "minimum": 1,
        "title": "Slot",
        "type": "integer"
+      }
+     },
+     {
+      "description": "Count the caller's own calls on players.",
+      "in": "query",
+      "name": "own_calls",
+      "required": false,
+      "schema": {
+       "default": false,
+       "description": "Count the caller's own calls on players.",
+       "title": "Own Calls",
+       "type": "boolean"
       }
      }
     ],
@@ -203,6 +229,17 @@
      "title": "Bye",
      "x-omitted": true
     },
+    "call": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Call"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "injury": {
      "anyOf": [
       {
@@ -213,6 +250,18 @@
       }
      ],
      "title": "Injury"
+    },
+    "listedPoints": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Listedpoints",
+     "x-omitted": true
     },
     "name": {
      "title": "Name",

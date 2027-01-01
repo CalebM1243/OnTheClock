@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import asyncio
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import Field
 
 from ontheclock.accounts import AccountStore
@@ -22,13 +23,14 @@ from ontheclock.api.powerrank import get_store_of
 from ontheclock.api.security import Caller, limit_client, require_token
 from ontheclock.api.sleeper import Client
 from ontheclock.api.waivers import _caller_key, get_espn_store_of
-from ontheclock.career.espn import my_seasons
+from ontheclock.career.espn import Season, my_seasons
 from ontheclock.career.read import MOST_LEAGUES, read_more
 from ontheclock.career.store import OWNER, CareerStore
 from ontheclock.career.summary import totals
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Kind, restored
+from ontheclock.league_copies import Kind, restore_each
 from ontheclock.playoffodds.champions import Titled
+from ontheclock.rivalry.service import LeagueRivalries
 from ontheclock.saved_league import USERNAME, SavedLeagues
 from ontheclock.usage.features import PAST_SEASONS, not_counted
 
@@ -192,12 +194,69 @@ class EspnCareer(DomainModel):
     leagues: list[EspnCareerLeague] = Field(default_factory=list)
 
 
-def _espn_league_name(app: FastAPI, caller: str, league_id: str) -> str | None:
-    kept = get_espn_store_of(app).get(caller, league_id)
-    if kept is not None and kept.shape is not None and kept.shape.name:
-        return kept.shape.name
-    history = get_store_of(app).get(caller, league_id)
-    return None if history is None else history.name
+@dataclass(frozen=True)
+class _Mine:
+    """What one league's saved games say about you."""
+
+    league_id: str
+    my_team: int
+    latest_season: int
+    left_out: bool
+    seasons: tuple[Season, ...]
+
+
+def _mine(league_id: str, value: LeagueRivalries) -> _Mine | None:
+    if value.my_team is None:
+        return None
+    seasons = tuple(my_seasons(value.games, value.my_team))
+    if not seasons:
+        return None
+    return _Mine(league_id, value.my_team, value.latest_season, value.left_out > 0, seasons)
+
+
+async def _espn_mine(request: Request, caller: str) -> list[_Mine]:
+    """Your seasons league by league, holding one league's games at a time."""
+    store = request.app.state.espn_rivalries
+
+    def look(league_id: str) -> _Mine | None:
+        kept = store.get(caller, league_id)
+        return None if kept is None else _mine(league_id, kept.value)
+
+    def in_memory() -> dict[str, _Mine]:
+        all_of = (_mine(league_id, kept.value) for league_id, kept in store.leagues(caller))
+        return {one.league_id: one for one in all_of if one is not None}
+
+    found = in_memory()
+    on_file = await restore_each(request, Kind.RIVALRIES, look, name="career", exact=False)
+    found = {one.league_id: one for one in on_file} | found | in_memory()
+    return [found[league_id] for league_id in sorted(found)]
+
+
+async def _espn_names(request: Request, caller: str, leagues: list[str]) -> dict[str, str]:
+    """Each league's name, from its waivers read or else its history."""
+    waivers = get_espn_store_of(request.app)
+    histories = get_store_of(request.app)
+
+    def current(league_id: str) -> tuple[str, str] | None:
+        kept = waivers.get(caller, league_id)
+        if kept is None or kept.shape is None or not kept.shape.name:
+            return None
+        return league_id, kept.shape.name
+
+    def past(league_id: str) -> tuple[str, str] | None:
+        history = histories.get(caller, league_id)
+        if history is None or history.name is None:
+            return None
+        return league_id, history.name
+
+    names: dict[str, str] = {}
+    for kind, look, name in (
+        (Kind.HISTORY, past, "career-past"),
+        (Kind.WAIVERS, current, "career-current"),  # the newer name, so it comes last
+    ):
+        names |= dict(await restore_each(request, kind, look, name=name, exact=False))
+        names |= {one[0]: one[1] for one in map(look, leagues) if one is not None}
+    return names
 
 
 def _titles(champions: list[Titled], my_team: int, latest: int) -> dict[int, bool]:
@@ -213,44 +272,37 @@ def _titles(champions: list[Titled], my_team: int, latest: int) -> dict[int, boo
     return out
 
 
-@espn_router.get(
-    "/career",
-    response_model=EspnCareer,
-    dependencies=[restored(Kind.RIVALRIES, Kind.HISTORY, Kind.WAIVERS)],
-)
+@espn_router.get("/career", response_model=EspnCareer)
 @not_counted(PAST_SEASONS)
-def espn_career(request: Request) -> EspnCareer:
+async def espn_career(request: Request) -> EspnCareer:
     """Your seasons in the ESPN leagues whose games are saved for your account. Nothing
     is asked of ESPN, and nobody else's saved copy is read."""
     caller = _caller_key(request)
+    mine = await _espn_mine(request, caller)
+    names = await _espn_names(request, caller, [one.league_id for one in mine])
     leagues = []
-    for league_id, kept in request.app.state.espn_rivalries.leagues(caller):
-        value = kept.value
-        if value.my_team is None:
-            continue
-        champions = get_champion_store_of(request.app).of_league(caller, league_id)
-        won = _titles(champions, value.my_team, value.latest_season)
-        seasons = [
-            EspnSeason(
-                season=str(s.season),
-                wins=s.wins,
-                losses=s.losses,
-                ties=s.ties,
-                points_per_game=s.points_per_game,
-                games=s.games,
-                champion=won.get(s.season),
+    for one in mine:
+        champions = get_champion_store_of(request.app).of_league(caller, one.league_id)
+        won = _titles(champions, one.my_team, one.latest_season)
+        leagues.append(
+            EspnCareerLeague(
+                league_id=one.league_id,
+                name=names.get(one.league_id),
+                left_out=one.left_out,
+                seasons=[
+                    EspnSeason(
+                        season=str(s.season),
+                        wins=s.wins,
+                        losses=s.losses,
+                        ties=s.ties,
+                        points_per_game=s.points_per_game,
+                        games=s.games,
+                        champion=won.get(s.season),
+                    )
+                    for s in one.seasons
+                ],
             )
-            for s in my_seasons(value.games, value.my_team)
-        ]
-        if seasons:
-            leagues.append(
-                EspnCareerLeague(
-                    league_id=league_id,
-                    name=_espn_league_name(request.app, caller, league_id),
-                    left_out=value.left_out > 0,
-                    seasons=seasons,
-                )
-            )
+        )
     return EspnCareer(leagues=leagues)
 
 

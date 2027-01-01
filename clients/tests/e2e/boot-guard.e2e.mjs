@@ -25,13 +25,16 @@ const watchdog = setTimeout(() => {
     process.exit(2);
 }, 180_000);
 
-/** The League page's main script, and a shared script it preloads. */
+/** The League page's main script, and the first shared script preloaded after it. By place,
+ * not by name: which files are joined, and so their names, changes with the pages' code
+ * (scripts/join-files-plugin.mjs). */
 function scripts() {
     const html = readFileSync(join(dist, "league/index.html"), "utf8");
-    const main = /<script type="module"[^>]*src="\.\.\/assets\/(league-[^"]+\.js)"/.exec(html)?.[1];
-    const shared = /rel="modulepreload"[^>]*href="\.\.\/assets\/((?:load|styles)-[^"]+\.js)"/.exec(
-        html,
-    )?.[1];
+    const found =
+        /<script type="module"[^>]*src="\.\.\/assets\/(league-[^"]+\.js)"[\s\S]*?rel="modulepreload"[^>]*href="\.\.\/assets\/([^"]+\.js)"/.exec(
+            html,
+        );
+    const [, main, shared] = found ?? [];
     if (main === undefined || shared === undefined) throw new Error("e2e: no scripts found");
     return { main, shared };
 }
@@ -75,6 +78,9 @@ const started = (page) =>
  * until `heal()`. `asked()`: how often that file was requested. */
 async function cutting(dist, name) {
     const files = await serve(dist);
+    // The server below asks this one again after quiet waits: a connection closed for being
+    // idle just as it is reused fails the ask ("other side closed").
+    files.keepAliveTimeout = 120_000;
     let broken = true;
     let asked = 0;
     const server = createServer(async (request, response) => {

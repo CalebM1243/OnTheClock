@@ -173,7 +173,7 @@ describe("when something is wrong", () => {
     open(server((url) => (fail && url.endsWith("/0") ? 503 : 200)).fetch);
     await onClock(1);
     press(/^Draft /);
-    await screen.findByText("That didn't load.");
+    await screen.findByText("We couldn't load the quick draft");
     fail = false;
     press(/Try again/);
     await onClock(2);

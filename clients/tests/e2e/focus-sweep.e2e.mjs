@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 import { DESKTOP, WAIT, check, drawn, lanes, serve } from "./audit.mjs";
-import { SCREENS, answers } from "./screens.mjs";
+import { SCREENS, openScreen } from "./screens.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 const watchdog = setTimeout(() => {
@@ -63,11 +63,8 @@ const listed = (page) =>
 async function open(browser, bases, screen) {
     const page = await browser.newPage(DESKTOP);
     page.setDefaultTimeout(WAIT);
-    await answers(page);
     try {
-        const address = `${screen.panel ? bases.demo : bases.dashboard}${screen.path}`;
-        await page.goto(address, { timeout: LOAD });
-        await screen.act?.(page);
+        await openScreen(page, bases, screen, { timeout: LOAD });
         await drawn(page, LOAD);
     } catch (error) {
         throw new Error(`${screen.name} did not open: ${error.message}`, { cause: error });
@@ -81,8 +78,12 @@ async function press(page, { at }) {
     await control.focus();
     const from = new URL(page.url()).pathname;
     const checkbox = await control.evaluate((e) => e.matches("input[type=checkbox]"));
+    // The page counts as drawn from the press on, not from when it opened.
+    await page.evaluate(() => delete globalThis.otcDrawn);
     await page.keyboard.press(checkbox ? "Space" : "Enter");
-    await page.waitForLoadState("networkidle", { timeout: LOAD });
+    // What the press asks for has come once the network is quiet. A busy runner may never report
+    // that (see `drawn`): then the page has to have stopped changing.
+    await page.waitForLoadState("networkidle", { timeout: 5_000 }).catch(() => drawn(page, LOAD));
     // What the press started has drawn once two frames have passed and focus has had its turn.
     await page.evaluate(
         () =>

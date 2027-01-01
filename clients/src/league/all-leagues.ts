@@ -17,6 +17,7 @@ import {
   loadYahooLeagues,
   YAHOO_DOWN,
   LOAD_TIMEOUT_MS,
+  SLEEPER_404,
   TOO_MANY,
   type Failure,
   type LeagueFetch,
@@ -239,6 +240,11 @@ export type LeagueWeek =
 const isBusy = (one: LoadedLineup | Loaded): boolean =>
   one.kind === "problem" && one.message === TOO_MANY;
 
+/** Sleeper lists a league for everyone who joined it, with a team or without. */
+export const NO_TEAM = "You have no team in this league.";
+const hasNoTeam = (one: LoadedLineup): boolean =>
+  one.kind === "problem" && one.message === SLEEPER_404;
+
 export function weekFrom(lineup: LoadedLineup, advice: Loaded, site?: Platform): LeagueWeek {
   if (isBusy(lineup) || isBusy(advice)) return { kind: "busy" };
   for (const one of [lineup, advice]) {
@@ -251,6 +257,7 @@ export function weekFrom(lineup: LoadedLineup, advice: Loaded, site?: Platform):
       return one.over === true ? { kind: "over" } : { kind: "quiet", message: one.message };
     }
   }
+  if (hasNoTeam(lineup)) return { kind: "quiet", message: NO_TEAM };
   if (lineup.kind === "problem" && advice.kind === "problem") return lineup;
   return {
     kind: "ok",

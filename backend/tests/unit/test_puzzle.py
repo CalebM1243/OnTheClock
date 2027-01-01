@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta, timezone
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -10,7 +11,7 @@ from fastapi.testclient import TestClient
 from ontheclock.api.puzzle import build
 from ontheclock.config import Settings
 from ontheclock.main import create_app
-from ontheclock.seasons_past import puzzle
+from ontheclock.seasons_past import leaders, puzzle
 
 NOON = datetime(2027, 3, 14, 17, tzinfo=UTC)
 
@@ -36,6 +37,34 @@ def test_every_answer_has_two_seasons_among_the_best_24() -> None:
         one = held[player_id]
         assert one.top >= puzzle.TWICE
         assert one.position in puzzle.POSITIONS
+
+
+def test_a_players_points_are_those_of_the_season_leaders_page() -> None:
+    totals = leaders.totals(puzzle.SCORING)
+    for player_id in puzzle.order()[:20]:
+        ranked = leaders.of_player(player_id, puzzle.SCORING, "total")
+        assert [(p.season, p.points) for p in reversed(ranked)] == totals[player_id]
+
+
+def test_the_players_are_made_without_ranking_every_season_again_for_each_of_them(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # It took over a second, for the first person after every start of the server.
+    ranked: list[int] = []
+    of_season = leaders.of_season
+
+    def counted(year: int, *rest: Any) -> list[leaders.Placed]:
+        ranked.append(year)
+        return of_season(year, *rest)
+
+    def never(*_: Any) -> list[leaders.Placed]:
+        raise AssertionError("ranks a player's seasons one by one")
+
+    monkeypatch.setattr(leaders, "of_season", counted)
+    monkeypatch.setattr(leaders, "of_player", never)
+    puzzle.candidates.cache_clear()
+    puzzle.candidates()
+    assert len(ranked) == len(set(ranked)) * len(puzzle.POSITIONS)
 
 
 def test_clubs_that_moved_are_one_club() -> None:

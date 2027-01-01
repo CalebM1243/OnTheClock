@@ -14,5 +14,6 @@
     "group": "Players",
     "line": "Who gets the ball near the goal line?"
   },
-  "description": "Which players get the carries and targets inside the 20, the 10 and the 5, with each one's share of their team's."
+  "description": "Which players get the carries and targets inside the 20, the 10 and the 5, with each one's share of their team's.",
+  "early": ["/api/v1/near-goal?weeks=season", "{league}/trade-league"]
 }

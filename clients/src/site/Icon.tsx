@@ -76,6 +76,7 @@ const DRAWINGS: Record<string, readonly Part[]> = {
   "chevron-down": ["m6 9 6 6 6-6"],
   x: ["M18 6 6 18", "m6 6 12 12"],
   plus: ["M5 12h14", "M12 5v14"],
+  minus: ["M5 12h14"],
   clock: ["M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z", "M12 7v5l3 2"],
   check: ["M20 6 9 17l-5-5"],
   share: ["M12 2v13", "m16 6-4-4-4 4", "M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"],
@@ -89,6 +90,16 @@ const DRAWINGS: Record<string, readonly Part[]> = {
     "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2",
     "M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6",
     { tag: "rect", x: "6", y: "14", width: "12", height: "8", rx: "1" },
+  ],
+  "arrow-up": ["m5 12 7-7 7 7", "M12 19V5"],
+  "arrow-down": ["M12 5v14", "m19 12-7 7-7-7"],
+  "grip-vertical": [
+    { tag: "circle", cx: "9", cy: "12", r: "1" },
+    { tag: "circle", cx: "9", cy: "5", r: "1" },
+    { tag: "circle", cx: "9", cy: "19", r: "1" },
+    { tag: "circle", cx: "15", cy: "12", r: "1" },
+    { tag: "circle", cx: "15", cy: "5", r: "1" },
+    { tag: "circle", cx: "15", cy: "19", r: "1" },
   ],
   timer: ["M10 2h4", "m12 14 3-3", { tag: "circle", cx: "12", cy: "14", r: "8" }],
 } as const;
@@ -115,12 +126,16 @@ export type IconName =
   | "chevron-down"
   | "x"
   | "plus"
+  | "minus"
   | "check"
   | "clock"
   | "circle"
   | "triangle-alert"
   | "printer"
   | "timer"
+  | "arrow-up"
+  | "arrow-down"
+  | "grip-vertical"
   | "star";
 
 export const ICON_NAMES = Object.keys(DRAWINGS) as readonly IconName[];

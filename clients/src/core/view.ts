@@ -25,9 +25,12 @@ import type {
   ServedAdvice,
   TeamState,
   UpcomingPick,
+  PositionWait,
 } from "./api.gen";
 import { steadied, waitWords } from "./wait-time";
 import type { AuctionBlock, BlockNews } from "./auction-block";
+import { latestSale, moneyWords, soldView, teamMoney } from "./auction-floor";
+import type { SoldView, TeamMoney } from "./auction-floor";
 import type { ChannelStatus, StopReason } from "./channel";
 import {
   criterionName,
@@ -59,6 +62,8 @@ import { unappliedNote } from "./unapplied";
 import { rookieDraft } from "./rookie";
 import { EARLY_HEADINGS, WAIT_HEADINGS, earlyPick, saysEarly, type EarlyPick } from "./early-pick";
 import { bareId } from "./player-id";
+import { clubName } from "./short-name";
+import { withNextPicks, type NextView } from "./next-picks";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
 
@@ -289,6 +294,8 @@ export interface AuctionView {
   readonly putUp: readonly AuctionRow[];
   /** The player up for bids right now, when the draft page has told it. */
   readonly onBlock: OnBlockView | null;
+  /** The latest sale: it has the block's place until somebody is put up. */
+  readonly sold?: SoldView | null;
   /** It is the person's turn to put a player up: the suggestions to nominate go above
    * the list of players, where they can be seen. */
   readonly nominateFirst: boolean;
@@ -314,6 +321,8 @@ export interface OnBlockView {
   readonly bid: number;
   /** The high bid and who holds it: "$3 by Team 2", "$3 by you". */
   readonly bidLine: string;
+  /** The holder alone: "by Team 2", "by you"; "" when nobody is said to hold it. */
+  readonly bidBy: string;
   /** Seconds until bidding ends, as Sleeper set it; null when unknown. */
   readonly secondsLeft: number | null;
   readonly verdict: BlockVerdict;
@@ -358,6 +367,8 @@ export interface AdviceView {
    * and the card is drawn without the on-the-clock emphasis. */
   readonly connectionLost: boolean;
   readonly best: BestPick | null;
+  /** Whom the person would probably get next, once the whole-draft check has said so. */
+  readonly next?: NextView;
   readonly others: readonly OptionRow[];
   /** Every option as a row, in rank order, whichever of the card, the plan and `others`
    * show it: what the finder searches. Empty where there is no list of options. */
@@ -425,7 +436,8 @@ export interface OddsRow {
   readonly name: string;
   readonly position: Position | null;
   readonly nflTeam: string | null;
-  readonly adp: number;
+  /** His average pick; null when he isn't on the list this person may see. */
+  readonly adp: number | null;
   readonly next: number;
   readonly following: number | null;
 }
@@ -436,9 +448,13 @@ export interface OddsView {
   readonly fresh: boolean;
   /** False when the person is on the clock: everyone left is there at this pick. */
   readonly showNext: boolean;
+  /** What waiting costs at each position, when the advice for this turn carries it. */
+  readonly waiting?: readonly PositionWait[];
   readonly nextLabel: string | null;
   readonly followingLabel: string | null;
   readonly rows: readonly OddsRow[];
+  /** Whose average picks the rows show. */
+  readonly picksFrom?: "sleeper" | "ffc";
   readonly notes: readonly string[];
 }
 
@@ -484,6 +500,8 @@ export interface OpponentRow {
   readonly autopick: number | null;
   /** In an auction, "$54 left · bids up to $40"; null otherwise. */
   readonly budget: string | null;
+  /** The same as numbers, with what the team can do about the player up for bids. */
+  readonly money?: TeamMoney | null;
   /** The team's column, which the person's word on it is sent with. */
   readonly slot: number | null;
   /** Who the person says makes this team's picks ("auto": the model judges). */
@@ -1031,9 +1049,8 @@ function auctionClock(
   choosing: number | null,
   lastBid: LastBid | null,
 ): ClockView {
-  // Keepers were not bid on.
-  const sold = snapshot.picks.filter((pick) => !pick.isKeeper).sort((a, b) => a.pickNo - b.pickNo);
-  const latest = sold.at(-1);
+  const sold = snapshot.picks.filter((pick) => !pick.isKeeper); // keepers were not bid on
+  const latest = latestSale(snapshot);
   const sale = latest === undefined ? null : saleWords(snapshot, latest, managerId, lastBid);
   const sub = sale?.words ?? "Nobody sold yet";
   const same = { secondsLeft: null, ...moneyOf(snapshot, managerId) };
@@ -1043,7 +1060,9 @@ function auctionClock(
   const nominating = nominatingWords(snapshot, managerId, choosing);
   if (nominating?.mine === true) {
     const turn = `nominate-${snapshot.picksMade}`;
-    return { ...same, mode: "mine", headline: nominating.headline, sub, turn };
+    // Beside "Your turn" a bare sale would read as part of it.
+    const last = sale === null || sale.mine ? sub : `Last sale: ${sale.words}`;
+    return { ...same, mode: "mine", headline: nominating.headline, sub: last, turn };
   }
   if (latest !== undefined && sale?.mine === true) {
     const price = latest.auctionAmount === null ? "" : `Yours for $${latest.auctionAmount}`;
@@ -1224,6 +1243,8 @@ function roleReason(
     const better = open === position ? `a better ${position}` : "a better player for that slot";
     return `Could fill your open ${slotName(open)} slot, but ${better} is expected later, so he is counted as a backup.`;
   }
+  // The card's tag says "1st backup WR" already.
+  if (roleShown && option.depth !== null) return null;
   if (option.depth === null) return `Bench depth at ${position}.`;
   return `Bench depth: your ${ordinal(option.depth)} backup ${position}.`;
 }
@@ -1252,6 +1273,8 @@ export interface ReasonExtras {
   /** The card draws the level players side by side, each with his chance, so no sentence
    * says which of them is likelier to be gone. */
   readonly tilesShown?: boolean;
+  /** The heading says he can wait, so his chance to last is said though a tile shows it. */
+  readonly waits?: boolean;
   /** The band above says the lead over the next player. */
   readonly leadShown?: boolean;
   /** The card says the role: don't say which slot he starts in as well. */
@@ -1380,10 +1403,11 @@ function staysReason(
   return `${likely}.`;
 }
 
-/** "Smith-Njigba", "St. Brown", "Harrison Jr."; a defense (or one word) keeps its name. */
+/** "Smith-Njigba", "St. Brown", "Harrison Jr."; a defense goes by its club ("Rams"). */
 export function surname(name: string, position: string | null): string {
   const space = name.indexOf(" ");
-  return position === "DEF" || space < 0 ? name : name.slice(space + 1);
+  if (position === "DEF") return clubName(name);
+  return space < 0 ? name : name.slice(space + 1);
 }
 
 /** The tie's one useful difference: which of the named players is likelier to be gone.
@@ -1404,9 +1428,13 @@ function goneSooner(
   return `${surname(soonest.name, soonest.position)} is likelier to be gone by ${next}.`;
 }
 
-/** The opening of a reason about lasting, which says the chance and the pick by itself
- * ("Only 7% likely to last to 3.12"); null for any other reason. */
+/** The opening of a reason that says enough by itself: the chance and the pick ("Only 7%
+ * likely to last to 3.12"), or what he adds; null for any other reason. */
 export function leadPart(reason: string): string | null {
+  const alone =
+    /^(?:Adds [\d.,]+ points? to your team|[A-Z, and]+ (?:is|are) still open|Could fill your open \w+ slot)/;
+  const opening = alone.exec(reason);
+  if (opening !== null) return opening[0];
   const found =
     /^(?:Almost sure to be gone by|(?:Only )?[<>]?\d+% likely to last to) (?:\d+\.\d\d|your next (?:turn|pick))/.exec(
       reason,
@@ -1423,7 +1451,8 @@ function lastingReasons(
   extra: ReasonExtras,
 ): string[] {
   const reasons: string[] = [];
-  if (best.stays !== null) reasons.push(staysReason(best.stays, runnerUp, followingLabel, extra));
+  if (best.stays !== null && !(extra.tilesShown === true && extra.waits !== true))
+    reasons.push(staysReason(best.stays, runnerUp, followingLabel, extra));
   if (extra.tossUp === true && extra.tilesShown !== true) {
     const options = [best, ...(extra.rest ?? (runnerUp === undefined ? [] : [runnerUp]))];
     const sooner = goneSooner(best, namedInTossUp(options, planned), followingLabel, extra);
@@ -1609,7 +1638,7 @@ function noAdvice(
 
 /** Why a tab has nothing for the person's team yet: the server said why, the draft
  * is over, or it is still coming. */
-export const BEFORE_THE_DRAFT = "Your advice appears here when the draft starts.";
+export const BEFORE_THE_DRAFT = "Your plan appears here once it is ready.";
 
 function notHere(
   why: string | null,
@@ -1618,7 +1647,8 @@ function notHere(
 ): { readonly status: "none" | "pending"; readonly reason: string } {
   if (why !== null) return { status: "none", reason: why };
   if (snapshot.status === "complete") return { status: "none", reason: "The draft is over." };
-  // A start can be days off: nothing is being worked out that a spinner could wait for.
+  // Once a team is picked, the plan for its first pick comes in a few seconds, before the
+  // draft starts. Where none can come yet, the start can be days off: so no spinner.
   if (snapshot.status === "pre_draft") return { status: "none", reason: BEFORE_THE_DRAFT };
   return { status: "pending", reason: coming };
 }
@@ -1816,14 +1846,14 @@ export function sheetOption(sheet: AuctionAdvice, playerId: string): AuctionOpti
   return sheet.options.find(is) ?? (sent !== null && is(sent) ? sent : null);
 }
 
-/** The high bid and who holds it. */
-function bidLine(block: AuctionBlock, snapshot: DraftSnapshot, mySlot: number | null): string {
+/** Who holds the high bid: "by Team 2", "by you". */
+function bidBy(block: AuctionBlock, snapshot: DraftSnapshot, mySlot: number | null): string {
   const slot = block.bidderSlot;
-  if (slot === null) return `$${block.bid}`;
-  if (slot === mySlot) return `$${block.bid} by you`;
+  if (slot === null) return "";
+  if (slot === mySlot) return "by you";
   const managerId = snapshot.context.slotToManagerId[String(slot)];
   const manager = managerId === undefined ? undefined : managers(snapshot).get(managerId);
-  return `$${block.bid} by ${managerName(manager, slot)}`;
+  return `by ${managerName(manager, slot)}`;
 }
 
 type Verdict = Pick<OnBlockView, "verdict" | "headline" | "detail" | "bidUpTo">;
@@ -1837,11 +1867,13 @@ function offSheet(
   sheet: AuctionAdvice,
   snapshot: DraftSnapshot,
   team: TeamState | null,
+  fresh: boolean,
 ): Verdict {
   const sent = (sheet as { onBlock?: AuctionOption | null }).onBlock;
   if (sent !== undefined) {
-    // A row for somebody else is the last player's: his own is on its way.
-    if (sent !== null) return noNumber(block, youLead, "Working out his price…", "");
+    // A row for somebody else is the last player's, and a sheet from before the last sale
+    // was made without him: his own is on its way.
+    if (sent !== null || !fresh) return noNumber(block, youLead, "Working out his price…", "");
     const why = ratesDefender(snapshot)
       ? "We have no projection for him, or we're still working it out"
       : unratedDefender(team);
@@ -1983,8 +2015,9 @@ function blockPlayer(
 }
 
 /** In place of the name of a player with no row. */
-function strangerName(sheet: AuctionAdvice, snapshot: DraftSnapshot): string {
+function strangerName(sheet: AuctionAdvice, snapshot: DraftSnapshot, fresh: boolean): string {
   const sent = (sheet as { onBlock?: AuctionOption | null }).onBlock;
+  if (sent === null && !fresh) return "Next player up";
   if (sent === null && !ratesDefender(snapshot)) return "A player we don't rate";
   // A row for somebody else is the last player's: his own, with his name, is on its way.
   if (sent) return "Next player up";
@@ -2000,6 +2033,7 @@ function onBlockView(
   nflTeams: ReadonlyMap<string, string>,
   sleeperNow: number,
   injury: InjuryLookup,
+  fresh: boolean,
 ): OnBlockView | null {
   const block = liveBlock(news, snapshot, sleeperNow);
   if (block === null) return null;
@@ -2010,17 +2044,19 @@ function onBlockView(
   const maxBid = team?.maxBid ?? null;
   const verdict =
     option === null
-      ? offSheet(block, youLead, sheet, snapshot, team)
+      ? offSheet(block, youLead, sheet, snapshot, team, fresh)
       : onSheet(block, youLead, option, maxBid, team, team === null ? {} : openNow(snapshot, team));
   const left = block.endsAt === null ? null : Math.ceil((block.endsAt - sleeperNow) / 1000);
+  const by = bidBy(block, snapshot, mySlot);
   return {
     playerId: block.playerId,
     injury: injury(block.playerId),
     ...blockPlayer(option, nflTeams),
     bid: block.bid,
-    bidLine: bidLine(block, snapshot, mySlot),
+    bidLine: `$${block.bid} ${by}`.trim(),
+    bidBy: by,
     secondsLeft: left === null ? null : Math.max(0, left),
-    stranger: strangerName(sheet, snapshot),
+    stranger: strangerName(sheet, snapshot, fresh),
     likelyPrice: option?.price ?? null,
     ...verdict,
   };
@@ -2132,6 +2168,9 @@ function auctionView(
       injured: injuredPlayers(served),
       ...nominations(withoutTaken(sheet.nominate, fresh, taken).map(row), rows, row),
       nominateFirst: moment.myTurn,
+      sold: soldView(snapshot, served.advice.managerId, (sale) =>
+        managerName(sale.manager, sale.draftSlot),
+      ),
       putUpWords: defenderNomination(
         snapshot.teams.find((each) => each.managerId === served.advice.managerId) ?? null,
       ),
@@ -2143,6 +2182,7 @@ function auctionView(
         nflTeams,
         moment.sleeperNow,
         injury,
+        fresh,
       ),
     },
   };
@@ -2359,6 +2399,13 @@ export function waitsUnderMore(row: Pick<OptionRow, "behind" | "chance">): boole
   return row.behind > NEAR_BEST_POINTS && Math.round(row.chance * 100) >= SURE_TO_LAST;
 }
 
+/** `waitsUnderMore` while the pick is still being worked out: the first order is from before
+ * the whole-draft check, and may have a kicker or a defense second in round 2. */
+export function waitsWhileWorking(row: Pick<OptionRow, "behind" | "chance" | "position">): boolean {
+  const late = row.position === "K" || row.position === "DEF";
+  return waitsUnderMore(row) || (late && (row.behind ?? 0) > NEAR_BEST_POINTS);
+}
+
 /** The options after the best one, as table rows (ranked from `from`). */
 function otherRows(
   options: readonly Option[],
@@ -2548,8 +2595,7 @@ function adviceViewFor(
   }
   const sheet = served.advice.auction ?? null;
   // An auction's advice is the sheet (the server sends none for picks): none now is a fault.
-  const isAuction = snapshot.context.settings.draftType === "auction";
-  if (sheet === null && (isAuction || auctionUnreadable(served))) {
+  if (sheet === null && (isAuctionBoard(snapshot) || auctionUnreadable(served))) {
     return noAdvice("none", AUCTION_UNREADABLE);
   }
   if (sheet !== null)
@@ -2558,7 +2604,8 @@ function adviceViewFor(
       sleeperNow: moment.nowMs - aheadOfSleeper(state),
       myTurn: moment.myTurn,
     });
-  return snakeAdvice(state, snapshot, served, nflTeams, moment);
+  const view = snakeAdvice(state, snapshot, served, nflTeams, moment);
+  return withNextPicks(view, served, snapshot.context.settings.teams);
 }
 
 /** What follows the best pick: between turns (with odds, in a draft that is not a
@@ -2815,7 +2862,9 @@ function cardWords(
     {
       rest: options.slice(1, 5),
       tossUp: tossUp !== null,
+      // The tiles say each one's chance, where there is one to say.
       tilesShown: band?.kind === "toss",
+      waits: early.waits,
       leadShown: band?.kind === "lead",
       roleShown: true,
       open: at.open,
@@ -2828,13 +2877,11 @@ function cardWords(
     },
   );
   // Where the band doesn't say what he adds, "Why" does; not for one who can wait.
-  return {
-    tossUp,
-    band,
-    level,
-    reasons: early.waits ? reasons : withAdds(reasons, first, band, served, at.fresh),
-    early: early.heading,
-  };
+  const added = early.waits ? null : addsReason(first, band, served, at.fresh);
+  // Between level players it is the first thing to know, and a phone shows only one.
+  const leads = band?.kind === "toss" && at.open === null;
+  const all = added === null ? reasons : leads ? [added, ...reasons] : [...reasons, added];
+  return { tossUp, band, level, reasons: all, early: early.heading };
 }
 
 const AT_POSITION: Readonly<Record<string, string>> = {
@@ -2861,24 +2908,20 @@ function cardBand(
   };
 }
 
-/** `reasons` with what he adds in words, where the band doesn't say it: on the clock with
- * fresh advice, outside rookie drafts, and only where he adds anything. */
-function withAdds(
-  reasons: string[],
+/** What he adds in words, where the band doesn't say it: on the clock with fresh advice,
+ * outside rookie drafts, and only where he adds anything. */
+function addsReason(
   best: Option,
   band: LeadBand | null,
   served: ServedAdvice,
   fresh: boolean,
-): string[] {
+): string | null {
   const elsewhere = band?.kind === "value" || served.dynasty?.kind === "rookie";
-  if (elsewhere || !fresh || !served.advice.onTheClock || !(best.teamValue >= 0.05)) return reasons;
+  if (elsewhere || !fresh || !served.advice.onTheClock || !(best.teamValue >= 0.05)) return null;
   const added = points(best.teamValue);
   const at = AT_POSITION[best.position ?? ""] ?? "that position";
   const word = added === "1" ? "point" : "points";
-  return [
-    ...reasons,
-    `Adds ${added} ${word} to your team against what you'd expect to get at ${at} later.`,
-  ];
+  return `Adds ${added} ${word} to your team against what you'd expect to get at ${at} later.`;
 }
 
 /** The band: what he adds where the order isn't the whole-draft check's; where it is,
@@ -3113,6 +3156,36 @@ function snakeAdvice(
 
 // ------------------------------------------------------------------ who lasts
 
+/** The pick the odds' second column is about, and each player's chance to be there.
+ * With two picks in a row (no other team picks between) "the following pick" is a minute
+ * after the next one and everyone is still there, so it is the pick after both (#3073);
+ * with none after them there is nothing to say. An older answer has no `afterPickNo`. */
+function secondTurn(report: AvailabilityReport): {
+  readonly pickNo: number | null;
+  readonly chance: (player: AvailabilityReport["players"][number]) => number | null;
+} {
+  const inARow =
+    report.followingPickNo !== null && report.picksBeforeFollowing === report.picksBeforeNext;
+  if (!inARow || (report as { afterPickNo?: number | null }).afterPickNo === undefined) {
+    return { pickNo: report.followingPickNo, chance: (player) => player.pFollowing };
+  }
+  const pickNo = report.afterPickNo;
+  return { pickNo, chance: (player) => (pickNo === null ? null : (player.pAfter ?? null)) };
+}
+
+/** The advice's table of what waiting costs, when it is for this team and this turn. */
+function waitsFor(
+  served: DraftState["advice"],
+  managerId: string,
+  pickNo: number | null,
+): readonly PositionWait[] | null {
+  const advice = served?.advice;
+  if (advice === undefined || advice.managerId !== managerId || advice.pickNo !== pickNo) {
+    return null;
+  }
+  return advice.waiting ?? null;
+}
+
 /** Odds with nothing in them, and why. */
 function noOdds(status: Exclude<OddsView["status"], "ready">, reason: string): OddsView {
   return {
@@ -3155,24 +3228,27 @@ function oddsView(
   const players = withoutTaken(report.players, fresh, takenPlayers(snapshot));
   // The statuses come with the advice: the report only has the odds.
   const injury = injuryLookup(state.advice);
+  const second = secondTurn(report);
+  const waiting = waitsFor(state.advice, managerId, report.nextPickNo);
   return {
     status: "ready",
     reason: null,
     fresh,
     showNext: !report.onTheClock,
+    ...(waiting === null ? {} : { waiting }),
     nextLabel: report.nextPickNo === null ? null : pickLabel(report.nextPickNo, teams),
-    followingLabel:
-      report.followingPickNo === null ? null : pickLabel(report.followingPickNo, teams),
+    followingLabel: second.pickNo === null ? null : pickLabel(second.pickNo, teams),
     rows: players.map((player) => ({
       playerId: player.playerId,
       injury: injury(player.playerId),
       name: player.name,
       position: player.position,
       nflTeam: teamOf(nflTeams, player.playerId, player.nflTeam),
-      adp: player.adp,
+      adp: player.adp > 0 ? player.adp : null,
       next: player.pNext,
-      following: player.pFollowing,
+      following: second.chance(player),
     })),
+    ...(report.picksFrom === undefined ? {} : { picksFrom: report.picksFrom }),
     notes,
   };
 }
@@ -3265,6 +3341,8 @@ function measuredAgainst(
 
 /** What the person has said, and is saying, about who makes the teams' picks. */
 interface Words {
+  /** Who is up for bids, for what the other teams can still do about it. */
+  readonly up: AuctionBlock | null;
   readonly said: Readonly<Record<number, Presence>> | null;
   readonly saying: number | null;
   readonly sayProblem: string | null;
@@ -3326,17 +3404,6 @@ function opponentsNote(snapshot: DraftSnapshot, report: AvailabilityReport | nul
     : "Likely picks appear once the predictions are in.";
 }
 
-/** In an auction, what a team has left and the most it can bid. */
-function budgetOf(snapshot: DraftSnapshot, team: TeamState | undefined): string | null {
-  if (snapshot.context.settings.draftType !== "auction") return null;
-  const left = team?.budgetLeft ?? null;
-  const most = team?.maxBid ?? null;
-  if (left === null || most === null) return null;
-  return team?.rosterSpotsLeft === 0
-    ? `$${left} left · roster full`
-    : `$${left} left · bids up to $${most}`;
-}
-
 /** The other teams, in the order they pick next (teams with no pick left last). */
 function opponentRows(
   snapshot: DraftSnapshot,
@@ -3358,6 +3425,7 @@ function opponentRows(
     const team = snapshot.teams.find((one) => one.managerId === turn.managerId);
     const slot = slots.get(turn.managerId) ?? null;
     const counts = rosterCounts(team);
+    const money = teamMoney(snapshot, team, slot, words.up);
     rows.push({
       managerId: turn.managerId,
       name: managerName(names.get(turn.managerId), slot),
@@ -3367,7 +3435,8 @@ function opponentRows(
       roster: rosterSummary(counts),
       counts,
       autopick: outlook.get(turn.managerId)?.autopickProbability ?? null,
-      budget: budgetOf(snapshot, team),
+      budget: money === null ? null : moneyWords(money),
+      money,
       slot,
       presence: presenceOf(slot, outlook.get(turn.managerId), words.said),
       saying: slot !== null && words.saying === slot,
@@ -3422,6 +3491,21 @@ function boardless(connection: ConnectionView, slot: number | null): PanelView {
   };
 }
 
+const isAuctionBoard = (snapshot: DraftSnapshot): boolean =>
+  snapshot.context.settings.draftType === "auction";
+
+/** In an auction the warnings say "bid", since nobody there makes a pick in turn. */
+function bidWords(connection: ConnectionView, snapshot: DraftSnapshot | null): ConnectionView {
+  if (snapshot === null || !isAuctionBoard(snapshot)) return connection;
+  const bid = (text: string) => text.replace("before you pick", "before you bid");
+  const { detail, alert } = connection;
+  return {
+    ...connection,
+    detail: detail === null ? null : bid(detail),
+    ...(alert === undefined ? {} : { alert: bid(alert) }),
+  };
+}
+
 /** What the person should know about the board itself: that it may be behind.
  * (An auction's lack of pick odds needs no notice: it has no "who lasts" tab, and the
  * notice cost a phone a third of its screen on every tab.) */
@@ -3432,10 +3516,11 @@ function boardNotices(live: LiveMessage): string[] {
     const why = live.feedError ? `: ${live.feedError}` : "";
     notices.push(`We lost track of this draft${why}. This is the last board we saw.`);
   } else if (snapshot.stale) {
+    const auction = isAuctionBoard(snapshot);
     notices.push(
       snapshot.context.platform === "espn"
-        ? "Handcuff isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you pick."
-        : "Sleeper can't be reached right now. This board may be a few picks behind.",
+        ? `Handcuff isn't hearing everything from ESPN's draft room, so this board may be behind. Check ESPN's own board before you ${auction ? "bid" : "pick"}.`
+        : `Sleeper can't be reached right now. This board may be a few ${auction ? "sales" : "picks"} behind.`,
     );
   }
   if (mostlyUnmatched(snapshot)) {
@@ -3591,7 +3676,8 @@ export function buildView(
     statusAt: state.statusAt,
     troubleSince: state.troubleSince,
   });
-  const connection = notLiveWhenBehind(refind !== null ? refindView(refind) : base, state.live);
+  const told = bidWords(base, snapshot);
+  const connection = notLiveWhenBehind(refind !== null ? refindView(refind) : told, state.live);
   if (snapshot === null || state.live === null) return boardless(connection, slot);
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);
@@ -3621,7 +3707,7 @@ export function buildView(
       managerId,
       myFollowingPickNo(state, managerId),
       nflTeams,
-      state,
+      { ...state, up: liveBlock(state.block, snapshot, nowMs - aheadOfSleeper(state)) },
     ),
     notices: boardNotices(state.live),
     report,

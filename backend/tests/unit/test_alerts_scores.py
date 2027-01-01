@@ -187,6 +187,55 @@ def test_each_ten_points_when_asked_for(store: PushStore) -> None:
     assert [t for t, _ in world.said] == ["Player A passed 10 points"]
 
 
+def defended() -> LineupWeek:
+    """A matchup in which I also start Buffalo's defense, paid 10 for allowing nothing."""
+    made = matchup()
+    club = player("D", "BUF", 8.0, position="DEF")
+    return replace(
+        made,
+        mine=replace(made.mine, starters=("A", "D")),
+        players={**made.players, "D": club},
+        scoring={**SCORING, "pts_allow_0": 10.0, "pts_allow_1_6": 7.0, "sack": 1.0},
+    )
+
+
+@pytest.mark.parametrize("restarted", [False, True])
+def test_a_defense_does_not_pass_ten_points_at_kickoff(store: PushStore, restarted: bool) -> None:
+    world = Afternoon(store)
+    world.watch("1", defended())
+    store.update_setting(1, lambda s: replace(s, score_tens=True), create=True)
+    world.minute(A={})  # his game is on, the defense's hasn't begun
+    if restarted:
+        world.restart()
+    world.minute(D={"pts_allow_0": 1.0})
+    world.minute(D={"pts_allow_0": 1.0, "sack": 3})
+    assert world.said == []
+    world.minute(D={"pts_allow_0": 1.0, "sack": 10})
+    assert [t for t, _ in world.said] == ["D D/ST passed 20 points"]
+
+
+def test_a_first_catch_that_is_a_touchdown_says_what_it_added(store: PushStore) -> None:
+    """Neither had a row in the read before: Sleeper lists a player from his first play."""
+    world = Afternoon(store)
+    world.watch("1", matchup(mine=("Q", "C")))
+    world.minute(B={})
+    world.minute(Q={"pass_td": 1, "pass_yd": 25}, C={"rec_td": 1, "rec_yd": 25})
+    assert world.said == [
+        ("Touchdown, Player Q to Player C", "+13.5 for you. You lead 13.5 to 0.0.")
+    ]
+
+
+def test_a_player_missing_from_one_read_keeps_what_he_had(store: PushStore) -> None:
+    """His row comes back with the day's points in it: only the new ones are the play's."""
+    world = Afternoon(store)
+    world.watch("1")
+    world.minute(A={"rush_yd": 80}, B={})
+    kept = world.stats.pop("A")
+    world.minute()
+    world.minute(A={**kept, "rush_yd": 81, "rush_td": 1})
+    assert [body.split(" You")[0] for _, body in world.said] == ["+6.1 for you."]
+
+
 def test_a_passer_and_his_catcher_are_one_message(store: PushStore) -> None:
     world = Afternoon(store)
     world.watch("1", matchup(mine=("Q", "C")))

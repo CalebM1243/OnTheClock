@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { NewApp } from "../src/new/NewApp";
 import { NEW_CSS } from "../src/new/styles";
 import { weeksOf } from "../src/new/weeks";
+import { parseDeepLink } from "../src/league/deep-link";
 import { PLACES } from "../src/site/jump-list";
 import { ADDED_PAGES, newPages } from "../src/site/new-pages";
 import { TWO_FROM } from "../src/site/wide";
@@ -84,6 +85,16 @@ describe("the list", () => {
   });
 });
 
+describe("the addresses on the League page", () => {
+  const tabs = WHATS_NEW.filter((item) => item.href.startsWith("/app/league/#"));
+  it.each(tabs.map((item) => [item.title, item.href.replace("/app/league/", "")]))(
+    "%s opens its own page (%s)",
+    (_title, hash) => {
+      expect(parseDeepLink(hash), "an address the League page doesn't know").not.toBeNull();
+    },
+  );
+});
+
 describe("the files behind the list", () => {
   const file = (title: string) => ({ title, text: "It changed.", href: "/app/" });
 
@@ -91,7 +102,7 @@ describe("the files behind the list", () => {
     expect(Object.keys(WHATS_NEW_FILES)).toHaveLength(WHATS_NEW.length);
     for (const [path, held] of Object.entries(WHATS_NEW_FILES)) {
       expect(path).toMatch(FILE_NAME);
-      expect(["big", "group", "href", "page", "text", "title"]).toEqual(
+      expect(["adds", "big", "group", "href", "page", "text", "title"]).toEqual(
         expect.arrayContaining(Object.keys(held).sort()),
       );
       if (held.group !== undefined) expect(GROUPS).toContain(held.group);
@@ -213,6 +224,18 @@ describe("this week", () => {
     expect(screen.getByRole("link", { name: /^E$/ })).toBeTruthy();
   });
 
+  it("lists new pages, and folds the smaller changes under their number", () => {
+    page([
+      change("A new page", "2027-03-11", { href: "/app/today/", adds: true }),
+      change("A small one", "2027-03-11", { href: "/app/board/" }),
+      change("Another", "2027-03-11", { href: "/app/board/" }),
+    ]);
+    expect(screen.getByRole("link", { name: /A new page/ }).closest("details")).toBeNull();
+    const fold = screen.getByText("2 smaller changes").closest("details");
+    expect(fold?.open).toBe(false);
+    expect(fold?.querySelectorAll("a")).toHaveLength(2);
+  });
+
   it("says so in a week with nothing, and folds what came before", () => {
     page([change("Old", "2027-03-01", { big: true })]);
     screen.getByText("Nothing new in the last seven days.");
@@ -236,6 +259,9 @@ describe("this week", () => {
     expect(from("/app/guillotine/")).toBe("Your league");
     expect(from("/app/board/")).toBe("Draft");
     expect(from("/app/")).toBe("Draft");
+    expect(from("/app/host/")).toBe("Draft");
+    expect(from("/app/rankings/")).toBe("Players");
+    expect(from("/app/teams/#free")).toBe("NFL");
     expect(from("/app/account/")).toBe("Small things");
     expect(groupOf(change("A", "2027-03-11", { group: "NFL" }))).toBe("NFL");
   });

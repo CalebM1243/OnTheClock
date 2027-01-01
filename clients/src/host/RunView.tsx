@@ -18,10 +18,13 @@ import {
   remove,
   skip,
   startBreak,
+  takenAt,
   teamName,
+  type Timed,
   trade,
   undo,
 } from "./model";
+import type { Held } from "./keep";
 import { OpenFile } from "./OpenFile";
 import type { Listed } from "./players";
 import { Search } from "./Search";
@@ -32,8 +35,16 @@ export interface RunProps {
   readonly draft: Draft;
   readonly players: readonly Listed[];
   readonly now: () => number;
-  readonly set: (draft: Draft | null) => void;
+  readonly set: (draft: Held | null) => void;
 }
+
+/** Who has a player, apart from the pick being changed. */
+const takenBy =
+  (draft: Draft, except?: number) =>
+  (playerId: string): string | null => {
+    const at = takenAt(draft, playerId, except);
+    return at === null ? null : teamName(draft.setup, ownerOf(draft, at));
+  };
 
 /** Who is up and who is next, with the clock. */
 export function Up(props: { readonly draft: Draft; readonly now: () => number }): JSX.Element {
@@ -73,9 +84,8 @@ function Change(props: RunProps & { readonly pickNo: number; readonly close: () 
         {entry === undefined ? "" : `: ${entry.player.name}`}
       </h2>
       <Search
-        draft={draft}
+        takenBy={takenBy(draft, pickNo)}
         players={props.players}
-        pickNo={pickNo}
         onPlayer={(player) => {
           set(enter(draft, pickNo, player, kept, now()));
           close();
@@ -121,8 +131,16 @@ function Change(props: RunProps & { readonly pickNo: number; readonly close: () 
 
 const BREAKS = [5, 10, 15];
 
+interface BreakProps {
+  readonly draft: Timed;
+  readonly now: () => number;
+  readonly set: (draft: Timed) => void;
+  /** Nothing left to come back to. */
+  readonly over: boolean;
+}
+
 /** Break for some minutes, or back to the draft. */
-function Break(props: RunProps): JSX.Element {
+export function Break(props: BreakProps): JSX.Element {
   const { draft, set, now } = props;
   const [choosing, setChoosing] = useState(false);
   if (draft.recess) {
@@ -138,7 +156,7 @@ function Break(props: RunProps): JSX.Element {
         type="button"
         class="ot-btn"
         aria-expanded={choosing}
-        disabled={onClock(draft) === null}
+        disabled={props.over}
         onClick={() => setChoosing(!choosing)}
       >
         Break
@@ -187,7 +205,12 @@ function Controls(props: RunProps): JSX.Element {
           {draft.clock.left === null ? "Pause" : "Go on"}
         </button>
       )}
-      <Break {...props} />
+      <Break
+        draft={draft}
+        now={now}
+        set={(next) => set(next as Draft)}
+        over={onClock(draft) === null}
+      />
       <button
         type="button"
         class="ot-btn"
@@ -298,7 +321,7 @@ export function RunView(props: RunProps): JSX.Element {
       <div class="oth-run">
         <Up draft={draft} now={now} />
         {changing === null ? (
-          up !== null && <Search draft={draft} players={players} pickNo={null} onPlayer={take} />
+          up !== null && <Search takenBy={takenBy(draft)} players={players} onPlayer={take} />
         ) : (
           <Change key={changing} {...props} pickNo={changing} close={() => setChanging(null)} />
         )}

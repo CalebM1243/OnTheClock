@@ -4,7 +4,7 @@ import type { DraftSnapshot } from "../core/api.gen";
 import { clockText, managerName } from "../core/format";
 import { aheadOfSleeper, type DraftState } from "../core/state";
 import { estimateSecondsLeft, liveBlock, sheetOption } from "../core/view";
-import { columnOf } from "./LiveGrid";
+import { columnOf } from "./pick-order";
 
 export interface Strip {
   readonly label: string | null;

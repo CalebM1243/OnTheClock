@@ -26,7 +26,7 @@ from ontheclock.adapters.errors import (
     UnexpectedPayloadError,
 )
 from ontheclock.adapters.espn.players import SleeperIndex
-from ontheclock.api import playoff_odds
+from ontheclock.api import last_season, playoff_odds
 from ontheclock.api.espn import _body, _parse
 from ontheclock.api.league_names import own_team
 from ontheclock.api.listed import listed_players
@@ -88,6 +88,7 @@ from ontheclock.transactions.grade import Move, SeasonData, grade_season
 from ontheclock.transactions.player_path import PlayerPath, paths_of
 from ontheclock.transactions.regret import RegretCard, RegretPlayer, regret_of
 from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
+from ontheclock.transactions.season_gap import GapTeam, gap_of
 from ontheclock.transactions.service import TransactionService, TransactionsNotReadyError
 from ontheclock.transactions.store import CardStore
 from ontheclock.transactions.whatif import DEFAULT_REGULAR_WEEKS, WhatIf, whatif_of
@@ -509,6 +510,30 @@ def _card_players(players: tuple[CardPlayer, ...]) -> list[CardPlayerOut]:
     ]
 
 
+class GapPlayerOut(DomainModel):
+    name: str
+    points: float
+
+
+class GapTeamOut(DomainModel):
+    """A team's best lineups (hindsight) by how each player came, and what it started."""
+
+    team: int
+    started: float
+    could: dict[str, float]
+    """Source (drafted, kept, added, traded, before) -> points."""
+    best: dict[str, GapPlayerOut]
+
+    @classmethod
+    def of(cls, t: GapTeam) -> GapTeamOut:
+        return cls(
+            team=t.team,
+            started=t.started,
+            could=dict(t.could),
+            best={k: GapPlayerOut(name=p.name, points=p.points) for k, p in t.best.items()},
+        )
+
+
 class TransactionCard(DomainModel):
     moves: list[CardMoveOut]
     """Biggest swing first."""
@@ -542,6 +567,10 @@ class TransactionCard(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
     )
     """The best starter at every spot this regular season (the "All-league team" page)."""
+    gap: list[GapTeamOut] | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
+    )
+    """What each team could have started, by source (the Off-season tab's card)."""
     mine: int | None = Field(
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED_WHEN_OFF
     )
@@ -604,6 +633,7 @@ class TransactionCard(DomainModel):
             else WhatIfOut.of(card.whatif, card.whatif_extras),
             regret=None if card.regret is None else RegretOut.of(card.regret),
             all_league=None if card.all_league is None else AllLeagueOut.of(card.all_league),
+            gap=None if card.gap is None else [GapTeamOut.of(t) for t in card.gap],
             mine=mine,
         )  # fmt: skip
 
@@ -774,6 +804,8 @@ async def espn_transactions_from_history(
     if scores is not None:
         payload = scores.model_dump_json().encode()
         await keep_copy(request, league_id, Kind.SCORES, payload, read_at)
+    if graded.over:
+        await last_season.keep_last_season(request, league_id)
     await forget_if_deleted(request.app, _caller_account(request))
     return _mine(request, league_id, TransactionCard.of(graded.card, read_at))
 
@@ -928,6 +960,16 @@ async def _grade(
         names=names,
         about=about,
     )
+    gap = await asyncio.to_thread(
+        gap_of,
+        data,
+        moves,
+        espn_draft_picks(snapshot),
+        last_week=schedule.regular_weeks,
+        dynasty=False,
+        names=names,
+        about=about,
+    )
     card = card_of(
         report,
         names,
@@ -942,6 +984,7 @@ async def _grade(
         story=story,
         season=snapshot.season,
         built=built,
+        gap=gap,
     )
     regular = regular_last_week(snapshot) or DEFAULT_REGULAR_WEEKS
     counted = tuple(w for w in data.weeks if w <= regular)

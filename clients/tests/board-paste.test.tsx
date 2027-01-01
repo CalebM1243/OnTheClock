@@ -209,7 +209,7 @@ function server(start: NoteOut[]) {
 async function open(from: ReturnType<typeof server>) {
   render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={from.fetch} />);
   await screen.findByText("Overall tiers");
-  fireEvent.click(screen.getByRole("button", { name: /My notes/ }));
+  fireEvent.click(screen.getByRole("button", { name: /My list/ }));
   fireEvent.click(await screen.findByRole("button", { name: "Paste your own rankings" }));
   return within(await screen.findByRole("dialog", { name: "Paste your own rankings" }));
 }

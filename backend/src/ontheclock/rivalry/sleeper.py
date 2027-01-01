@@ -187,12 +187,15 @@ def games_of_week(
 
 
 def games_of_season(
-    season: int, weeks: list[Any], team_of: Mapping[int, int]
+    season: int, weeks: list[Any], team_of: Mapping[int, int], *, first_week: int = 1
 ) -> tuple[list[Game], int]:
-    """``games_of_week`` over one season's weeks, week 1 first."""
+    """``games_of_week`` over one season's weeks, week 1 first. None before
+    ``first_week`` (the league's ``start_week``): Sleeper scores some and counts none."""
     games: list[Game] = []
     left_out = 0
     for number, matchups in enumerate(weeks, start=1):
+        if number < first_week:
+            continue
         if not isinstance(matchups, list):
             raise UnexpectedPayloadError("a week is not a list")
         found, dropped = games_of_week(season, number, matchups, team_of)
@@ -257,6 +260,10 @@ def _week_reader(
     return week_of
 
 
+def _start_week(league: Mapping[str, Any]) -> int:
+    return _whole(obj(league.get("settings")).get("start_week")) or 1
+
+
 async def read_games(
     client: SleeperClient, league_id: str, *, monotonic: Callable[[], float] = time.monotonic
 ) -> SeasonGames:
@@ -306,10 +313,10 @@ async def read_games(
             state = obj(await client.get_raw_nfl_state())
         if seasons_read:
             past.append(PastTeams(int(season_text), next_id, team_of, rosters))
-        weeks = regular_weeks(league, state)
+        weeks, start = regular_weeks(league, state), _start_week(league)
         got = await asyncio.gather(*(read_week_of(next_id, league, n) for n in range(1, weeks + 1)))
         unpaired = unpaired and without_matchups(got)
-        found, dropped = games_of_season(int(season_text), got, team_of)
+        found, dropped = games_of_season(int(season_text), got, team_of, first_week=start)
         games.extend(found)
         left_out += dropped
         seasons_read += 1

@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/pr
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Jump } from "../src/site/Jump";
-import { NAMES_KEY, hisPage, loadNames, rowsFor } from "../src/site/jump-players";
+import { hisPage, rowsFor } from "../src/site/jump-players";
+import { NAMES_KEY, loadNames } from "../src/site/load-names";
 import { nameFinder, type NameRow } from "../src/site/find-names";
 import { forgetOpened, openedLately, rememberOpened, type Opened } from "../src/site/lately";
 import { forgetOnDevice } from "../src/site/sign-out";

@@ -145,7 +145,7 @@ describe("the League page before the season", () => {
   it("lists the league by name with its draft, and never says to get the extension", async () => {
     open(server([200, []], [200, [coming("77")]]).fetch);
     await waitFor(() => expect(screen.getAllByText(/Office Legends/).length).toBeGreaterThan(0));
-    await waitFor(() => expect(screen.getAllByText("Your draft").length).toBeGreaterThan(0));
+    await waitFor(() => expect(screen.getAllByText("Your league").length).toBeGreaterThan(0));
     expect(document.body.textContent).not.toContain("No ESPN league yet");
   });
 
@@ -175,7 +175,7 @@ describe("the League page before the season", () => {
 
   it("says week 1 isn't open for a drafted league with no week, never that it is old", async () => {
     open(server([200, []], [200, [coming("77", { drafted: true })]]).fetch);
-    expect(await screen.findByRole("heading", { name: "Week 1 isn't open yet" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Waiting for week 1" })).toBeTruthy();
     expect(document.body.textContent).not.toContain("too old");
   });
 

@@ -80,7 +80,7 @@ function Groups(props: {
         if (rows.length === 0) return null;
         return (
           <div key={group}>
-            <h3>{title}</h3>
+            <h2>{title}</h2>
             <ul>
               {rows.map((player) => (
                 <Row key={player.playerId} player={player} now={props.now} />
@@ -104,8 +104,8 @@ export function HurtView(props: {
   const shown = found.players.filter((p) => chosen === "All" || p.position === chosen);
   const out = found.players.filter(outStarter).length;
   return (
-    <section class="ots-card otl-hurt" aria-label="Who is hurt">
-      <h2 data-page-heading>Who is hurt</h2>
+    <section class="ots-card otl-hurt" aria-label="Who is hurt" data-page-heading>
+      {/* The page's own title, right above, is the one heading with these words. */}
       <p class="otl-note">{ageWords(found, now)}</p>
       {out > 0 && onLineup !== undefined && (
         <p>

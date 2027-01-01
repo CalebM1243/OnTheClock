@@ -9,5 +9,6 @@
     "group": "Your league",
     "line": "How did your lineup advice come out?"
   },
-  "description": "Every lineup swap Handcuff advised in your fantasy football league, and how it came out."
+  "description": "Every lineup swap Handcuff advised in your fantasy football league, and how it came out.",
+  "early": ["{league}/advice-record"]
 }

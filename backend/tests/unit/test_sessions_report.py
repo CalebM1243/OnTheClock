@@ -84,7 +84,7 @@ async def test_a_finished_draft_gets_its_report_from_the_advices_projections(
     advice = service_with(sleeper)
     service = reports(advice)
     try:
-        served = await service.report(followed.session)
+        served = await service.report(followed.session, others=None)
         report = served.report
         assert (report.draft_id, report.engine_version) == ("d1", 8)
         assert report.draft_type is DraftType.SNAKE
@@ -111,7 +111,7 @@ async def test_no_report_while_the_draft_is_on() -> None:
     service = reports()
     try:
         with pytest.raises(AdviceUnavailableError, match="not over"):
-            await service.report(followed.session)
+            await service.report(followed.session, others=None)
         assert service.calculations == 0
     finally:
         await service.close()
@@ -122,7 +122,7 @@ async def test_no_report_where_there_is_no_advice() -> None:
     service = reports(advice)
     try:
         with pytest.raises(AdviceNotSetUpError):
-            await service.report(finished().session)
+            await service.report(finished().session, others=None)
     finally:
         await service.close()
 
@@ -134,7 +134,7 @@ async def test_no_report_for_a_season_there_is_no_advice_for() -> None:
     service = reports()
     try:
         with pytest.raises(AdviceUnavailableError, match="seasons only"):
-            await service.report(followed.session)
+            await service.report(followed.session, others=None)
     finally:
         await service.close()
 
@@ -146,13 +146,15 @@ async def test_everyone_asking_at_the_end_shares_one_calculation_which_is_kept(
     service = reports()
     try:
         hold.gate.clear()
-        asks = [asyncio.create_task(service.report(followed.session)) for _ in range(5)]
+        asks = [
+            asyncio.create_task(service.report(followed.session, others=None)) for _ in range(5)
+        ]
         await hold.wait_started()
         hold.gate.set()
         results = await asyncio.gather(*asks)
         assert all(result is results[0] for result in results)
         assert (service.calculations, hold.calls) == (1, 1)
-        again = await service.report(followed.session)
+        again = await service.report(followed.session, others=None)
         assert again is results[0]
         assert service.calculations == 1
     finally:
@@ -167,12 +169,12 @@ async def test_a_request_gives_up_after_a_while_and_the_result_is_there_for_the_
     try:
         hold.gate.clear()
         with pytest.raises(AdviceBusyError, match="still being worked out"):
-            await service.report(followed.session)
+            await service.report(followed.session, others=None)
         hold.gate.set()
         for _ in range(200):
             await asyncio.sleep(0.01)
             try:
-                served = await service.report(followed.session)
+                served = await service.report(followed.session, others=None)
             except AdviceBusyError:
                 continue
             break
@@ -191,9 +193,9 @@ async def test_only_so_many_reports_are_worked_out_at_once(hold: Hold) -> None:
         hold.gate.clear()
         for followed in drafts[:2]:
             with pytest.raises(AdviceBusyError, match="still being worked out"):
-                await service.report(followed.session)
+                await service.report(followed.session, others=None)
         with pytest.raises(AdviceBusyError, match="busy with other reports"):
-            await service.report(drafts[2].session)
+            await service.report(drafts[2].session, others=None)
         assert service.calculations == 2
     finally:
         hold.gate.set()
@@ -204,7 +206,7 @@ async def test_only_so_many_reports_are_kept() -> None:
     service = reports(max_kept=2)
     try:
         for n in range(4):
-            await service.report(finished(f"d{n}").session)
+            await service.report(finished(f"d{n}").session, others=None)
         assert list(service._kept) == ["d2", "d3"]
     finally:
         await service.close()
@@ -214,7 +216,7 @@ async def test_a_closed_service_turns_requests_away() -> None:
     service = reports()
     await service.close()
     with pytest.raises(AdviceBusyError, match="shutting down"):
-        await service.report(finished().session)
+        await service.report(finished().session, others=None)
 
 
 async def test_a_failed_calculation_is_not_kept_the_next_ask_starts_again(
@@ -233,8 +235,8 @@ async def test_a_failed_calculation_is_not_kept_the_next_ask_starts_again(
     service = reports()
     try:
         with pytest.raises(RuntimeError, match="first try"):
-            await service.report(followed.session)
-        served = await service.report(followed.session)
+            await service.report(followed.session, others=None)
+        served = await service.report(followed.session, others=None)
         assert served.report.draft_id == "d1"
         assert service.calculations == 2
     finally:
@@ -247,7 +249,7 @@ async def test_a_cancelled_calculation_is_not_kept_either(hold: Hold) -> None:
     try:
         hold.gate.clear()
         with pytest.raises(AdviceBusyError, match="still being worked out"):
-            await service.report(followed.session)
+            await service.report(followed.session, others=None)
         kept = service._kept["d1"].task
         kept.cancel()
         with pytest.raises(asyncio.CancelledError):
@@ -255,7 +257,7 @@ async def test_a_cancelled_calculation_is_not_kept_either(hold: Hold) -> None:
         hold.gate.set()
         for _ in range(200):
             try:
-                served = await service.report(followed.session)
+                served = await service.report(followed.session, others=None)
             except AdviceBusyError:
                 await asyncio.sleep(0.01)
                 continue
@@ -278,10 +280,10 @@ async def test_a_running_calculation_is_never_dropped_to_make_room(hold: Hold) -
         hold.gate.clear()
         for followed in drafts[:2]:
             with pytest.raises(AdviceBusyError, match="still being worked out"):
-                await service.report(followed.session)
+                await service.report(followed.session, others=None)
         assert list(service._kept) == ["d0", "d1"]
         with pytest.raises(AdviceBusyError, match="busy with other reports"):
-            await service.report(drafts[2].session)
+            await service.report(drafts[2].session, others=None)
         assert service.calculations == 2
     finally:
         hold.gate.set()
@@ -291,8 +293,8 @@ async def test_a_running_calculation_is_never_dropped_to_make_room(hold: Hold) -
 async def test_a_new_follow_of_the_same_draft_gets_its_own_calculation() -> None:
     service = reports()
     try:
-        await service.report(finished().session)
-        await service.report(finished().session)  # same draft id, same board version
+        await service.report(finished().session, others=None)
+        await service.report(finished().session, others=None)  # same draft id, same board version
         assert service.calculations == 2
     finally:
         await service.close()
@@ -313,7 +315,7 @@ async def test_closing_while_the_projections_are_read_turns_the_request_away(
     monkeypatch.setattr(advice, "inputs", closing)
     try:
         with pytest.raises(AdviceBusyError, match="shutting down"):
-            await service.report(finished().session)
+            await service.report(finished().session, others=None)
         assert service.calculations == 0
     finally:
         await service.close()

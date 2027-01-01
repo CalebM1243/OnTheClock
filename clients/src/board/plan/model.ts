@@ -147,3 +147,16 @@ export function summary(rows: readonly PlanRow[], rounds: readonly PlanRound[]):
   const count = `${done} of ${rows.length} rounds planned.`;
   return picks.length === 0 ? count : `Pick ${picks.join(", ")}. ${count}`;
 }
+
+/** The key of the plan for a draft: its own league's; one with no league (a practice draft)
+ * goes by the league chosen on this site. */
+export function draftKey(
+  context: { readonly leagueId: string | null; readonly platform: string },
+  source: LeagueSetup["source"],
+): string {
+  return context.leagueId ? `${context.platform}:${context.leagueId}` : leagueKey(source);
+}
+
+/** A player as the Board, the plan and the draft room name him. A practice draft's pick
+ * carries Sleeper's bare id; a player of another kind brings his own prefix ("espn:"). */
+export const planKey = (id: string): string => (id.includes(":") ? id : `sleeper:${id}`);

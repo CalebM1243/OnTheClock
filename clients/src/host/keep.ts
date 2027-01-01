@@ -2,12 +2,22 @@
  * a reload, and saved to or opened from a file. */
 import type { TextStore } from "../dashboard/remembered";
 import {
+  type Auction,
+  type AuctionSetup,
+  type Block,
+  DEFAULT_MIN_BID,
+  DEFAULT_MONEY,
+  MAX_MONEY,
+  type Sale,
+} from "./auction-model";
+import {
   DEFAULT_LINEUP,
   type Draft,
   type Entry,
   MAX_ROUNDS,
   MAX_TEAMS,
   MIN_TEAMS,
+  type Recess,
   type Setup,
   SPOTS,
 } from "./model";
@@ -57,10 +67,97 @@ function entryFrom(value: unknown): Entry | null {
 const numbers = (value: unknown): number[] =>
   Array.isArray(value) ? value.filter((n): n is number => Number.isInteger(n) && n > 0) : [];
 
-/** A draft from what was stored or opened; null where it isn't one. Anything damaged in it
- * is left out rather than losing the rest. */
+/** A snake draft or an auction: this browser keeps one at a time. */
+export type Held = Draft | Auction;
+
+export const isAuction = (held: Held): held is Auction => "kind" in held;
+
+function saleFrom(value: unknown, teams: number): Sale | null {
+  const entry = entryFrom(value);
+  const { team, price, by, wrapped } = bag(value);
+  if (entry === null || typeof price !== "number" || !Number.isFinite(price)) return null;
+  if (!Number.isInteger(team) || (team as number) < 0 || (team as number) >= teams) return null;
+  return {
+    ...entry,
+    team: team as number,
+    price: whole(price, 0, MAX_MONEY, 0),
+    by: whole(by, 0, teams - 1, 0),
+    wrapped: wrapped === true,
+  };
+}
+
+function blockFrom(value: unknown, teams: number): Block | null {
+  const entry = entryFrom(value);
+  if (entry === null) return null;
+  const { team } = bag(value);
+  const known = Number.isInteger(team) && (team as number) >= 0 && (team as number) < teams;
+  return { player: entry.player, team: known ? (team as number) : null };
+}
+
+function auctionSetupFrom(value: unknown): AuctionSetup | null {
+  const shared = setupFrom(value);
+  if (shared === null) return null;
+  const found = bag(value);
+  const money = Array.isArray(found.money) ? (found.money as unknown[]) : [];
+  return {
+    teams: shared.teams,
+    money: shared.teams.map((_, at) => whole(money[at], 0, MAX_MONEY, DEFAULT_MONEY)),
+    minBid: whole(found.minBid, 0, MAX_MONEY, DEFAULT_MIN_BID),
+    spots: whole(found.spots, 1, MAX_ROUNDS, 15),
+    lineup: shared.lineup,
+    seconds: shared.seconds,
+  };
+}
+
+function clockFrom(value: unknown): Draft["clock"] {
+  const clock = bag(value);
+  return {
+    endsAt: typeof clock.endsAt === "number" ? clock.endsAt : null,
+    left: typeof clock.left === "number" ? clock.left : null,
+  };
+}
+
+function recessFrom(value: unknown): { recess?: Recess } {
+  const recess = bag(value);
+  return typeof recess.until === "number"
+    ? { recess: { until: recess.until, ran: recess.ran === true } }
+    : {};
+}
+
+function auctionFrom(found: Bag): Auction | null {
+  const setup = auctionSetupFrom(found.setup);
+  if (setup === null) return null;
+  const teams = setup.teams.length;
+  const sales: Sale[] = [];
+  const sold = new Set<string>();
+  for (const raw of Array.isArray(found.sales) ? (found.sales as unknown[]) : []) {
+    const sale = saleFrom(raw, teams);
+    if (sale === null || sold.has(sale.player.id)) continue;
+    sold.add(sale.player.id);
+    sales.push(sale);
+  }
+  return {
+    ...recessFrom(found.recess),
+    kind: "auction",
+    setup,
+    sales,
+    turn: whole(found.turn, 0, teams - 1, 0),
+    block: blockFrom(found.block, teams),
+    clock: clockFrom(found.clock),
+  };
+}
+
+/** What was stored or opened, of either kind; null where it is neither. */
+export function heldFrom(value: unknown): Held | null {
+  const found = bag(value);
+  return found.kind === "auction" ? auctionFrom(found) : draftFrom(found);
+}
+
+/** A snake draft from what was stored; anything damaged in it is left out rather than
+ * losing the rest. */
 export function draftFrom(value: unknown): Draft | null {
   const found = bag(value);
+  if (found.kind === "auction") return null;
   const setup = setupFrom(found.setup);
   if (setup === null) return null;
   const picks = Object.entries(bag(found.picks)).flatMap(([n, raw]) => {
@@ -70,35 +167,32 @@ export function draftFrom(value: unknown): Draft | null {
   const owners = Object.entries(bag(found.owners)).filter(
     ([, team]) => Number.isInteger(team) && (team as number) < setup.teams.length,
   ) as [string, number][];
-  const clock = bag(found.clock);
-  const recess = bag(found.recess);
   return {
-    ...(typeof recess.until === "number"
-      ? { recess: { until: recess.until, ran: recess.ran === true } }
-      : {}),
+    ...recessFrom(found.recess),
     setup,
     picks: Object.fromEntries(picks),
     owners: Object.fromEntries(owners),
     skipped: numbers(found.skipped),
     log: numbers(found.log),
-    clock: {
-      endsAt: typeof clock.endsAt === "number" ? clock.endsAt : null,
-      left: typeof clock.left === "number" ? clock.left : null,
-    },
+    clock: clockFrom(found.clock),
   };
 }
 
-export function parseDraft(saved: string | null): Draft | null {
+function parsed<T>(saved: string | null, from: (value: unknown) => T | null): T | null {
   try {
-    return draftFrom(JSON.parse(saved ?? "null"));
+    return from(JSON.parse(saved ?? "null"));
   } catch {
     return null;
   }
 }
 
-export const readDraft = (store: TextStore): Draft | null => parseDraft(store.getItem(HOST_KEY));
+export const parseDraft = (saved: string | null): Draft | null => parsed(saved, draftFrom);
+export const parseHeld = (saved: string | null): Held | null => parsed(saved, heldFrom);
 
-export function writeDraft(store: TextStore, draft: Draft | null): boolean {
+export const readDraft = (store: TextStore): Draft | null => parseDraft(store.getItem(HOST_KEY));
+export const readHeld = (store: TextStore): Held | null => parseHeld(store.getItem(HOST_KEY));
+
+export function writeDraft(store: TextStore, draft: Held | null): boolean {
   try {
     store.setItem(HOST_KEY, JSON.stringify(draft));
     return true;

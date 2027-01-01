@@ -26,6 +26,7 @@ from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.espn.mapping import defense_team
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.adapters.sleeper.seasons import obj
+from ontheclock.api.espn_numbers import number_of, player_of
 from ontheclock.api.lineup import (
     OMITTED,
     PlayerGameOut,
@@ -59,6 +60,7 @@ from ontheclock.api.waivers import (
     LookBack,
     current_league,
     get_waivers,
+    last_read_of,
     league_place,
     look_back,
     season_to_date,
@@ -76,6 +78,7 @@ from ontheclock.usage.features import ON_THE_WAY, not_counted
 from ontheclock.waivers.espn_form import league_scoring_of
 from ontheclock.waivers.espn_store import Kept
 from ontheclock.waivers.live import LivePlayer
+from ontheclock.waivers.live_form import week_to_read
 from ontheclock.waivers.matchup import WeekLines
 from ontheclock.waivers.player_games import (
     PlayedWeek,
@@ -87,7 +90,7 @@ from ontheclock.waivers.player_games import (
     played_weeks,
     season_line,
 )
-from ontheclock.waivers.service import MAX_WEEK, WaiverService
+from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.swap import Context, look
 from ontheclock.waivers.swap_sleeper import SwapReads
@@ -557,10 +560,8 @@ async def _sleeper_stats(
         season = str(league.get("season") or "")
         if not season.isdecimal():
             return None, None, False
-        if str(state.get("season")) != season or state.get("season_type") == "pre":
-            return int(season), None, False
-        week = state.get("week") if state.get("season_type") == "regular" else MAX_WEEK
-        if not isinstance(week, int) or not 1 <= week <= MAX_WEEK:
+        week = week_to_read(state)
+        if str(state.get("season")) != season or week is None:
             return int(season), None, False
         stats = await service.season_stats(season, week, sleeper_scoring(league))
         return int(season), stats, stats is None
@@ -764,7 +765,7 @@ async def _key_of_number(request: Request, player_id: str) -> str | None:
         return team
     advice = getattr(request.app.state, "advice", None)
     index = None if advice is None else await advice.players.index()
-    found = None if index is None else index.by_espn_id(number)
+    found = None if index is None else player_of(index, player_id)
     return None if found is None else found.player_id
 
 
@@ -785,7 +786,7 @@ async def espn_player_view(
     """As :func:`sleeper_player_view`, for a league the extension read on ESPN.
     ``from=sleeper``: ``player_id`` is Sleeper's id, from a page that has no ESPN one."""
     if ids == "sleeper":
-        player_id = await _espn_id(request, player_id)
+        player_id = await _espn_id(request, league_id, player_id)
     context, closed = await _or_closed(_espn(request, league_id, lines))
     try:
         kept = await current_league(request, league_id, this_week_only=False)
@@ -845,14 +846,25 @@ async def _espn_named(request: Request, view: PlayerView, key: str | None) -> Pl
         return view
 
 
-async def _espn_id(request: Request, sleeper_id_of: str) -> str:
-    """ESPN's id of the player Sleeper knows as ``sleeper_id_of``, by Sleeper's list."""
-    listed = (await read_players(request.app)).get(sleeper_id_of)
+async def _espn_id(request: Request, league_id: str, sleeper_id: str) -> str:
+    """ESPN's id of the player Sleeper knows as ``sleeper_id``: by Sleeper's own note, or
+    else matched among the league's players."""
+    listed = (await read_players(request.app)).get(sleeper_id)
     if listed is None and list_missing(request.app):
         raise not_read()
-    if listed is None or listed.espn_id is None:
+    if listed is not None and listed.espn_id is not None:
+        return str(listed.espn_id)
+    kept = await last_read_of(request, league_id)
+    advice = getattr(request.app.state, "advice", None)
+    try:
+        index = None if advice is None else await advice.players.index()
+    except (AdapterError, ValueError) as exc:
+        _log.warning("a player could not be matched on ESPN (%s)", type(exc).__name__)
+        index = None
+    number = number_of(None if kept is None else kept.snapshot, index, sleeper_id)
+    if number is None:
         raise HTTPException(status_code=404, detail="This league's numbers don't have him.")
-    return str(listed.espn_id)
+    return str(number)
 
 
 def _espn_scored(kept: Kept, week: int, player_id: str) -> float | None:

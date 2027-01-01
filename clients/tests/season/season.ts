@@ -17,7 +17,15 @@ import { ESPN_LEAGUE_ID, espnRead } from "./espn.ts";
 import { checkFixed, checkKnown, faultsOnPage, FIXED, isFaultStatus, KNOWN } from "./checks.ts";
 import { SLOTS } from "./league.ts";
 import { makeNfl } from "./nfl.ts";
-import { ELSEWHERE, MORE_PAGES, rowFaults, unlisted, type MorePage, type When } from "./pages.ts";
+import {
+  ELSEWHERE,
+  MORE_PAGES,
+  rowFaults,
+  TAB_WORDS,
+  unlisted,
+  type MorePage,
+  type When,
+} from "./pages.ts";
 import { LEAGUE_ID, serve, Sleeper, USERNAME } from "./sleeper.ts";
 
 const ROOT = resolve(import.meta.dirname, "../..");
@@ -58,7 +66,7 @@ if (![0, 1, 2].includes(HALF)) throw new Error("SEASON_HALF is 1 or 2");
 const TABS = ["This week", "Lineup", "Waivers", "Trades"];
 
 /** What the League page's first tab is called through the year. */
-const FIRST_TAB = ["Your draft", "This week", "Off-season"];
+const FIRST_TAB = ["Your league", "This week", "Off-season"];
 
 const MOMENTS: readonly Moment[] = [
   {
@@ -91,7 +99,7 @@ const MOMENTS: readonly Moment[] = [
   {
     name: "before the draft",
     at: "2027-08-24T13:00:00-05:00",
-    tabs: ["Your draft"],
+    tabs: ["Your league"],
     expect: /Draft in 4 days/,
     when: "before",
   },
@@ -321,7 +329,7 @@ async function settle(page: Page): Promise<void> {
 
 async function openTab(page: Page, name: string): Promise<void> {
   const bar = page.locator(".ot-tabbar");
-  const button = bar.getByRole("button", { name, exact: true });
+  const button = bar.getByRole("button", { name: TAB_WORDS[name] ?? name, exact: true });
   if (await button.count()) await button.click();
   else {
     await bar.getByRole("button", { name: "More", exact: true }).click();
@@ -606,8 +614,9 @@ async function checkMoment(page: Page, moment: Moment, sleeper: Sleeper, run: Ru
 
 async function checkPages(page: Page, moment: Moment, run: Run): Promise<void> {
   const rows = await moreRowNames(page);
+  const buttons = await page.locator(".ot-tabbar button").allInnerTexts();
   run.faults.push(
-    ...rowFaults(rows, moment.when ?? "season", moment.espn !== undefined).map(
+    ...rowFaults(rows, moment.when ?? "season", moment.espn !== undefined, buttons).map(
       (f) => `${moment.name}: ${f}`,
     ),
   );

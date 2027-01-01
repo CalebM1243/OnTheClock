@@ -263,7 +263,7 @@ async function ownOrder(browser, base) {
         const board = await context.newPage();
         board.setDefaultTimeout(WAIT);
         await board.goto(`${base}/app/board/`);
-        await board.getByRole("button", { name: "My notes", exact: true }).click();
+        await board.getByRole("button", { name: "My list", exact: true }).click();
         const down = board.getByRole("button", { name: "Move down: Player 0" });
         await down.waitFor();
         const box = await down.boundingBox();

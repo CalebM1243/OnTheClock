@@ -12,6 +12,8 @@ import { teamChoices } from "../core/view";
 import { BoardButton } from "../share/BoardButton";
 import { boardOf } from "../share/board-data";
 import type { BoardView, PanelBoard } from "../ui/Panel";
+import type { Guessing } from "./LikelyPicks";
+import { PickStrip } from "./PickStrip";
 import { SINCE_CSS, SinceList } from "./SinceList";
 
 /** How many of the latest picks the line names. */
@@ -36,6 +38,7 @@ type Grid = typeof import("./LiveGrid").LiveGrid;
 function LazyGrid(props: {
   readonly snapshot: DraftSnapshot;
   readonly slot: number | null;
+  readonly guessing?: Guessing | undefined;
 }): JSX.Element {
   const [grid, setGrid] = useState<{ readonly Grid: Grid } | "failed" | null>(null);
   useEffect(() => {
@@ -56,7 +59,7 @@ function LazyGrid(props: {
   if (grid === "failed") {
     return <p class="otc-empty">The board didn't load. Reload the page to try again.</p>;
   }
-  return <grid.Grid snapshot={props.snapshot} slot={props.slot} />;
+  return <grid.Grid snapshot={props.snapshot} slot={props.slot} guessing={props.guessing} />;
 }
 
 const VIEWS: readonly { readonly id: BoardView; readonly label: (since: Since) => string }[] = [
@@ -113,10 +116,11 @@ function ViewSwitch(props: {
 function Whole(props: {
   readonly snapshot: DraftSnapshot;
   readonly slot: number | null;
+  readonly guessing?: Guessing | undefined;
 }): JSX.Element {
-  const { snapshot, slot } = props;
+  const { snapshot, slot, guessing } = props;
   const { teams, rounds, draftType } = snapshot.context.settings;
-  const grid = <LazyGrid snapshot={snapshot} slot={slot} />;
+  const grid = <LazyGrid snapshot={snapshot} slot={slot} guessing={guessing} />;
   if (snapshot.status !== "complete") return grid;
   const auction = draftType === "auction";
   return (
@@ -136,9 +140,10 @@ function BoardBody(props: {
   readonly view: BoardView;
   readonly onView: (view: BoardView) => void;
   readonly onBig?: (() => void) | undefined;
+  readonly guessing?: Guessing | undefined;
 }): JSX.Element {
-  const { since } = props;
-  const grid = <Whole snapshot={props.snapshot} slot={props.slot} />;
+  const { since, guessing } = props;
+  const grid = <Whole snapshot={props.snapshot} slot={props.slot} guessing={guessing} />;
   const big = props.onBig === undefined ? null : <BigButton onClick={props.onBig} />;
   if (since === null || since.picks.length === 0) {
     return (
@@ -177,6 +182,9 @@ const BIG_BUTTON_CSS = `.otd-big-open { display: none; }
 @media (min-width: 1024px) { .otc .otd-board-bar { display: flex; align-items: center; justify-content: space-between; } .otc .otd-board-bar .otd-board-switch { flex: 0 1 420px; } .otc .otd-board-bar .otd-big-open { align-self: center; } }
 @media (min-width: 1024px) { .otc .otd-big-open { display: inline-flex; flex: none; align-self: flex-end; align-items: center; min-height: 36px; margin: 0 12px; padding: 0 14px; border: 1px solid var(--strong-line); border-radius: var(--ot-radius-md); background: var(--raised); font-weight: 600; } }`;
 
+/** From this long a pick on, a bar of the time left would seem to stand still. */
+const SLOW_SECONDS = 600;
+
 const NO_USUAL: UsualPicks = new Map();
 
 /** What the panel needs for its Board tab, from the draft as it stands. `usual` is every
@@ -186,12 +194,20 @@ export function liveBoard(
   slot: number | null,
   usual: UsualPicks = NO_USUAL,
   onBig?: () => void,
+  guessing?: Guessing,
 ): PanelBoard {
   const mine = teamChoices(snapshot).some((team) => team.slot === slot) ? slot : null;
   const since = sincePicks(snapshot, mine, usual);
+  const taken = justTaken(snapshot);
+  const seconds = snapshot.context.settings.pickTimerSeconds;
   return {
-    taken: justTaken(snapshot),
+    taken,
     since: sinceWords(since),
-    body: (view, onView) => <BoardBody {...{ snapshot, since, view, onView, onBig }} slot={mine} />,
+    strip: taken === null ? null : <PickStrip snapshot={snapshot} slot={mine} />,
+    pickSeconds: seconds !== null && seconds > 0 && seconds <= SLOW_SECONDS ? seconds : null,
+    wide: snapshot.context.settings.draftType !== "auction",
+    body: (view, onView) => (
+      <BoardBody {...{ snapshot, since, view, onView, onBig, guessing }} slot={mine} />
+    ),
   };
 }

@@ -11,7 +11,7 @@ import { switchEntries, type Entry } from "./switch-entries";
 const SIDE_BY_SIDE = 3;
 
 const STYLES = `.ots-switch { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); margin: var(--ot-space-1) 0; }
-.ots-switch button { flex: 1 1 calc(96 * var(--ot-u)); min-width: 0; min-height: var(--ot-control); display: grid; align-content: center; gap: 2px; padding: var(--ot-space-1) var(--ot-space-2); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); background: none; color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); overflow-wrap: anywhere; cursor: pointer; }
+.ots-switch button { flex: 1 1 calc(96 * var(--ot-u)); min-width: 0; min-height: var(--ot-control); display: grid; align-content: center; gap: 2px; padding: var(--ot-space-1) var(--ot-space-2); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); background: none; color: var(--ot-text); font: inherit; font-size: var(--ot-text-sm); white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
 .ots-switch button[aria-pressed="true"] { border-color: var(--ot-accent); box-shadow: inset 0 0 0 1px var(--ot-accent); font-weight: 700; }
 .ots-switch small { font-size: var(--ot-text-xs); font-weight: 400; color: var(--ot-muted); }
 .ots-switch select { width: 100%; min-height: var(--ot-control); }`;

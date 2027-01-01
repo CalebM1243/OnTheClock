@@ -1,5 +1,6 @@
 {
   "title": "The NFL playoff bracket",
   "text": "Every round with its scores, each game's best players, and which of yours are still in it.",
-  "href": "/app/nfl-playoffs/"
+  "href": "/app/nfl-playoffs/",
+  "adds": true
 }

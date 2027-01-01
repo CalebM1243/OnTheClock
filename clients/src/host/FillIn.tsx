@@ -26,8 +26,7 @@ function said(league: OwnLeague, rules: LeagueRules | null): string {
     rules !== null && rules.leftOut.length > 0
       ? `This page has no spot for ${rules.leftOut.join(", ")}; the rounds still count it.`
       : "";
-  const auction = rules?.auction === true ? "Your league drafts by auction, which isn't here." : "";
-  return [order, left, auction].filter((line) => line !== "").join(" ");
+  return [order, left].filter((line) => line !== "").join(" ");
 }
 
 export function drawnNote(at: number): string {

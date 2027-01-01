@@ -1,6 +1,6 @@
 import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { LuckOut, TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
@@ -10,6 +10,9 @@ import { LuckBars, LuckPanel, STANDINGS_NOTE, luckSentence, record } from "../sr
 import { LuckLines, strongLines } from "../src/league/LuckLines";
 import { signed } from "../src/league/signed-wins";
 import { Transactions } from "../src/league/Transactions";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 

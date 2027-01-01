@@ -197,6 +197,7 @@ describe("the Board's Chart", () => {
     fireEvent.click(screen.getByRole("button", { name: "RB" }));
     fireEvent.click(screen.getByRole("button", { name: "Chart" }));
     first.unmount();
+    sessionStorage.clear(); // a new visit: only the chart is remembered
     await open(storage);
     fireEvent.click(screen.getByRole("button", { name: "RB" }));
     await screen.findByText(/Dots show projected points/);

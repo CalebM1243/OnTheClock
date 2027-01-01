@@ -18,7 +18,7 @@ from ontheclock.api.sleeper import Client
 from ontheclock.api.transactions import get_change_store_of
 from ontheclock.api.waivers import _caller_key
 from ontheclock.domain.models import DomainModel
-from ontheclock.league_copies import Kind, restored
+from ontheclock.league_copies import Kind, restore_each
 from ontheclock.lineups.corrections import LAST_WEEK, Corrections, points_change
 from ontheclock.recommend.keeper_league import NotYourLeagueError, roster_of
 from ontheclock.transactions.espn_changes import Change, Read, Side
@@ -219,14 +219,15 @@ def _espn_change(change: Change, read: Read, team: int | None) -> EspnChange:
     )
 
 
-@router.get("/espn", response_model=list[EspnLeagueChanges], dependencies=[restored(Kind.SCORES)])
+@router.get("/espn", response_model=list[EspnLeagueChanges])
 @not_counted(ABOUT)
-def espn_changes(request: Request) -> list[EspnLeagueChanges]:
+async def espn_changes(request: Request) -> list[EspnLeagueChanges]:
     """What ESPN changed in finished weeks of the caller's ESPN leagues (#2270), newest
     week first. A league with nothing to say is left out."""
     caller = _caller_key(request)
-    found = []
-    for league_id, read in get_change_store_of(request.app).leagues(caller):
+    store = get_change_store_of(request.app)
+
+    def shown(league_id: str, read: Read) -> EspnLeagueChanges | None:
         own = own_team(request.app, caller, league_id)
         team = read.team if own is None else own
         changes = [_espn_change(c, read, team) for c in reversed(read.changes)]
@@ -235,13 +236,26 @@ def espn_changes(request: Request) -> list[EspnLeagueChanges]:
             for c in changes
             if c.home.mine or (c.away is not None and c.away.mine) or c.winner_changed
         ]
-        if told:
-            found.append(
-                EspnLeagueChanges(
-                    league_id=league_id, name=read.name, season=read.season, changes=told
-                )
-            )
-    return found
+        if not told:
+            return None
+        return EspnLeagueChanges(
+            league_id=league_id, name=read.name, season=read.season, changes=told
+        )
+
+    def look(league_id: str) -> EspnLeagueChanges | None:
+        read = store.get(caller, league_id)
+        return None if read is None else shown(league_id, read)
+
+    def in_memory() -> dict[str, EspnLeagueChanges]:
+        rows = (shown(league_id, read) for league_id, read in store.leagues(caller))
+        return {one.league_id: one for one in rows if one is not None}
+
+    # One league at a time, so that several big ones don't have to fit in memory at once.
+    # Nothing is remembered between asks: a league's changes can be big.
+    found = in_memory()
+    on_file = await restore_each(request, Kind.SCORES, look, name=None)
+    found = {one.league_id: one for one in on_file} | found | in_memory()
+    return [found[league_id] for league_id in sorted(found)]
 
 
 @router.get("/league", response_model=MatchupChange)

@@ -12,6 +12,7 @@ import type { TextStore } from "../dashboard/remembered";
 import { daysBetween } from "../core/days";
 import type { Reading } from "./draft-reading";
 import { canPractice, type Shape } from "./can-practice";
+import type { KeepersDone } from "./league-kind";
 import {
   lineupOf,
   scoringWords,
@@ -64,7 +65,7 @@ export interface ReadyStore {
   readonly practiced: Readonly<Record<string, number>>;
   /** The league each practice draft was started for, until it finishes. */
   readonly practicing: Readonly<Record<string, string>>;
-  /** Size and kind of each league, where a read said. */
+  /** The size of each league, where a read said. */
   readonly shapes: Readonly<Record<string, Shape>>;
 }
 
@@ -82,7 +83,7 @@ export function leagueKey(source: Source): string | null {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
-const isTime = (v: unknown): v is number =>
+export const isTime = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v > 1.5e12 && v < 4.1e12;
 const timeOrNull = (v: unknown): number | null => (isTime(v) ? v : null);
 const KEY_FORM = /^(espn|sleeper|yahoo):\d{1,25}$/;
@@ -95,14 +96,12 @@ function factsOf(v: unknown): Facts | null {
 
 function shapeOf(v: unknown): Shape | null {
   if (!isRecord(v)) return null;
-  const { teams, kind } = v;
-  return {
-    ...(typeof teams === "number" && Number.isInteger(teams) && teams > 0 ? { teams } : {}),
-    ...(kind === "redraft" || kind === "keeper" || kind === "dynasty" ? { kind } : {}),
-  };
+  // The kind is kept in one place, league-kind.ts.
+  const { teams } = v;
+  return typeof teams === "number" && Number.isInteger(teams) && teams > 0 ? { teams } : {};
 }
 
-function printedOf(v: unknown): Printed | null {
+export function printedOf(v: unknown): Printed | null {
   if (!isRecord(v) || !isTime(v.at) || !isScoring(v.scoring)) return null;
   const { spot, teams } = v;
   if (typeof spot !== "number" || typeof teams !== "number") return null;
@@ -199,11 +198,11 @@ export function rememberFacts(store: TextStore, key: string, read: Facts): Ready
   return save(store, { ...was, facts: putNewest(was.facts, key, facts, MAX_LEAGUES) });
 }
 
-/** Keeps a league's size and kind; what this read didn't say stays as it was. */
+/** Keeps a league's size; a read that didn't say it leaves it as it was. */
 export function rememberShape(store: TextStore, key: string, shape: Shape): void {
   const was = loadReady(store);
   const next = { ...was.shapes[key], ...shapeOf(shape) };
-  if (next.teams === undefined && next.kind === undefined) return;
+  if (next.teams === undefined) return;
   save(store, { ...was, shapes: putNewest(was.shapes, key, next, MAX_LEAGUES) });
 }
 
@@ -218,17 +217,23 @@ export function rememberPracticeStart(store: TextStore, draftId: string, key: st
   save(store, { ...was, practicing: putNewest(was.practicing, draftId, key, MAX_PRACTICING) });
 }
 
-/** A practice draft finished: the league it was for has had its practice. */
-export function rememberPracticeDone(store: TextStore, draftId: string, now: number): void {
+/** A practice draft finished: the league it was for has had its practice. Returns that
+ * league, the first time the finish is told. */
+export function rememberPracticeDone(
+  store: TextStore,
+  draftId: string,
+  now: number,
+): string | undefined {
   const was = loadReady(store);
   const key = was.practicing[draftId];
-  if (key === undefined) return;
+  if (key === undefined) return undefined;
   const { [draftId]: _gone, ...rest } = was.practicing;
   save(store, {
     ...was,
     practiced: putNewest(was.practiced, key, now, MAX_LEAGUES),
     practicing: rest,
   });
+  return key;
 }
 
 /** The league a practice draft's settings name (`espn:123`, `sleeper:456`), or null. */
@@ -306,6 +311,8 @@ export interface ReadyInput {
   readonly setup: LeagueSetup;
   readonly facts: Facts | undefined;
   readonly shape?: Shape | undefined;
+  /** What is known of a keeper league's keepers. */
+  readonly keepers?: KeepersDone | undefined;
   readonly printed: Printed | undefined;
   readonly practicedAt: number | undefined;
   readonly now: number;
@@ -494,6 +501,28 @@ function practiceItem(input: ReadyInput): Item {
   return { mark: "todo", text: `No finished practice draft yet${from}.`, link: PRACTICE };
 }
 
+const KEEPERS = { href: "/app/keepers/#fill", label: "Choose them" };
+
+/** The one job that changes a keeper league's whole draft. */
+function keeperItem(input: ReadyInput): Item {
+  const { now, timeZone, keepers } = input;
+  const kept = keepers?.kept;
+  if (kept !== undefined) {
+    const players = kept === 1 ? "player is" : "players are";
+    return { mark: "done", text: `${kept} ${players} kept in your league` };
+  }
+  // Worked out last season is not this season's.
+  if (keepers?.at !== undefined && now - keepers.at <= STALE_DAYS * DAY) {
+    return { mark: "done", text: `Keepers worked out ${ago(keepers.at, now, timeZone)}` };
+  }
+  return {
+    mark: "todo",
+    text: "Choose your keepers.",
+    task: "Choose your keepers",
+    link: KEEPERS,
+  };
+}
+
 const ROOM_HELP = { href: "/app/guide/#draft", label: "Test it in a mock draft" };
 
 /** Proof that this account's computer has read a draft room, or how to get it (#1358). A
@@ -533,7 +562,7 @@ function listItem(listed: number): Item {
         mark: "todo",
         optional: true,
         task: "Make your list",
-        text: "Pick between two players at a time, or star them on the Board.",
+        text: "Optional: pick between two players at a time, or star them on the Board.",
         link: { href, label: "Make it" },
       };
 }
@@ -541,21 +570,32 @@ function listItem(listed: number): Item {
 /** Rounds with a player that make a plan. */
 const PLANNED = 3;
 
+function plannedSoFar(planned: number, auction: boolean): string {
+  if (planned === 0)
+    return auction
+      ? "choose what to spend on each roster spot, and on whom."
+      : "choose who to take in each round.";
+  return auction
+    ? `${planned} roster ${planned === 1 ? "spot has" : "spots have"} a player so far. Choose for at least ${PLANNED}.`
+    : `${planned} ${planned === 1 ? "round" : "rounds"} planned so far. Plan at least ${PLANNED}.`;
+}
+
 /** A plan is one a league. Worth making, not needed. */
-function planItem(planned: number): Item {
+function planItem(planned: number, auction: boolean): Item {
   const href = "/app/board/#my-plan";
   return planned >= PLANNED
     ? {
         mark: "done",
         optional: true,
-        text: `Plan for ${planned} rounds`,
+        text: `Plan for ${planned} ${auction ? "roster spots" : "rounds"}`,
         link: { href, label: "See it" },
       }
     : {
         mark: "todo",
         optional: true,
-        task: "Plan your picks",
-        text: "Choose who to take in each round.",
+        task: auction ? "Plan your money" : "Plan your picks",
+        // Started and still open: say what is missing, or it looks as if the picks were lost.
+        text: `Optional: ${plannedSoFar(planned, auction)}`,
         link: { href, label: "Plan" },
       };
 }
@@ -575,9 +615,9 @@ export function readyList(input: ReadyInput): Ready {
   const items = [
     ...(scoring === undefined ? [read] : first ? [scoring, read] : [read, scoring]),
     ...spot,
+    ...(input.shape?.kind === "keeper" ? [keeperItem(input)] : []),
     ...(input.listed === undefined ? [] : [listItem(input.listed)]),
-    // An auction has no rounds to plan.
-    ...(input.planned === undefined || setup.auction ? [] : [planItem(input.planned)]),
+    ...(input.planned === undefined ? [] : [planItem(input.planned, setup.auction)]),
     ...(input.room === undefined ? [] : [roomItem(input, input.room)]),
     // Never a next step for a league no practice draft can copy (#1566).
     ...(canPractice(input.shape) ? [practiceItem(input)] : []),

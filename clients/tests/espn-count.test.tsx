@@ -1,12 +1,13 @@
 /** An ESPN league between two reads of ESPN: the scores are our own running count, the page
  * reads them every half minute, and it says whose count they are. */
+import { ourCount } from "../src/league/matchup-words";
 import { render } from "preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LineupOut } from "../src/core/api.gen";
 import { POLL_MS } from "../src/league/keep-current";
 import { counted, LIVE_MS, livePaceMs, liveWords } from "../src/league/live-pace";
-import { MatchupCard, ourCount, ScoresNote } from "../src/league/MatchupCard";
+import { MatchupCard, ScoresNote } from "../src/league/MatchupCard";
 
 type Live = NonNullable<LineupOut["live"]>;
 

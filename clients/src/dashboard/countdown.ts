@@ -9,6 +9,10 @@ const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+/** From the last hour until the draft is over: practicing is the wrong thing to offer. */
+export const isNear = (kind: Countdown["kind"]): boolean =>
+  kind === "clock" || kind === "starting" || kind === "late" || kind === "on";
+
 /** A draft rarely starts on the second: this long after its time it is still "now". */
 const STARTING = 10 * MINUTE;
 
@@ -75,11 +79,15 @@ export function countdown(start: number | null, onNow: boolean, now: number): Co
 
 /** The countdown, kept right: by the second in the last hour, by the minute before it, and
  * at once when the page is looked at again (a phone stops timers while it is locked). */
-export function useCountdown(start: number | null, onNow: boolean): Countdown {
-  const [now, setNow] = useState(() => Date.now());
+export function useCountdown(
+  start: number | null,
+  onNow: boolean,
+  clock: () => number = Date.now,
+): Countdown {
+  const [now, setNow] = useState(clock);
   const shown = countdown(start, onNow, now);
   useEffect(() => {
-    const tick = (): void => setNow(Date.now());
+    const tick = (): void => setNow(clock());
     const seen = (): void => {
       if (document.visibilityState !== "hidden") tick();
     };

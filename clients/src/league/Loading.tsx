@@ -25,7 +25,7 @@ export function Loading(props: {
   readonly onAgain?: (() => void) | undefined;
   /** The shapes drawn around the sentence: what is coming (default: a card and rows).
    * "none": the page draws its own. */
-  readonly shape?: "card" | "rows" | "both" | "none" | undefined;
+  readonly shape?: "card" | "rows" | "both" | "tab" | "none" | undefined;
   /** The page's sentence already says how long: no second time is added. */
   readonly timed?: boolean | undefined;
 }): JSX.Element {

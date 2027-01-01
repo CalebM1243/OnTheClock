@@ -17,6 +17,15 @@
      "title": "Lookedahead",
      "type": "boolean"
     },
+    "nextPicks": {
+     "default": [],
+     "items": {
+      "$ref": "#/components/schemas/NextPicks"
+     },
+     "title": "Nextpicks",
+     "type": "array",
+     "x-omitted": true
+    },
     "openSlots": {
      "default": [],
      "items": {
@@ -614,6 +623,16 @@
      "title": "Picksbeforenext",
      "type": "integer"
     },
+    "picksFrom": {
+     "default": "sleeper",
+     "enum": [
+      "sleeper",
+      "ffc"
+     ],
+     "title": "Picksfrom",
+     "type": "string",
+     "x-omitted": true
+    },
     "players": {
      "items": {
       "$ref": "#/components/schemas/PlayerOdds"
@@ -982,6 +1001,32 @@
     "state"
    ],
    "title": "BracketTeamOut",
+   "type": "object"
+  },
+  "Call": {
+   "additionalProperties": false,
+   "properties": {
+    "better": {
+     "default": "same",
+     "enum": [
+      "much_worse",
+      "worse",
+      "same",
+      "better",
+      "much_better"
+     ],
+     "title": "Better",
+     "type": "string"
+    },
+    "misses": {
+     "default": 0,
+     "maximum": 17.0,
+     "minimum": 0.0,
+     "title": "Misses",
+     "type": "integer"
+    }
+   },
+   "title": "Call",
    "type": "object"
   },
   "CardMoveOut": {
@@ -1470,6 +1515,20 @@
      },
      "title": "Rosterwithoutprojection",
      "type": "array"
+    },
+    "waiting": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/components/schemas/PositionWait"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Waiting"
     },
     "waitingPickNo": {
      "anyOf": [
@@ -2322,6 +2381,61 @@
    "title": "GameTextOut",
    "type": "object"
   },
+  "GapPlayerOut": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "points": {
+     "title": "Points",
+     "type": "number"
+    }
+   },
+   "required": [
+    "name",
+    "points"
+   ],
+   "title": "GapPlayerOut",
+   "type": "object"
+  },
+  "GapTeamOut": {
+   "additionalProperties": false,
+   "description": "A team's best lineups (hindsight) by how each player came, and what it started.",
+   "properties": {
+    "best": {
+     "additionalProperties": {
+      "$ref": "#/components/schemas/GapPlayerOut"
+     },
+     "title": "Best",
+     "type": "object"
+    },
+    "could": {
+     "additionalProperties": {
+      "type": "number"
+     },
+     "title": "Could",
+     "type": "object"
+    },
+    "started": {
+     "title": "Started",
+     "type": "number"
+    },
+    "team": {
+     "title": "Team",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "team",
+    "started",
+    "could",
+    "best"
+   ],
+   "title": "GapTeamOut",
+   "type": "object"
+  },
   "Guillotine": {
    "additionalProperties": false,
    "description": "A guillotine league: who is still in and what each can bid.",
@@ -2610,6 +2724,82 @@
     }
    },
    "title": "LastWeekAnswer",
+   "type": "object"
+  },
+  "LaterPlayer": {
+   "additionalProperties": false,
+   "description": "A player the whole-draft planner took at a later turn.",
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "nflTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nflteam"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "times": {
+     "minimum": 1.0,
+     "title": "Times",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "times"
+   ],
+   "title": "LaterPlayer",
+   "type": "object"
+  },
+  "LaterTurn": {
+   "additionalProperties": false,
+   "description": "What the team took at one of its next turns, over the planner's runs.",
+   "properties": {
+    "pickNo": {
+     "title": "Pickno",
+     "type": "integer"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/LaterPlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "position": {
+     "$ref": "#/components/schemas/Position"
+    },
+    "runs": {
+     "minimum": 1.0,
+     "title": "Runs",
+     "type": "integer"
+    },
+    "times": {
+     "minimum": 1.0,
+     "title": "Times",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "pickNo",
+    "runs",
+    "position",
+    "times",
+    "players"
+   ],
+   "title": "LaterTurn",
    "type": "object"
   },
   "LeagueFormat": {
@@ -3052,6 +3242,12 @@
       }
      ]
     },
+    "onBye": {
+     "default": false,
+     "title": "Onbye",
+     "type": "boolean",
+     "x-omitted": true
+    },
     "player": {
      "anyOf": [
       {
@@ -3383,6 +3579,14 @@
      "type": "array",
      "x-omitted": true
     },
+    "bench": {
+     "items": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     },
+     "title": "Bench",
+     "type": "array",
+     "x-omitted": true
+    },
     "best": {
      "items": {
       "$ref": "#/components/schemas/LineupSeatOut"
@@ -3582,6 +3786,14 @@
      "type": "boolean",
      "x-omitted": true
     },
+    "reserve": {
+     "items": {
+      "$ref": "#/components/schemas/LineupPlayerOut"
+     },
+     "title": "Reserve",
+     "type": "array",
+     "x-omitted": true
+    },
     "setSeats": {
      "items": {
       "$ref": "#/components/schemas/LineupSeatOut"
@@ -3763,6 +3975,17 @@
      "title": "Low",
      "type": "number"
     },
+    "meets": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MeetsOut"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "x-omitted": true
+    },
     "name": {
      "title": "Name",
      "type": "string"
@@ -3802,6 +4025,12 @@
       }
      ],
      "title": "Scored",
+     "x-omitted": true
+    },
+    "taxi": {
+     "default": false,
+     "title": "Taxi",
+     "type": "boolean",
      "x-omitted": true
     },
     "team": {
@@ -4686,6 +4915,25 @@
    "title": "MeetingOut",
    "type": "object"
   },
+  "MeetsOut": {
+   "additionalProperties": false,
+   "properties": {
+    "home": {
+     "title": "Home",
+     "type": "boolean"
+    },
+    "opponent": {
+     "title": "Opponent",
+     "type": "string"
+    }
+   },
+   "required": [
+    "opponent",
+    "home"
+   ],
+   "title": "MeetsOut",
+   "type": "object"
+  },
   "MomentOut": {
    "additionalProperties": false,
    "properties": {
@@ -4794,6 +5042,29 @@
     "feeds"
    ],
    "title": "MyFeeds",
+   "type": "object"
+  },
+  "NextPicks": {
+   "additionalProperties": false,
+   "description": "Whom the team would probably get next if it takes this option now.",
+   "properties": {
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "turns": {
+     "items": {
+      "$ref": "#/components/schemas/LaterTurn"
+     },
+     "title": "Turns",
+     "type": "array"
+    }
+   },
+   "required": [
+    "playerId",
+    "turns"
+   ],
+   "title": "NextPicks",
    "type": "object"
   },
   "OddsGameOut": {
@@ -5756,6 +6027,44 @@
    ],
    "title": "Position",
    "type": "string"
+  },
+  "PositionWait": {
+   "additionalProperties": false,
+   "properties": {
+    "full": {
+     "default": false,
+     "title": "Full",
+     "type": "boolean"
+    },
+    "have": {
+     "default": 0,
+     "title": "Have",
+     "type": "integer"
+    },
+    "later": {
+     "title": "Later",
+     "type": "number"
+    },
+    "now": {
+     "title": "Now",
+     "type": "number"
+    },
+    "position": {
+     "$ref": "#/components/schemas/Position"
+    },
+    "spots": {
+     "default": 0,
+     "title": "Spots",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "position",
+    "now",
+    "later"
+   ],
+   "title": "PositionWait",
+   "type": "object"
   },
   "PowerRankings": {
    "additionalProperties": false,
@@ -6862,6 +7171,11 @@
      "default": 0,
      "title": "Earlyrounds",
      "type": "integer"
+    },
+    "lastSeason": {
+     "default": false,
+     "title": "Lastseason",
+     "type": "boolean"
     },
     "leaguemates": {
      "items": {
@@ -9059,6 +9373,12 @@
      "title": "Players",
      "type": "array"
     },
+    "pointsFor": {
+     "default": 0.0,
+     "title": "Pointsfor",
+     "type": "number",
+     "x-omitted": true
+    },
     "record": {
      "title": "Record",
      "type": "string"
@@ -9135,6 +9455,21 @@
        "type": "null"
       }
      ],
+     "x-omitted": true
+    },
+    "gap": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/components/schemas/GapTeamOut"
+       },
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Gap",
      "x-omitted": true
     },
     "luck": {

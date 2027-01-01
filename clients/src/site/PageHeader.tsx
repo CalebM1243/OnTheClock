@@ -16,19 +16,11 @@ import { useHelp } from "./help-button";
 import { browserStore, storageBlocked } from "./browser-store";
 import { watchLeaving } from "./left-elsewhere";
 import { ALL_PAGES, SITE_ACCOUNT, SiteNav, sectionOf, type SitePage } from "../ui/SiteNav";
-import { keepersLast } from "./league-kind";
+import { keepersHidden } from "./league-kind";
 
 /** The Board has its `h1` for screen readers only: the players stay within the first
  * screen. */
 const TITLE_UNSEEN: readonly (SitePage | null)[] = ["board"];
-
-/** Prep's pages, with Keepers moved to the end for a league that keeps nobody. */
-function keepersMoved<T extends { readonly page: SitePage }>(pages: readonly T[]): readonly T[] {
-  return [
-    ...pages.filter((p) => p.page !== "keepers"),
-    ...pages.filter((p) => p.page === "keepers"),
-  ];
-}
 
 /** A group's links: the hidden ones left out (never the page you are on). */
 function useLinks(
@@ -36,10 +28,10 @@ function useLinks(
   page: SitePage | null,
   hide: readonly SitePage[] = [],
 ) {
-  // Decided once: a link never moves while it is looked at.
-  const [atEnd] = useState(() => keepersLast(browserStore()));
-  const shown = section?.pages.filter((p) => p.page === page || !hide.includes(p.page));
-  return section?.label === "Prep" && atEnd ? keepersMoved(shown ?? []) : shown;
+  // Decided once: a link never goes while it is looked at.
+  const [noKeepers] = useState(() => keepersHidden(browserStore()));
+  const hidden = section?.label === "Prep" && noKeepers ? [...hide, "keepers"] : hide;
+  return section?.pages.filter((p) => p.page === page || !hidden.includes(p.page));
 }
 
 /** What an upright phone's header says beside the mark, in place of our own name, to someone

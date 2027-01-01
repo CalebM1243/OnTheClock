@@ -17,5 +17,6 @@
     "icon": "book-open",
     "added": "2026-12-29"
   },
-  "description": "Your fantasy football league's whole season in one book, to read, print or save."
+  "description": "Your fantasy football league's whole season in one book, to read, print or save.",
+  "early": ["{league}/transactions{user}"]
 }

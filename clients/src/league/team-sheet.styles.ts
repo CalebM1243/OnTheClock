@@ -6,7 +6,7 @@ export const TEAM_CSS = `
 .otm .otm-yours { font-size: var(--ot-text-sm); font-weight: 600; }
 .otm .otm-record { margin-top: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .otm .otm-points { color: var(--ot-text-2); font-size: var(--ot-text-sm); font-variant-numeric: tabular-nums; }
-.otm-part h3 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1.3; margin-bottom: var(--ot-space-2); }
+.otm-part h3, .otm .omn h3 { font-family: var(--ot-font-head); font-size: var(--ot-text-lg); font-weight: 700; line-height: 1.3; margin-bottom: var(--ot-space-2); }
 .otm .otm-line strong { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .otm-rows { margin: 0; padding: 0; list-style: none; }
 .otm-rows li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--ot-space-3); padding: 6px 0; border-top: 1px solid var(--ot-line); }

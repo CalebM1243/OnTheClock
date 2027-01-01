@@ -27,6 +27,29 @@ const problem = async (work: Promise<unknown>): Promise<string> =>
     (error: unknown) => (error instanceof PeekError ? error.problem : `other: ${String(error)}`),
   );
 
+describe("which league comes first", () => {
+  it("is one being played, then one that is over, and one never drafted last", async () => {
+    const statuses = ["pre_draft", "complete", "drafting", "post_season", "in_season"];
+    const many = [...Array<string>(MAX_LEAGUES).fill("pre_draft"), ...statuses];
+    const { fetch } = world({
+      [`/user/${ME}/leagues/nfl/2026`]: many.map((status, at) =>
+        league({ league_id: String(at + 1), status }),
+      ),
+    });
+    const { leagues } = await findLeagues(fetch, "me_myself");
+    expect(leagues).toHaveLength(MAX_LEAGUES);
+    // The playoffs are as alive as the season: those two stay in Sleeper's order.
+    expect(leagues.slice(0, 5).map((one) => one.status)).toEqual([
+      "post_season",
+      "in_season",
+      "drafting",
+      "complete",
+      "pre_draft",
+    ]);
+    expect(leagues[4]?.leagueId).toBe("1");
+  });
+});
+
 describe("asking Sleeper", () => {
   it("asks only Sleeper's public API, with the name escaped", async () => {
     const seen: string[] = [];

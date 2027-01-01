@@ -1,5 +1,6 @@
 {
   "title": "See your whole career",
   "text": "Every Sleeper league and season you have played on one page, with your titles.",
-  "href": "/app/career/"
+  "href": "/app/career/",
+  "adds": true
 }

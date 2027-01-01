@@ -79,7 +79,7 @@ const lineOf = async (tab, wanted) => {
 };
 
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
-const server = await serve(join(root, "dist/dashboard"));
+const server = await serve(join(root, "dist/dashboard"), "/app");
 const base = `http://127.0.0.1:${server.address().port}`;
 try {
     for (const [label, device] of [
@@ -95,7 +95,7 @@ try {
             if (url.endsWith("/api/v1/practice/espn-leagues")) {
                 return route.fulfill({ json: [practice()] });
             }
-            if (url.endsWith("/api/v1/sheet")) return route.fulfill({ json: SHEET });
+            if (url.includes("/api/v1/sheet?")) return route.fulfill({ json: SHEET });
             return route.fulfill({ json: [] });
         });
         state.spot = 5;
@@ -148,10 +148,10 @@ try {
         await tab.goto(`${base}/cheatsheet/`, { waitUntil: "load" });
         const none = await lineOf(tab, "Sunday League");
         verify(!none.includes("pick "), `${label}: no draft order on ESPN shows no spot`, none);
-        // The row's tag opens the list, which leads to the box for it.
-        await tab.getByRole("button", { name: /to do$/ }).click();
+        // The row's tag leads to the list on the Draft page, which leads to the box for it.
+        await tab.getByRole("link", { name: /to do$/ }).click();
         await tab.getByText(/hasn't set the draft order yet/).waitFor({ timeout: WAIT });
-        await tab.getByRole("button", { name: "Set it" }).click();
+        await tab.getByRole("link", { name: "Set it" }).click();
         // The form's code comes in when it is first opened.
         const atField = tab.waitForFunction(
             () =>
@@ -167,7 +167,7 @@ try {
             ),
             `${label}: "Set it" goes to the draft spot's box`,
         );
-        await tab.getByRole("button", { name: "Done" }).click();
+        await tab.goto(`${base}/cheatsheet/`, { waitUntil: "load" });
         // The sheet asks for it above the button, "Not set yet" chosen.
         await tab.getByRole("combobox", { name: "Draft spot" }).waitFor({ timeout: WAIT });
         verify(true, `${label}: the sheet asks for the draft spot above the button`);

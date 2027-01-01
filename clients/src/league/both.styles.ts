@@ -1,5 +1,6 @@
 /** The styles of both lineups side by side, fetched with the page (Versus.tsx). */
-export const BOTH_CSS = `
+import { BOTH_MEETS_CSS, MEETS_CSS } from "./meets.styles";
+export const BOTH_CSS = `${MEETS_CSS}${BOTH_MEETS_CSS}
 .otvs-page { display: flex; flex-direction: column; gap: var(--ot-space-3); min-width: 0; }
 .otvs-card { container-type: inline-size; }
 .otvs-steps { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ot-space-2); }

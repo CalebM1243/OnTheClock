@@ -26,7 +26,8 @@ export const RECAP_CSS = `
 }
 .ots-card.otr-yours h3 { margin: 0; font-size: var(--ot-text-xl); }
 .otr-yours .otl-teams { margin-top: var(--ot-space-4); }
-@media (min-width: 700px) { .otr-yours .otl-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); column-gap: var(--ot-space-6); } .otr-yours .otl-teams > li { border-top: 1px solid var(--ot-line); padding: 10px 0; } }
+@media (min-width: 700px) { .otr-yours .otl-teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); column-gap: var(--ot-space-6); } .otr-yours .otl-teams > li { border-top: 1px solid var(--ot-line); }
+  .ots-frame .otr-yours .otl-teams.otl-teams > li { padding: 10px 0; } }
 /* On a phone everyone's awards are the rows of one card. */
 @media (max-width: 699px) {
   .otr-grid { gap: 0; padding: 0 var(--ot-space-4); border-radius: var(--ot-radius-lg); background: var(--ot-surface); box-shadow: var(--ot-card-shadow); }
@@ -45,5 +46,12 @@ export const RECAP_CSS = `
 /* The share button brings a column's top margin, which dropped it below its neighbour. */
 .otr-share .ots-cardshare-open { align-self: center; margin: 0; }
 .otr-share { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); }
+.ots-frame .otr-league { margin: var(--ot-space-2) 0 0; font-family: var(--ot-font-head); font-size: var(--ot-text-lg); }
+.otr-recap .otl-menu h2 { color: var(--ot-text); font-family: var(--ot-font-head); font-size: var(--ot-text-lg); }
+@media (min-width: 900px) {
+.otr-recap .otl-off-lead .otl-half-team { max-width: none; }
+.otr-recap.otl-off .otl-menu ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--ot-space-6); }
+.ots-frame .otr-recap.otl-off .otl-menu li:nth-last-child(2):nth-child(odd) > * { border-bottom: 0; }
+}
 .otr-best a { display: inline-flex; align-items: center; min-height: var(--ot-control); }
 `;

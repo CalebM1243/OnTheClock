@@ -7,7 +7,7 @@ import type { BoardFetch } from "../src/board/load";
 import { AddToPlan } from "../src/board/plan/AddToPlan";
 import { PLAN_CHANGED } from "../src/board/plan/use-plan";
 import { PlanBlock, SheetPlan } from "../src/cheatsheet/PlanBlock";
-import type { PlanRound } from "../src/core/api.gen";
+import type { DraftContext, PlanRound } from "../src/core/api.gen";
 import { firstsGot } from "../src/dashboard/PlanFirsts";
 import { DEFAULT_SETUP } from "../src/site/league-setup";
 
@@ -93,12 +93,14 @@ describe("a save from the player view", () => {
   });
 });
 
+const AT = { season: "2027", settings: { draftType: "snake" } } as unknown as DraftContext;
+
 describe("the cheat sheet", () => {
   it("lists each round's choices in order, and nothing without a plan", async () => {
     const draw = (rounds: PlanRound[]) =>
       render(
         <SheetPlan at={{ ...server(rounds).server, storage: STORE }} token="k" setup={setup}>
-          <PlanBlock players={[]} season="2027" loadNames={undefined} />
+          <PlanBlock players={[]} at={AT} loadNames={undefined} />
         </SheetPlan>,
       );
     draw([{ round: 3, players: [who(1), who(2)], note: "a back" }]);

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { DESKTOP, WAIT, check, serve } from "./audit.mjs";
 import { launchBrowser } from "./browser.mjs";
 import { json, remember } from "./league-answers.mjs";
-import { playoffOddsOver, transactionsCard } from "./league-fixture.mjs";
+import { playoffOdds, playoffOddsOver, transactionsCard } from "./league-fixture.mjs";
 import { answers, openTab } from "./screens.mjs";
 
 const watchdog = setTimeout(() => {
@@ -29,7 +29,8 @@ try {
     await page.route("**/transactions**", (route) =>
         json(route, { ...transactionsCard(false), mine: 1 }),
     );
-    await page.route("**/playoff-odds**", (route) => json(route, playoffOddsOver(false)));
+    let odds = playoffOddsOver(false);
+    await page.route("**/playoff-odds**", (route) => json(route, odds));
     await page.goto(`${base}/league/`);
     await remember(page);
 
@@ -70,13 +71,29 @@ try {
     check(cut === 0, `what if: whole team names on a laptop (${cut} cut)`);
 
     await openTab(page, "Season recap");
-    const [copy, share] = await Promise.all(
-        ["Copy as text", "Share my season"].map((name) =>
-            page.getByRole("button", { name }).boundingBox(),
-        ),
+    const share = await page.getByRole("button", { name: "Share", exact: true }).boundingBox();
+    const title = await page.locator("#otr-title").boundingBox();
+    const off = Math.abs(title.y + title.height / 2 - (share.y + share.height / 2));
+    check(off <= 2, `the recap's Share is level with its title (${off} px off)`);
+
+    // #3222: the playoffs are on, so the chart and the list take a column each.
+    const sides = () =>
+        Promise.all(
+            ["oddsline", "oddsteams"].map((id) =>
+                page.locator(`section[aria-labelledby="otl-${id}-title"]`).boundingBox(),
+            ),
+        );
+    await openTab(page, "Playoff odds");
+    let [line, every] = await sides();
+    check(every.x > line.x + line.width, "playoff odds, playoffs on: the chart is at the left");
+    odds = playoffOdds();
+    await page.reload();
+    await openTab(page, "Playoff odds");
+    [line, every] = await sides();
+    check(
+        every.x === line.x && every.y - (line.y + line.height) <= 24,
+        `playoff odds in season: the list sits right under its chart (${every.y - line.y - line.height} px)`,
     );
-    const off = Math.abs(copy.y + copy.height / 2 - (share.y + share.height / 2));
-    check(off <= 1, `the two buttons of the recap are level (${off} px off)`);
 
     await page.goto(`${base}/board/`);
     await page.locator(".otb-row").first().waitFor();

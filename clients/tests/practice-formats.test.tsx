@@ -10,6 +10,7 @@ import { forgetAccountProbe } from "../src/site/account-probe";
 import { canPractice } from "../src/site/can-practice";
 import { DEFAULT_SETUP, type LeagueSetup } from "../src/site/league-setup";
 import { loadReady, readyList, rememberFacts, rememberShape } from "../src/site/ready";
+import { tapSpot } from "./spot-buttons";
 
 const store = () => {
   const data = new Map<string, string>();
@@ -30,11 +31,11 @@ describe("what a practice draft can copy", () => {
 
   it("is kept with the league's real size, and a read that says less takes nothing away", () => {
     const storage = store();
-    rememberShape(storage, "sleeper:1", { kind: "dynasty" });
+    rememberShape(storage, "sleeper:1", { teams: 10 });
     rememberFacts(storage, "sleeper:1", { dateMs: null, readAt: 1, drafted: false, teams: 18 });
     rememberFacts(storage, "sleeper:1", { dateMs: null, readAt: 2, drafted: false });
     rememberShape(storage, "sleeper:2", {});
-    expect(loadReady(storage).shapes).toEqual({ "sleeper:1": { teams: 18, kind: "dynasty" } });
+    expect(loadReady(storage).shapes).toEqual({ "sleeper:1": { teams: 18 } });
     expect(loadReady(storage).facts["sleeper:1"]).not.toHaveProperty("teams");
   });
 
@@ -141,10 +142,14 @@ describe("what the Practice page says of one", () => {
     const posts = open(422, DYNASTY);
     await waitFor(() => screen.getByText("Practice can't copy a dynasty league yet."));
     fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
+    // Nobody said which spot: it is asked for, never taken to be the first.
+    fireEvent.click(screen.getByRole("button", { name: "Choose your draft spot" }));
+    expect(posts).toHaveLength(0);
+    tapSpot(5);
     const name = "Practice with your scoring and 16 teams";
     fireEvent.click(screen.getByRole("button", { name }));
     await waitFor(() => expect(posts).toHaveLength(1));
-    expect(posts[0]).toMatchObject({ mode: "byHand", draftType: "snake", teams: 16, slot: 1 });
+    expect(posts[0]).toMatchObject({ mode: "byHand", draftType: "snake", teams: 16, slot: 5 });
   });
 
   it("offers it for a league already known to be dynasty, though the server gives no code", async () => {

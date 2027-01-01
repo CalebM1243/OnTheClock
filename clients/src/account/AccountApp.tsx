@@ -29,6 +29,7 @@ import { AlertsLater } from "./AlertsLater";
 import { DownloadSection, type DownloadCall } from "./DownloadSection";
 import { SiteFooter } from "../ui/SiteNav";
 import { ThemeSwitch } from "../ui/ThemeSwitch";
+import { LastSeasons } from "./LastSeasons";
 import { NewsRow } from "./NewsRow";
 import { SignedIn } from "./SignedIn";
 import { YahooCard } from "./YahooCard";
@@ -160,7 +161,7 @@ function StillSignedIn(): JSX.Element {
   );
 }
 
-/** What the account has passed on to others: league drafts, and week recap links. */
+/** What can be deleted by itself: shared league drafts, last season's leagues, recap links. */
 function Shared(props: RecapLinksProps): JSX.Element {
   const { serverUrl, fetch, token, onChange } = props;
   return (
@@ -171,6 +172,7 @@ function Shared(props: RecapLinksProps): JSX.Element {
         remove={(league) => deleteImport(fetch, serverUrl, token, league)}
         onChange={onChange}
       />
+      <LastSeasons key={`last ${token}`} {...props} />
       <RecapLinks {...props} />
     </>
   );

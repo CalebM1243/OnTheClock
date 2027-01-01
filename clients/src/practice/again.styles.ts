@@ -74,6 +74,7 @@ ${DRAFT_BOARD_CSS}.otp-grade { flex: none; min-width: 44px; height: 40px; paddin
 .otp-past summary:focus-visible { outline-offset: -2px; }
 .otp-past-odds { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; font-weight: 700; font-variant-numeric: tabular-nums; }
 .otp-past-odds small { font-weight: 400; font-size: var(--ot-text-sm); color: var(--ot-muted); }
+.otp-past details > .ot-btn { margin: 0 var(--ot-space-4) 8px; }
 .otp-past details > .otp-note { padding: 0 var(--ot-space-4) 8px; }
 .otp-past-team { list-style: none; margin: 0; padding: 0 var(--ot-space-4) 12px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
 .otp-past-team li { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: var(--ot-text-sm); }
@@ -125,8 +126,8 @@ ${DRAFT_BOARD_CSS}.otp-grade { flex: none; min-width: 44px; height: 40px; paddin
 /* The person's column is one faint band behind its boxes; only the box on the clock has an outline. */
 
 @media ${WIDE} {
-  /* The two last rows on one line while they are closed, so that the board is in sight. */
-  .otp-finish > .otp-differently:not([open]) { flex: 0 1 auto; } .otp-finish > .otp-next { flex: 1 1 300px; }
+  /* The way on is a button under the fold, no wider than its words. */
+  .otp-finish > .otp-next { flex: 0 1 auto; box-sizing: border-box; min-height: 48px; }
   .otp-board > .otp-grid-box { flex: 1 1 auto; min-height: 200px; max-height: none; }
   .otp-draft:has(.otp-finish) .otp-board { height: auto; max-height: calc(100dvh - 24px); }
   .otp-draft:has(.otp-finish) .otp-grid-box { flex: 0 0 auto; }

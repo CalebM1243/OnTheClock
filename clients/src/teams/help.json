@@ -2,7 +2,7 @@
   "name": "NFL teams",
   "href": "/app/teams/",
   "answers": "Each NFL team's depth chart, who is hurt and who is next up.",
-  "read": "When a starter is hurt, look at the name listed behind.",
+  "read": "The list says who each team plays this week, with your players' teams first. When a starter is hurt, look at the name listed behind.",
   "source": "Sleeper's depth charts and injury tags.",
   "limits": "A depth chart can be out of date, and coaches change plans."
 }

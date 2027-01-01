@@ -11,6 +11,7 @@ export const GETEXT_CSS = `
 .ote-download { display: inline-flex; align-items: center; min-height: 48px; text-decoration: none; }
 .ote-get #ote-version { margin: 0; overflow-wrap: anywhere; font-size: var(--ot-text-xs); }
 .ote-phone { border-radius: var(--ot-radius-lg); padding: var(--ot-space-4); margin-bottom: var(--ot-space-4); background: var(--ot-surface); box-shadow: var(--ot-card-shadow); }
+.ote-phone [role="status"] + .ot-btn { margin-top: var(--ot-space-3); }
 .ote-anyway { margin: 0 0 var(--ot-space-5); } .ote-anyway > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .ote-anyway #ote-version { overflow-wrap: anywhere; font-size: var(--ot-text-xs); }
 .ote-phone [role="status"] { margin: var(--ot-space-2) 0 0; } .ote-phone [role="status"]:empty { display: none; }

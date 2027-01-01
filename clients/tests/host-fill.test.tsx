@@ -149,7 +149,12 @@ describe("Fill in from my league", () => {
     await screen.findByText("Replace the names?");
     press("Replace");
     expect(box().value).toBe("E1\nE2\nE3\nE4");
-    expect(screen.getByText(/Check the order.*by auction/)).toBeTruthy();
+    expect(screen.getByText(/Check the order/)).toBeTruthy();
+    // An auction league fills in as an auction, with its money (#2977).
+    expect(screen.getByRole("button", { name: "Auction" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(number("Money each ($)")).toBe("200");
     // What this button filled in is replaced without asking.
     press("Fill in from my league");
     await waitFor(() =>

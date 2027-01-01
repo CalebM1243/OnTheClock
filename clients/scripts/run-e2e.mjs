@@ -1,9 +1,10 @@
 // Runs the browser checks (tests/e2e/*.e2e.mjs) of one part: `node scripts/run-e2e.mjs <part>`.
-// A new check needs only its file: it joins "rest" by itself. a11y, half the focus sweep
-// ("keys") and the League pages' two (league-pages, espn-league) are parts of their own (they
-// are the long ones; espn-league also needs uv), and the other long walks are spread over
-// "slow", "walks", "text" and "boards"; everything else is "rest". When "rest" nears its limit
-// in CI (clients.yml), move its slowest files to whichever of those four has the most room.
+// A new check needs only its file: it joins "rest" by itself. The accessibility pass
+// ("a11y", "light"), half the focus sweep ("keys"), the League pages ("league", "league2") and
+// espn-league (it needs uv) are parts of their own, and the other long walks are spread over
+// "slow", "walks", "text" and "boards"; everything else is "rest", with its longest files in
+// "rest2". When "rest" nears its limit in CI (clients.yml), move its slowest files to whichever
+// of those five has the most room.
 //
 // Files run a few at a time, each in its own process group. A file that fails does not stop
 // the others; a file that outlasts the limit is killed together with the browser it started
@@ -20,21 +21,52 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const OWN_PARTS = {
-    a11y: ["a11y.e2e.mjs"],
+    // Every screen on a dark device, and in "light" on a light one. Together they took 335 of
+    // the 480 s one file may take (12-29).
+    // sample came from "boards", where it took 141 of its 240 s (12-29).
+    a11y: ["a11y.e2e.mjs", "sample.e2e.mjs"],
+    light: ["a11y-light.e2e.mjs"],
     // Half of the focus sweep, with the job to itself ("slow" has the other half). It drives the
     // browser without a pause, so whatever walks beside it halves both: beside the other half,
-    // and then beside a11y, it reached its 7 minutes (12-28). Put no second long walk here.
+    // and then beside a11y, it reached its 7 minutes (12-28); beside league-pages-2 it took 277 s,
+    // not 154 (12-29). Put no second long walk here, or in "slow".
     keys: ["focus-sweep-2.e2e.mjs"],
-    league: ["league-pages.e2e.mjs", "league-behaviour.e2e.mjs"],
+    // The League pages in halves, each with half of the row taps, which are 38 s alone and took
+    // over 120 in "rest" (12-29).
+    league: ["league-pages.e2e.mjs", "row-taps.e2e.mjs"],
+    league2: [
+        "league-pages-2.e2e.mjs",
+        "league-behaviour.e2e.mjs",
+        "covered-cards.e2e.mjs",
+        "row-taps-phone.e2e.mjs",
+    ],
     // Its own job: the server writes its answers first, so it needs Python (uv).
     espn: ["espn-league.e2e.mjs", "espn-pages.e2e.mjs"],
     // The long walks drive the browser without a pause and a runner has four processors: more
     // than two or three in a job slow each other until one reaches the limit it stops itself at
     // (large-text 240 of 240 s, crowding 181 of 180, every-screen 299 of 300 on 12-28). So they
     // are spread: give a new long walk to the part with the fewest.
-    // sample and all-leagues came from "rest" when it took 460 of its 600 s.
-    text: ["large-text.e2e.mjs", "all-leagues.e2e.mjs", "keepers-fill.e2e.mjs"],
-    boards: ["sample.e2e.mjs", "crowding.e2e.mjs", "live-board.e2e.mjs", "prep-players.e2e.mjs"],
+    // all-leagues came from "rest" when it took 460 of its 600 s.
+    // "rest" reached 561 of its job's 600 s on a slow runner and was cut off (12-29): its
+    // longest files are here and in "boards" (30 to 75 s each). Not site-frame: it is in
+    // WEBKIT_FILES, which stay in "rest".
+    text: [
+        "large-text.e2e.mjs",
+        "all-leagues.e2e.mjs",
+        "keepers-fill.e2e.mjs",
+        "new-pages-speed.e2e.mjs",
+        "early-answers.e2e.mjs",
+        "ask.e2e.mjs",
+        "host-auction.e2e.mjs",
+    ],
+    boards: [
+        "crowding.e2e.mjs",
+        "live-board.e2e.mjs",
+        "prep-players.e2e.mjs",
+        "host.e2e.mjs",
+        "open-pages.e2e.mjs",
+        "first-screen.e2e.mjs",
+    ],
     // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
     slow: [
         // Walks every screen (screens.mjs); every-screen, its other half, is in "walks".
@@ -42,8 +74,6 @@ export const OWN_PARTS = {
         "boot-guard.e2e.mjs",
         "espn-league-note.e2e.mjs",
         "by-hand-carry.e2e.mjs",
-        // Half of the League pages' screens ("league" has the rest).
-        "league-pages-2.e2e.mjs",
     ],
     // The next slowest, which walk many pages each (13 to 54 s each on CI, 12-27).
     walks: [
@@ -55,11 +85,53 @@ export const OWN_PARTS = {
         "league-tabs.e2e.mjs",
         "first-row.e2e.mjs",
         "draft-players.e2e.mjs",
-        // Runs last and alone (CAREFUL), so it is in the part with the most room.
+        "failed-pages.e2e.mjs",
+        // Every page at 1366 and 1920 px; about 95 s on four cores (12-30).
+        "laptop-walk.e2e.mjs",
+    ],
+    // The longest of what was "rest", so that each half takes about 200 s (12-30: 294 to 426 s
+    // as one). More files at a time does not help: the browsers keep four processors 89% busy.
+    rest2: [
+        "offline-lineup.e2e.mjs",
+        "handcuffs.e2e.mjs",
+        "board-side.e2e.mjs",
+        "share-card.e2e.mjs",
+        "sideways-draft.e2e.mjs",
+        "more-pages.e2e.mjs",
+        "practice-layout.e2e.mjs",
+        "club-list.e2e.mjs",
+        "front-page.e2e.mjs",
+        "practice-again.e2e.mjs",
+        "board-auction.e2e.mjs",
+        "draft-opens.e2e.mjs",
+        "draft-between.e2e.mjs",
+        "trade-chart.e2e.mjs",
+        "room-panel.e2e.mjs",
+        "choices-reload.e2e.mjs",
+        "laptop-side.e2e.mjs",
+        "practice-hand.e2e.mjs",
+        "lineup-wide.e2e.mjs",
+        "widths.e2e.mjs",
+        "alerts.e2e.mjs",
+        "problem.e2e.mjs",
+        // Runs last and alone (CAREFUL). It came from "walks", where it was 68 of 225 s.
         "offline.e2e.mjs",
     ],
 };
-export const PARTS = ["a11y", "keys", "league", "espn", "slow", "walks", "text", "boards", "rest"];
+export const PARTS = [
+    "a11y",
+    "light",
+    "keys",
+    "league",
+    "league2",
+    "espn",
+    "slow",
+    "walks",
+    "text",
+    "boards",
+    "rest2",
+    "rest",
+];
 // The checks that also run in WebKit (Safari's engine) as a part of their own, with
 // OTC_ENGINE=webkit: `node scripts/run-e2e.mjs webkit`. They are also in "rest", which runs
 // them in Chromium. Only checks that need no extension belong here. boot-guard joins once
@@ -79,11 +151,12 @@ export const WEBKIT_FILES = [
     "lazy-pictures.e2e.mjs",
 ];
 const SIZE_LIMIT_MS = 4 * 60 * 1000;
-// a11y walks every screen in dark and in light (about 3.5 minutes on four cores). focus-sweep
-// presses every control on every screen, half in each of its two files, in different jobs (the
+// a11y walks every screen in dark and a11y-light in light (2.5 minutes each on four cores).
+// focus-sweep presses every control on every screen, half in each of its two files, in different jobs (the
 // whole took over 7 minutes on a loaded runner); each stops itself at 7.
 const LONGER_LIMITS_MS = {
     "a11y.e2e.mjs": 8 * 60 * 1000,
+    "a11y-light.e2e.mjs": 8 * 60 * 1000,
     "league-pages.e2e.mjs": 8 * 60 * 1000,
     "focus-sweep.e2e.mjs": 7.5 * 60 * 1000,
     "focus-sweep-2.e2e.mjs": 7.5 * 60 * 1000,

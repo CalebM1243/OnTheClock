@@ -10,6 +10,7 @@ import {
   inOrder,
   KEEP_MS,
   MAX_READ,
+  NO_TEAM,
   weekFrom,
   type LeagueWeek,
   type MyLeague,
@@ -27,9 +28,12 @@ import { forgetWeeks } from "../src/league/AllLeagues";
 import { keptHeight, ORDER_KEY, readOrder } from "../src/league/card-order";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { loadLeagueSheet } from "../src/league/more-loader";
+// This week's side cards are a script of their own, loaded in real time on a wide page: a
+// test on the fake clock would otherwise wait for it to be built (#2952).
+import "../src/league/WeekSide";
 import { forgetLastWeek } from "../src/league/news-day";
 import { RAIN_RETRY_MS } from "../src/league/lineup-words";
-import { ESPN_REOPEN, loadChoice, saveChoice, TOO_MANY } from "../src/league/load";
+import { ESPN_REOPEN, loadChoice, saveChoice, SLEEPER_404, TOO_MANY } from "../src/league/load";
 
 const id = (n: number): string => `11802083715313500${n + 10}`;
 const espnId = (n: number): string => `${1754690 + n}`;
@@ -621,6 +625,7 @@ describe("the page of all leagues", () => {
   });
 
   it("isn't there for someone in one league", async () => {
+    // This server answers 404 to what only This week's side cards ask for (#2952).
     vi.useFakeTimers();
     const at = server({ [id(80)]: change("Only", SUNDAY) });
     const store = visit(at, false);
@@ -688,6 +693,9 @@ describe("what is known of the leagues", () => {
       kind(weekFrom({ kind: "stale", message: "x", over: true }, { kind: "problem", message: "" })),
     ).toBe("over");
     expect(kind(weekFrom(good, { kind: "needs-key", wrongKey: true }))).toBe("needs-key");
+    // A league joined without a team: nothing failed, so nothing says "Try again".
+    const none = { kind: "problem", message: SLEEPER_404 } as const;
+    expect(weekFrom(none, none)).toEqual({ kind: "quiet", message: NO_TEAM });
   });
 
   it("counts the leagues for a week, and never from a list in part", () => {

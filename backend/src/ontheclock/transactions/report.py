@@ -15,6 +15,7 @@ from ontheclock.transactions.grade import Move, MoveGrade, MoveKind, Report, Sea
 from ontheclock.transactions.player_path import PlayerPath
 from ontheclock.transactions.profiles import Profile, profiles_of
 from ontheclock.transactions.regret import RegretCard
+from ontheclock.transactions.season_gap import GapTeam
 from ontheclock.transactions.whatif import WhatIf
 from ontheclock.waivers.rules import IDP_SLOTS
 
@@ -109,6 +110,8 @@ class Card:
     player view asks with."""
     all_league: AllLeague | None = None
     """The best starter at every spot (:mod:`.all_league`), when the schedule is known."""
+    gap: tuple[GapTeam, ...] | None = None
+    """Each team's best lineups by how the players came (:mod:`.season_gap`)."""
 
 
 def card_of(
@@ -127,6 +130,7 @@ def card_of(
     season: int | None = None,
     built: BuiltCard | None = None,
     all_league: AllLeague | None = None,
+    gap: tuple[GapTeam, ...] | None = None,
 ) -> Card:
     extras = extras or Extras()
     moves = tuple(
@@ -156,6 +160,7 @@ def card_of(
         season=season,
         built=built,
         all_league=all_league,
+        gap=gap,
     )
 
 

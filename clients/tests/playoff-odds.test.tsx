@@ -1,6 +1,6 @@
 import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { BracketOut, BracketTeamOut, PlayoffOdds as Odds } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
@@ -25,6 +25,9 @@ import {
   yAt,
 } from "../src/league/oddsChart";
 import { loadPlayoffOdds, looksLikeOdds } from "../src/league/oddsLoad";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 

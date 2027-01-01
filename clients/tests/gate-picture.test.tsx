@@ -14,8 +14,11 @@ afterEach(cleanup);
  * look isn't settled: they keep the door. */
 const WITHOUT = [
   "panel",
+  "away",
+  "monday",
   "account",
   "next-season",
+  "past-year",
   "player-stats",
   "preseason",
   "who-is-it",

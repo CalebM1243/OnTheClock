@@ -1,6 +1,6 @@
 /** Which news was already there at the last visit to This week (#2875). Kept on this device,
  * per league. No browser globals here. */
-import type { NewsOut } from "../core/api.gen";
+import type { HeadlineOut, HeadlinesOut, NewsOut } from "../core/api.gen";
 import type { TextStore } from "../dashboard/remembered";
 
 /** Coming back sooner than this is the same visit: the line stays. */
@@ -53,4 +53,42 @@ export function sinceLastVisit(
   return rows
     .map((row) => ({ ...row, facts: row.facts.filter((f) => !seen.has(factKey(row, f))) }))
     .filter((row) => row.facts.length > 0);
+}
+
+const time = (value: unknown): string | null =>
+  typeof value === "string" && !Number.isNaN(Date.parse(value)) ? value : null;
+
+interface SeenHeadlines {
+  readonly base?: unknown;
+  readonly latest?: unknown;
+  readonly at?: unknown;
+}
+
+function seenHeadlines(storage: TextStore, key: string): SeenHeadlines | null {
+  try {
+    return JSON.parse(storage.getItem(key) ?? "null") as SeenHeadlines | null;
+  } catch {
+    return null; // Not readable: as a first visit.
+  }
+}
+
+/** The headlines written since the last visit, and notes this one: until when the source had
+ * been read is all that is kept. A first visit has nothing to count from. */
+export function headlinesSince(
+  storage: TextStore,
+  league: string,
+  got: HeadlinesOut,
+  now: number,
+): readonly HeadlineOut[] {
+  if (got.lastRead === null) return [];
+  const key = `otc.headlines-seen.${league}`;
+  const was = seenHeadlines(storage, key);
+  const sameVisit = now - (Number(was?.at) || 0) < SAME_VISIT_MS;
+  const base = time(sameVisit ? was?.base : was?.latest) ?? got.lastRead;
+  try {
+    storage.setItem(key, JSON.stringify({ base, latest: got.lastRead, at: now }));
+  } catch {
+    // Storage full or blocked: the next visit counts from the one before.
+  }
+  return got.headlines.filter((h) => Date.parse(h.time) > Date.parse(base));
 }

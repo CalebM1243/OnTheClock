@@ -384,6 +384,38 @@ def test_the_espn_leagues_list_has_the_draft_date_and_how_old_the_read_is(
         assert listed["draftDate"] == 1_819_324_800_000
 
 
+def test_the_setup_hears_the_leagues_own_time_for_a_pick(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    drafts_of = f"/league/{LEAGUE}/drafts"
+    with practice_api(tmp_path) as api:
+        for sent, said in ((90, 90), (0, None)):
+            fake_sleeper.responses[drafts_of][0]["settings"]["pick_timer"] = sent
+            assert api.get(f"{PRACTICE}/leagues/{LEAGUE}").json()["pickSeconds"] == said
+            snapshot = espn_snapshot()
+            snapshot["league"]["settings"]["draftSettings"]["timePerSelection"] = sent
+            api.post("/api/v1/espn/leagues/424242/practice", json=snapshot)
+            (listed,) = api.get(f"{PRACTICE}/espn-leagues").json()
+            assert listed["pickSeconds"] == said
+
+
+def test_a_pick_for_a_turn_that_is_over_changes_nothing(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        state = start(api)
+        url = f"{PRACTICE}/{state['draftId']}"
+        turn = state["clock"]["pickNo"]
+        ids = [p["playerId"] for p in api.get(f"{url}/players").json()["players"]]
+        first = api.post(f"{url}/pick", json={"playerId": ids[0], "pickNo": turn})
+        assert first.status_code == 200
+        left = [p["playerId"] for p in api.get(f"{url}/players").json()["players"]]
+        late = api.post(f"{url}/pick", json={"playerId": left[0], "pickNo": turn})
+        assert late.status_code == 409
+        assert api.get(url).json()["picksMade"] == first.json()["picksMade"]
+
+
 def test_the_espn_leagues_list_says_whether_the_draft_has_started(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:

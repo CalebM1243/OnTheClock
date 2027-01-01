@@ -1,0 +1,19 @@
+{
+  "label": "Monday mock",
+  "report": "Monday mock",
+  "related": ["/app/practice/", "/app/board/", "/app/next-season/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 177,
+    "icon": "timer",
+    "words": "weekly every week what changed since last week if we drafted today",
+    "where": "Prep"
+  },
+  "everything": {
+    "group": "Getting ready to draft",
+    "line": "Whom would I get if we drafted today?",
+    "added": "2026-12-29"
+  },
+  "description": "Your fantasy football league drafted once a week with the newest rankings, and what changed since last Monday."
+}

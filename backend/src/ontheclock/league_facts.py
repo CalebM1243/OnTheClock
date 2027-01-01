@@ -57,6 +57,16 @@ def _date(moment: datetime) -> str:
 # -------------------------------------------------------------------------- Sleeper
 
 
+def claim_day(settings: Mapping[str, float]) -> str | None:
+    """When Sleeper says claims are decided."""
+    if settings.get("daily_waivers"):
+        return "Daily"
+    day = _whole(settings, "waiver_day_of_week")
+    if day is None or not 0 <= day < len(WEEKDAYS):
+        return None
+    return f"{WEEKDAYS[day]}s, early in the morning"
+
+
 def _sleeper_pickups(settings: Mapping[str, float]) -> list[Row]:
     rows: list[Row] = []
     kind = _whole(settings, "waiver_type")
@@ -68,11 +78,8 @@ def _sleeper_pickups(settings: Mapping[str, float]) -> list[Row]:
             rows.append(Row("Smallest bid", f"${least}"))
     elif kind in (0, 1):
         rows.append(Row("Claims go to", "Whoever is first in the waiver order"))
-    day = _whole(settings, "waiver_day_of_week")
-    if settings.get("daily_waivers"):
-        rows.append(Row("Claims run", "Daily"))
-    elif day is not None and 0 <= day < len(WEEKDAYS):
-        rows.append(Row("Claims run", f"{WEEKDAYS[day]}s, early in the morning"))
+    if (runs := claim_day(settings)) is not None:
+        rows.append(Row("Claims run", runs))
     return rows
 
 

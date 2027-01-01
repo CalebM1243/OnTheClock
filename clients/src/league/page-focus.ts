@@ -67,13 +67,16 @@ export function usePageFocus(view: string, frame: { readonly current: HTMLElemen
     const root = frame.current;
     if (root === null) return undefined;
     const first = target(root);
-    if (first.el !== null) focusIt(first.el, first.done);
+    // To the top at once: a page opened from far down a list shows its start while it loads.
+    if (first.el !== null) focusIt(first.el, true);
     if (first.done) return undefined;
+    let started = first.el !== null;
     const watcher = new MutationObserver(() => {
       if (!isFree(root)) return void stop();
       const next = target(root);
       if (next.el === null || next.el === document.activeElement) return;
-      focusIt(next.el, next.done);
+      focusIt(next.el, next.done || !started);
+      started = true;
       if (next.done) stop();
     });
     const stop = (): void => {

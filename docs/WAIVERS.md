@@ -2094,6 +2094,10 @@ code gave before the split.
   (locked, worth keeping, a position limit, one we can't value) has no gain and says why
   (`reason`), last. A player who can't be added at all gives `reasons` and no choices. Like
   the free list it is priced on a thread in the caller's turn.
+  The page (issue #3097, `league/drop-groups.ts`) puts choices whose number prints the same
+  under one head, "Any of these", the page's drop first and then the fewest points a game;
+  each row has the player's points a game and, where it matters, "Out", "On a bye" (from the
+  lineup the device kept) or "Starts for you".
 - `GET .../leagues/{id}/owners?ids=` (Sleeper's takes `user=` too): who has these players, by
   Sleeper's id, for pages that mark them (issue #2262; `league_owners.py`, `api/owners.py`,
   `clients/src/site/owners.ts`): yours, taken and by which team, on waivers, or free. A player
@@ -2184,14 +2188,33 @@ asks first where the league is and shows a card instead of the tab (`DraftGate`)
   did in scoring period 1 (before the season), else null (an empty read in season says nothing).
   Only `false` shows the card, without a follow link.
 - The state read has a 3 second limit; if it fails or is slow the tab loads as before.
-- Before the draft (`league/BeforeDraft.tsx`, its own chunk): "Your draft is in 13 days" with the
-  date, the person's pick, who usually goes around it, "Practice in this league"
-  (`/app/practice/?league=<id>`) and "Follow this league's draft" (`/app/?draft=<id>`, left out
-  with no draft id; the one amber button on the day). It reads the league's settings once and keeps
-  them as "Your league", so the Board, Practice and the cheat sheet open filled in. When they
-  can't be read within 3 seconds: "Your draft hasn't happened yet", with the same links. While
-  drafting: "Your draft is on now", follow only. After the
+- Before the draft (`league/BeforeDraft.tsx`, its own chunk; #3152): the Draft page (`/app/`)
+  owns the person's own draft. The first tab, "Your league", is one row, "Draft in 13 days, you
+  pick 3rd", which opens it, with a small practice link; then scouting, league rules, keepers
+  (when the league keeps players) and last season, and "Who picks where in round 1"
+  (`league/RoundOne.tsx`, from the scouting report) once the order is set. On the day the one
+  amber button is "Follow this league's draft"; from an hour before the draft (and while
+  drafting) it is "Go to your draft" (`/app/`, by `isNear` in `dashboard/countdown.ts`, the
+  Draft page's own rule), and the heading says "Starting now" or "Not started yet" once the time
+  has come. It reads the league's settings once and keeps them as "Your league", so the Board,
+  Practice and the cheat sheet open filled in. While drafting: "Draft on now". After the
   season (`complete`): "This season is over" and a button to the season recap.
+  Until the morning after the Super Bowl a second card, "Still on: the NFL playoffs"
+  (`league/StillOn.tsx`, #3175), lists the round's games from `GET /api/v1/nfl/playoffs`, the
+  bracket page's own read; before the last regular Sunday it only says when the clubs are known.
+  Right under how it ended (`league/WinterCard.tsx`, #3196): "Who to keep" in a keeper league,
+  with the Keepers page's last answer when this browser has it; "Your dynasty roster" in a
+  Sleeper dynasty league, from the roster page's own read (a failed one shows no card). A league
+  whose kind isn't known gets neither. In a dynasty league the rows until kickoff have Rookies
+  and Draft class in place of Practice draft.
+  From the next visit on, the row of tabs is Off-season, Recap, Standings, History, More
+  (`league/after-tabs.ts`, #3175), without a page the league hasn't got; a dynasty league that
+  trades keeps Trades in place of History. What the device was last told decides
+  (`league/over-leagues.ts`, the first tab's name too), so nothing changes under a thumb, and
+  the first drawing has the same row (`data-row`, `site/theme-init.js`). The season's tabs are
+  back with the league's next season, at the latest in week 1. Old addresses (`#lineup`,
+  `#waivers`, `#trade`) keep the closed page. Until June, Prep asks a finished league for
+  nothing (`site/summer-wait.ts`).
 - A 409 shows the server's own words (season ended, an ESPN read a week behind) with a way to look
   again; only the server's before-the-season words ("... is for the regular season", "not playing
   this season") become the calm "Your season starts with week 1. This page opens then.", no button.
@@ -2285,3 +2308,33 @@ a file that can't be read is fetched once more. Five seasons take about 1 MB on 
 Sleeper's season totals count single-game bonuses (`bonus_rec_yd_100` is the number of
 100-yard games, and matched the weeks for 2021 and 2025), so they are paid. A season is
 marked "without bonuses" only when the league pays a `bonus_` stat no player of it has.
+
+## All players: one table (issue #2949)
+
+From 1,100 px of window, All players is one table: **This week** (opponent, expected), **So far**
+(points, per game, games, last week), **Use** (the position's columns), **On Sleeper** (owned, started,
+change in a week) and the bye. There is no Points/Use switch; the page asks for both (`show=all`). Every
+column sorts, a second press turns it round (`reverse=true`), and players without the figure are last
+both ways. Ownership is Sleeper's, for all Sleeper leagues, so it says "On Sleeper" for ESPN too. A
+finished season has no This week, bye or On Sleeper columns. On a phone the Use view's three figures
+stand under the name, and a team that has a player is its disc alone.
+
+## My claims (issue #3123)
+
+"My claims" in the moves card opens the waiver-night list: the suggested claims to start from,
+their order, bids and drops, and "only if I don't get ..." ties. It works out the most that
+could be spent and added from the lines alone, gives the steps to type into ESPN or Sleeper,
+and never makes a claim. The list is kept on the device by account, league and week. The code
+is `clients/src/league/claims-model.ts` and `ClaimsSheet.tsx`.
+
+Neither site's help says what becomes of two claims with the same drop, so the sheet says to
+check the order there. The roster's size and the league's smallest bid aren't sent with the
+waiver answer (its bytes are frozen until January's test), so those two warnings don't show yet.
+
+## Your bench against the free players (issue #3153)
+
+Under "Best free players", in the same switch: your bench, least first, each beside the best
+free player at his position, green where the free one has more. Starters and IR or taxi slots
+are folded. It takes the place of the roster card once the free players are read. The numbers
+come with the `/free` answer (`mine`, `best`), priced as the free list prices anyone, so the
+waiver advice itself is unchanged. It says nothing about whom to drop.

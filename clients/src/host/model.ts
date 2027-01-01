@@ -39,6 +39,12 @@ export interface Recess {
   readonly ran: boolean;
 }
 
+/** What a clock and a break are kept on: a snake draft's picks or an auction. */
+export interface Timed {
+  readonly clock: Clock;
+  readonly recess?: Recess | null;
+}
+
 export interface Draft {
   readonly setup: Setup;
   /** By pick number, the first 1. */
@@ -207,7 +213,7 @@ export function skip(draft: Draft, now: number): Draft {
   return restart({ ...draft, skipped }, now);
 }
 
-export function pause(draft: Draft, now: number): Draft {
+export function pause<D extends Timed>(draft: D, now: number): D {
   const { endsAt, left } = draft.clock;
   if (left !== null) return { ...draft, clock: { endsAt: now + left, left: null } };
   if (endsAt === null) return draft;
@@ -215,14 +221,14 @@ export function pause(draft: Draft, now: number): Draft {
 }
 
 /** Stops the pick clock for a break of some minutes. */
-export function startBreak(draft: Draft, minutes: number, now: number): Draft {
+export function startBreak<D extends Timed>(draft: D, minutes: number, now: number): D {
   const ran = draft.clock.endsAt !== null;
   const held = ran ? pause(draft, now) : draft;
   return { ...held, recess: { until: now + minutes * 60_000, ran } };
 }
 
 /** The same draft where no break is on. */
-export function endBreak(draft: Draft, now: number): Draft {
+export function endBreak<D extends Timed>(draft: D, now: number): D {
   const recess = draft.recess;
   if (recess === undefined || recess === null) return draft;
   const awake = { ...draft, recess: null };

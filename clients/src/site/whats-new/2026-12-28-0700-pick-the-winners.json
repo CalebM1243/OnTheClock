@@ -1,5 +1,6 @@
 {
   "title": "Pick the winners",
   "text": "Pick every NFL game each week and see how you do against the favorites.",
-  "href": "/app/picks/"
+  "href": "/app/picks/",
+  "adds": true
 }

@@ -14,14 +14,16 @@ import { MoneySheet, MoneyTag } from "./MoneyTag";
 import { PlayerMeta } from "../ui/PlayerMeta";
 import { GoLink, type Go } from "./GoLink";
 import { HandPart, useHandOff, type Hand } from "./hand-off";
+import { ClaimsFrom, ClaimsWhose, MyClaims } from "./my-claims";
 import type { Pickup } from "./hand-steps";
 import {
-  allMarkedText,
+  AllMarked,
   DoneButton,
   DoneLines,
   isMarked,
   MarkNote,
   MarkedLeague,
+  whoseMarks,
   OneDefense,
   MarksContext,
   type MarkedJob,
@@ -31,9 +33,11 @@ import type { TextStore } from "../dashboard/remembered";
 import { cloneElement, createContext, type ComponentChildren, type JSX } from "preact";
 import { Tap, TapName, withNames } from "../player/Tap";
 import { FindPlayer } from "./FindPlayer";
-import { DropChoices, DropsLeague } from "./DropChoices";
+import { DropChoices, DropKnown, DropsLeague, type Known } from "./DropChoices";
+import { onHisBye } from "./seat-game";
 import type { Asking } from "./find-player";
-import { FreePlayers } from "./FreePlayers";
+import { FreePlayers, type FreeShown } from "./FreePlayers";
+import { YourBench } from "./YourBench";
 import { Followed } from "./Followed";
 import { CalmMark } from "./calm";
 import { useContext, useEffect, useMemo, useState } from "preact/hooks";
@@ -98,6 +102,7 @@ import { nextWeeks } from "./weeks";
 import { autoRefreshMs, LockNote, lookAgainText } from "./waiver-words";
 import { WHY_WAIVERS } from "../site/why-differ";
 import { NoEspnLeague } from "./NoEspnLeague";
+import { SpotLineup, SpotRows } from "./spot-rows";
 
 export interface PanelProps extends Omit<TabProps, "platform" | "token"> {
   readonly token: string;
@@ -275,7 +280,11 @@ export function EspnPanel(props: PanelProps): JSX.Element {
     setAttempt((n) => n + 1);
   };
   if (leagues === null)
-    return <Loading onAgain={retryList}>Looking for your ESPN leagues…</Loading>;
+    return (
+      <Loading shape="tab" onAgain={retryList}>
+        Looking for your ESPN leagues…
+      </Loading>
+    );
   if (leagues.kind !== "ok") {
     return <Body loaded={leagues} now={now()} onKey={props.onKey} onRetry={retryList} />;
   }
@@ -373,11 +382,14 @@ function marked(
 ): JSX.Element {
   if (marks === undefined) return page;
   const kept = keptLineup(marks).find(now)?.answer;
-  const one = kept?.kind === "ok" && startsOneDefense(kept.lineup);
+  const lineup = kept?.kind === "ok" ? kept.lineup : null;
+  const one = lineup !== null && startsOneDefense(lineup);
   return (
     <OneDefense.Provider value={one}>
       <MarkedLeague {...marks} advice={advice} now={now}>
-        {page}
+        <ClaimsWhose.Provider value={whoseMarks(marks)}>
+          <SpotLineup.Provider value={lineup}>{page}</SpotLineup.Provider>
+        </ClaimsWhose.Provider>
       </MarkedLeague>
     </OneDefense.Provider>
   );
@@ -409,7 +421,12 @@ function Body(props: {
   readonly visit?: string | undefined;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null) return <Loading onAgain={props.onAgain}>Reading your league…</Loading>;
+  if (loaded === null)
+    return (
+      <Loading shape="tab" onAgain={props.onAgain}>
+        Reading your league…
+      </Loading>
+    );
   if (loaded.kind === "ok")
     return marked(
       props.marks,
@@ -509,11 +526,13 @@ function QuietMoves(props: {
       <h2 id="otl-moves-title" class="ot-sr" tabIndex={-1} data-page-heading>
         {movesTitle(advice)}
       </h2>
+      <SpotRows advice={advice} />
       <div class="otl-calm">
         <CalmMark />
         <p class="otl-calm-words">
           {noMovesText(advice)} <MoveTags advice={advice} now={props.now} inline />
         </p>
+        <MyClaims advice={advice} now={props.now} />
       </div>
       {props.children}
     </section>
@@ -552,6 +571,7 @@ function MovesSection(props: {
       <h2 id="otl-moves-title" tabIndex={-1} data-page-heading>
         {movesTitle(advice)}
       </h2>
+      <SpotRows advice={advice} />
       {[...(advice.notes ?? []), ...(advice.resting ?? [])].map((line) => (
         <p key={line} class="otl-window">
           {line}
@@ -590,9 +610,10 @@ function MovesSection(props: {
           </ol>
         </>
       )}
-      {marks !== null && all && <p class="otl-week-nothing">{allMarkedText(marked.length)}</p>}
+      {marks !== null && all && <AllMarked count={marked.length} />}
       <DoneLines jobs={marked} />
-      <GoLink go={props.go} onSet={props.onSet} />
+      <GoLink go={props.go} onSet={props.onSet} plain={all} />
+      <MyClaims advice={advice} now={props.now} />
       {advice.lookAgain && <p class="otl-window">{lookAgainText(advice.lookAgain)}</p>}
       {props.children}
     </section>
@@ -611,6 +632,33 @@ function leagueOf(card: JSX.Element | undefined): Asking | null {
 function FollowedHere(): JSX.Element | null {
   const league = useContext(DropsLeague);
   return league === null ? null : <Followed key={league.leagueId} asking={league} />;
+}
+
+/** "Your bench against the free players", under them and in their league. */
+function BenchHere(props: {
+  readonly advice: WaiverAdvice;
+  readonly shown: FreeShown;
+}): JSX.Element | null {
+  const league = useContext(DropsLeague);
+  if (league === null || league.platform === "yahoo") return null;
+  const { advice, shown } = props;
+  return (
+    <YourBench
+      answer={shown.answer}
+      order={shown.order}
+      starters={advice.starters}
+      played={advice.played}
+      platform={league.platform}
+    />
+  );
+}
+
+/** The bench's card, once the free players have said what yours are worth. */
+function useYourBench(advice: WaiverAdvice) {
+  const [shown, setShown] = useState<FreeShown | null>(null);
+  const mine = shown?.answer.mine?.length ?? 0;
+  const yours = shown === null || mine === 0 ? null : <BenchHere advice={advice} shown={shown} />;
+  return { onShown: setShown, yours };
 }
 
 /** "Drop someone else" under the first move, whose number is the one the list starts from
@@ -804,18 +852,40 @@ function OnlyTable(props: {
   );
 }
 
+/** What "Other drops" says of a player: whether the page starts him, and whether the kept
+ * lineup for this week has him on a bye. */
+function useKnown(advice: WaiverAdvice): Known {
+  const lineup = useContext(SpotLineup);
+  return useMemo(() => {
+    const week = lineup?.week === advice.week ? lineup : null;
+    const players = [
+      ...(week?.best ?? []).map((seat) => seat.player),
+      ...(week?.bench ?? []),
+      ...(week?.reserve ?? []),
+    ];
+    const byes = [
+      ...players.flatMap((p) => (p !== null && onHisBye(p) ? [p.playerId] : [])),
+      ...(week?.holes ?? []).flatMap((h) => (h.onBye && h.player ? [h.player.playerId] : [])),
+    ];
+    return { starters: new Set(advice.starters), byes: new Set(byes) };
+  }, [advice, lineup]);
+}
+
 export function AdviceView(props: Parameters<typeof PlayingView>[0]): JSX.Element {
   const over = props.advice.overRoster;
   const advice = useMemo(() => afterDrops(props.advice, over), [props.advice, over]);
+  const known = useKnown(advice);
   const league = outOf(props.advice.guillotine);
   if (league !== null) return <OnlyTable league={league} fresh={props.fresh} />;
   return (
     // The free players card knows the league: the first move asks about its drops with it.
     <DropsLeague.Provider value={leagueOf(props.free)}>
-      <AfterDrop over={over} go={props.go} more={props.advice.moves.length > 0}>
-        {/* The card over the limit has the button to the site already. */}
-        <PlayingView {...props} advice={advice} {...(over ? { go: undefined } : {})} />
-      </AfterDrop>
+      <DropKnown.Provider value={known}>
+        <AfterDrop over={over} go={props.go} more={props.advice.moves.length > 0}>
+          {/* The card over the limit has the button to the site already. */}
+          <PlayingView {...props} advice={advice} {...(over ? { go: undefined } : {})} />
+        </AfterDrop>
+      </DropKnown.Provider>
     </DropsLeague.Provider>
   );
 }
@@ -847,56 +917,60 @@ function PlayingView(props: {
   // On a phone the defense follows the moves; with a second column it stands beside them.
   const beside = useTwoColumns();
   const defense = !out && !quiet && <StreamSection advice={advice} />;
-  const [rosterBelow, rosterAside] = rosterPlace(advice, beside);
-  const { free, foot, find } = freeCards(props, advice, out, about);
+  const { onShown, yours } = useYourBench(advice);
+  const { free, foot, find } = freeCards(props, advice, out, about, onShown, yours);
+  // With your bench beside the free players, the roster's own card would say it twice.
+  const [rosterBelow, rosterAside] = rosterPlace(advice, beside, yours !== null);
   return (
-    <div class="otl-wv">
-      <div class="otl-wv-head">
-        {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
-        {tableFirst && table}
-        {first}
-      </div>
-      <div class="otl-wv-left">
-        {!out && (
-          <MovesColumn
+    <ClaimsFrom.Provider value={advice}>
+      <div class="otl-wv">
+        <div class="otl-wv-head">
+          {props.fresh !== undefined && <Freshness read={props.fresh} what="newer moves" />}
+          {tableFirst && table}
+          {first}
+        </div>
+        <div class="otl-wv-left">
+          {!out && (
+            <MovesColumn
+              advice={advice}
+              now={props.now}
+              go={props.go}
+              about={foot ? null : about}
+              beside={beside}
+            >
+              {!beside && defense}
+            </MovesColumn>
+          )}
+          {!out && <AlertsFold advice={advice} alerts={alerts} onOpenTab={props.onOpenTab} />}
+          {beside && free}
+        </div>
+        <div class="otl-wv-right">
+          <WaiverAside
             advice={advice}
             now={props.now}
-            go={props.go}
-            about={foot ? null : about}
-            beside={beside}
+            defense={beside && defense}
+            guillotine={tableFirst ? null : table}
+            find={find}
+            free={!beside && free}
           >
-            {!beside && defense}
-          </MovesColumn>
-        )}
-        {!out && <AlertsFold advice={advice} alerts={alerts} onOpenTab={props.onOpenTab} />}
-        {beside && free}
+            {later}
+            {/* A knocked-out team has no moves card to hold it. */}
+            {out && <div class="ots-card">{about}</div>}
+            {/* The moves and free players run long beside it: the roster fills this side. */}
+            {rosterAside}
+          </WaiverAside>
+        </div>
+        {rosterBelow}
+        {props.news}
       </div>
-      <div class="otl-wv-right">
-        <WaiverAside
-          advice={advice}
-          now={props.now}
-          defense={beside && defense}
-          guillotine={tableFirst ? null : table}
-          find={find}
-          free={!beside && free}
-        >
-          {later}
-          {/* A knocked-out team has no moves card to hold it. */}
-          {out && <div class="ots-card">{about}</div>}
-          {/* The moves and free players run long beside it: the roster fills this side. */}
-          {rosterAside}
-        </WaiverAside>
-      </div>
-      {rosterBelow}
-      {props.news}
-    </div>
+    </ClaimsFrom.Provider>
   );
 }
 
 /** The roster's card, under the moves in one column; with a second column it fills the side
  * one, as the moves and free players run long beside it. [below, aside]. */
-function rosterPlace(advice: WaiverAdvice, beside: boolean) {
-  const card = (
+function rosterPlace(advice: WaiverAdvice, beside: boolean, gone: boolean) {
+  const card = gone ? null : (
     <div class="otl-wv-roster">
       <RosterSection advice={advice} />
     </div>
@@ -912,6 +986,8 @@ function freeCards(
   advice: WaiverAdvice,
   out: boolean,
   about: JSX.Element,
+  onShown: (shown: FreeShown) => void,
+  yours: JSX.Element | null,
 ): {
   readonly free: JSX.Element | null;
   readonly foot: boolean;
@@ -920,11 +996,12 @@ function freeCards(
   const card = freeFor(cards, advice, out);
   if (card === null) return { free: null, foot: false, find: findFor(cards.find, advice, out) };
   const foot = nothingToClaim(advice);
-  const list = foot ? cloneElement(card, { foot: about }) : card;
+  const list = cloneElement(card, { onShown, ...(foot ? { foot: about } : {}) });
   return {
     free: (
       <>
         {list}
+        {yours}
         <FollowedHere />
       </>
     ),
@@ -982,10 +1059,10 @@ function doable(advice: WaiverAdvice): boolean {
 
 /** The pickups still to make, one of each: a defense stream stands aside where a move above
  * already adds a defense. */
-function toMake(advice: WaiverAdvice, moves: readonly WaiverMove[]): readonly Pickup[] {
+function toMake(moves: readonly WaiverMove[], streams: readonly WaiverStream[]): readonly Pickup[] {
   const open = (p: Pickup): boolean => p.addable !== "no";
   const defense = moves.some((m) => m.add.position === "DEF" && open(m));
-  return [...moves.filter(open), ...(defense ? [] : streamed(advice).filter(open))];
+  return [...moves.filter(open), ...(defense ? [] : streams.filter(open))];
 }
 
 /** The hand-off for the pickups: what opens it, and the sheet while it is open. */
@@ -994,7 +1071,8 @@ function usePickupSheet(
   go: Go | undefined,
 ): { readonly onSet: (() => void) | undefined; readonly sheet: JSX.Element | null } {
   const over = useContext(HandContext);
-  const moves = toMake(advice, useWaiverMarks(advice).moves);
+  const left = useWaiverMarks(advice);
+  const moves = toMake(left.moves, left.streams);
   if (over === null || go === undefined) return { onSet: undefined, sheet: null };
   const { hand, check, now } = over;
   const sheet = hand.open ? (
@@ -1024,6 +1102,8 @@ function MovesColumn(props: {
   const go = doable(advice) ? props.go : undefined;
   const last = props.beside || streamed(advice).length === 0;
   const { onSet, sheet } = usePickupSheet(advice, props.go);
+  // With every move marked done the way to the league is no longer the next step.
+  const { all } = useWaiverMarks(advice);
   return (
     <>
       <MovesSection
@@ -1036,7 +1116,7 @@ function MovesColumn(props: {
         {props.about}
       </MovesSection>
       {props.children}
-      {!last && <GoLink go={go} onSet={onSet} />}
+      {!last && <GoLink go={go} onSet={onSet} plain={all} />}
       {sheet}
     </>
   );
@@ -1130,23 +1210,28 @@ function useWaiverMarks(advice: WaiverAdvice) {
     marks !== null && isMarked(marks, job);
   const back = advice.irReturns ?? [];
   const streams = streamed(advice);
-  const added = (p: WaiverMove | WaiverStream): string =>
-    `${p.addable === "claim" ? "Claim" : "Add"} ${p.add.name}`;
+  const added = (mark: string, p: WaiverMove | WaiverStream): MarkedJob => ({
+    mark,
+    what: `${p.addable === "claim" ? "Claim" : "Add"} ${p.add.name}`,
+    player: p.add,
+  });
   const marked: MarkedJob[] = [
     ...back.flatMap((b) => {
       const mark = `ir-${b.player.playerId}`;
-      return isDone({ mark }) ? [{ mark, what: `Move ${b.player.name} out of IR` }] : [];
+      const what = `Move ${b.player.name} out of IR`;
+      return isDone({ mark }) ? [{ mark, what, player: b.player }] : [];
     }),
     ...advice.moves
       .filter((move) => isDone(moveJob(move)))
-      .map((move) => ({ mark: pickupMark(move), what: added(move) })),
+      .map((move) => added(pickupMark(move), move)),
     ...streams
       .filter((stream) => isDone(streamJob(stream)))
-      .map((stream) => ({ mark: streamMark(stream), what: added(stream) })),
+      .map((stream) => added(streamMark(stream), stream)),
   ];
   const moves = advice.moves.filter((move) => !isDone(moveJob(move)));
   const listed = back.length + advice.moves.length + streams.length;
-  return { moves, marked, all: marked.length > 0 && marked.length === listed };
+  const left = streams.filter((stream) => !isDone(streamJob(stream)));
+  return { moves, streams: left, marked, all: marked.length > 0 && marked.length === listed };
 }
 
 /** "Instead of the Steelers claim above, ..." where a move above already adds another

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from ontheclock.domain.enums import Position
 from ontheclock.transactions.built import BuiltCard, built_of
 from ontheclock.transactions.draft import DraftPick
@@ -135,3 +137,21 @@ def test_the_sleeper_and_espn_routes(league: FakeSleeperAPI) -> None:
         kept = api.get(f"{espn}/built").json()
     # Week 2 starts 20 + 3 for team 1: 20 came in the trade.
     assert kept["teams"][0]["all"]["byWeek"][1]["points"]["traded"] == 20
+
+
+def test_a_league_that_began_late_misses_no_week() -> None:
+    season = data({}, {}, {1: ("a",)}, {1: ("a",)})
+    late = replace(season, rosters={w: season.rosters[w] for w in (3, 4)})
+    card = built_of(
+        late,
+        [],
+        [pick(1, "a")],
+        last_week=14,
+        dynasty=False,
+        names={},
+        about=lambda _p: ("RB", "KC"),
+        first_week=3,
+    )
+    assert card is not None
+    assert card.weeks == (3, 4)
+    assert card.missing_weeks == ()

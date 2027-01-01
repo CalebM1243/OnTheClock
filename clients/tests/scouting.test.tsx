@@ -199,7 +199,7 @@ describe("ScoutingApp", () => {
     // It stands in for this visit: nothing is saved by opening the page, and the bar says
     // the settings were not read from that league.
     expect(loadSetup(storage).source).toEqual({ kind: "typed" });
-    expect(screen.getByText(/settings: check these/)).toBeTruthy();
+    expect(screen.getByText("Settings not read yet")).toBeTruthy();
     // How sure is said once, at the top; the rows say how each one drafts.
     screen.getByText("From 2 past drafts, so these are likely, not sure.");
     expect(within(card).queryByText(/confidence/, { selector: ".osc-under" })).toBeNull();
@@ -624,5 +624,55 @@ describe("a past draft that can't be used (#1637)", () => {
       await screen.findByText("We read the 2023 draft, but it can't be used: it was an auction."),
     ).toBeTruthy();
     expect(screen.getByText(/past season/)).toBeTruthy();
+  });
+});
+
+describe("a league without past drafts", () => {
+  const none: ScoutingReport = {
+    ...REPORT,
+    seasonsRead: [],
+    openPicks: [],
+    leaguemates: REPORT.leaguemates.map((m) => ({ ...m, seasons: 0, habits: [], earlyPicks: [] })),
+  };
+  /** The page, where the person wrote a note about these managers. */
+  function open(noted: readonly string[]) {
+    const notes = noted.map((managerId) => ({
+      managerId,
+      name: "Someone",
+      marks: [],
+      note: "Waits on quarterbacks",
+    }));
+    const fetchFn: LeagueFetch = (url) =>
+      Promise.resolve({
+        status: 200,
+        json: () => Promise.resolve(url.includes("/mate-notes/") ? { notes, questions: [] } : none),
+      });
+    const asked = vi.fn(fetchFn);
+    render(
+      <ScoutingApp
+        serverUrl={SERVER}
+        storage={chosen({ kind: "sleeper", id: LEAGUE })}
+        fetch={asked}
+      />,
+    );
+    return asked;
+  }
+
+  it("says so once, with no row that says it again", async () => {
+    const asked = open([]);
+    await screen.findByText("No past drafts to learn from yet");
+    await waitFor(() =>
+      expect(asked.mock.calls.some(([url]) => url.includes("/mate-notes/"))).toBe(true),
+    );
+    await new Promise((done) => setTimeout(done, 0));
+    expect(screen.queryAllByRole("article")).toHaveLength(0);
+    expect(screen.queryByText("No past drafts here")).toBeNull();
+  });
+
+  it("keeps the row of somebody with a note", async () => {
+    const one = none.leaguemates[1];
+    open([one?.managerId ?? ""]);
+    expect(await screen.findByRole("article", { name: one?.teamName ?? "" })).toBeTruthy();
+    expect(screen.getAllByRole("article")).toHaveLength(1);
   });
 });

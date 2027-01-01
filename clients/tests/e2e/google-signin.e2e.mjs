@@ -192,6 +192,10 @@ async function main() {
                         const href = await link.getAttribute("href");
                         if (href !== want) problems.push(`${path} ${device}: link goes to ${href}`);
                         if (GATED.includes(path)) {
+                            // League's own box, "See your own league first" (#3217), comes late.
+                            const box = path === "/app/league/" ? 1 : 0;
+                            if (box === 1)
+                                await on.getByLabel("See your own league first").waitFor();
                             const shown = await on.evaluate(() => ({
                                 gate: document.querySelectorAll(".ots-gate").length,
                                 cards: document.querySelectorAll(".ots-frame > section, main")
@@ -207,7 +211,7 @@ async function main() {
                                     '[role="tab"], form:not(.otd-setup)',
                                 ).length,
                             }));
-                            if (shown.gate !== 1 || shown.fields !== 0 || shown.tabs !== 0)
+                            if (shown.gate !== 1 || shown.fields !== box || shown.tabs !== box)
                                 problems.push(`${path} ${device}: ${JSON.stringify(shown)}`);
                         }
                         const wide = await on.evaluate(

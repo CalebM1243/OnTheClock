@@ -23,4 +23,12 @@ describe("the way back of a page beside League", () => {
       "/app/league/",
     );
   });
+
+  it("leads to the Season recap from a page that was opened there", () => {
+    window.history.replaceState(null, "", "/app/yearbook/#from-recap");
+    render(<PageBack />);
+    const back = screen.getByRole("link", { name: "Back to Season recap" });
+    expect(back.getAttribute("href")).toBe("/app/league/#recap");
+    window.history.replaceState(null, "", "/");
+  });
 });

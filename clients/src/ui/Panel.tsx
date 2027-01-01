@@ -12,11 +12,13 @@
 import { tabKey } from "../core/tab-key";
 import { useLookPast, type Past } from "./FurtherDown";
 import { LimitNote, LimitsContext } from "./LimitNote";
+import { WaitContext, WaitLine, WaitTable } from "./WaitTable";
+import { waitLine } from "../core/waiting";
 import { InjuryTag } from "./InjuryTag";
 import type { PicSize } from "./PlayerPic";
 import { Star, StarContext, StarShape, TagBadge, TagsContext } from "./tags";
 import { teamWash } from "./team-colors";
-import { createContext } from "preact";
+import { createContext, Fragment } from "preact";
 import type { ComponentChildren, HTMLAttributes, JSX } from "preact";
 import {
   useContext,
@@ -42,6 +44,7 @@ import {
 } from "../core/finder";
 import type { InjuryView } from "../core/injury";
 import { listChance, mostAtRisk, myList, type MyList } from "../core/my-list";
+import { isNarrowScreen } from "./narrow";
 import { goingBy, goingHead } from "../core/going";
 import { shortName } from "../core/short-name";
 import {
@@ -52,6 +55,7 @@ import {
   agoWords,
   pastRow,
   waitsUnderMore,
+  waitsWhileWorking,
   leadPart,
   surname,
 } from "../core/view";
@@ -76,10 +80,13 @@ import type {
   PanelView,
 } from "../core/view";
 import { Empty, Logo, Notes, Waiting } from "./common";
+import { WithAdvice } from "./mate-said";
+import { NextPicksSlot } from "./next-picks-slot";
 import { Pos } from "./words";
 import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
 import { YourTeam } from "./YourTeam";
+import { HighBid, Sold, TimeLeft } from "./AuctionFloor";
 import { BlockCardRef, useBlockNow } from "./BlockNow";
 import { Face, MySheet, TeamFooter, TeamPlayersContext, TeamRail, useTeamSheet } from "./MyTeam";
 import { AdviceByesProvider, byeWords, useAdviceByes } from "./advice-byes";
@@ -87,6 +94,7 @@ import { TurnRail, useRails, type Rails } from "./Rails";
 import { OpponentsTab } from "./Opponents";
 import { ReportTab } from "./ReportTab";
 import { PanelGuard } from "./PanelGuard";
+import { PicksCredit } from "../site/PicksCredit";
 import { BEAT, RISE, SETTLE, useArrive, useMove } from "./motion";
 
 export { Logo };
@@ -101,6 +109,13 @@ export interface PanelBoard {
   /** "8 since your pick", beside the latest picks; "" when the room has made none while
    * the person waited (or the page can't tell). Left out: a page without that list. */
   readonly since?: string;
+  /** The same latest picks drawn, in place of the words, which stay for a screen reader. */
+  readonly strip?: JSX.Element | null;
+  /** Seconds a team has for a pick, for the bar that empties along the clock's foot. */
+  readonly pickSeconds?: number | null;
+  /** A big monitor may show this board beside the advice (not an auction's, which has no
+   * turns). */
+  readonly wide?: boolean;
   readonly body: (view: BoardView, onView: (view: BoardView) => void) => JSX.Element;
 }
 
@@ -122,6 +137,8 @@ export interface OtherDraftLine {
 
 export interface PanelProps {
   readonly view: PanelView;
+  /** The website shows what waiting costs at each position (WaitTable.tsx). */
+  readonly waitCosts?: boolean;
   /** Light or dark when the person chose one; left out, the panel follows the device. */
   readonly theme?: PanelTheme | undefined;
   readonly onChooseSlot: (slot: number) => void;
@@ -132,6 +149,8 @@ export interface PanelProps {
   readonly onRetry: () => void;
   /** Put beside the clock (the "Tell me when I'm up" menu). */
   readonly clockExtra?: ComponentChildren;
+  /** Drawn in the header, before the way out (the website's "Keep on top"). */
+  readonly headExtra?: ComponentChildren;
   /** Copies the text for a bug report; true if it worked. Left out: no button. */
   readonly onCopyDiagnostics?: () => Promise<boolean>;
   readonly onCollapse?: () => void;
@@ -152,6 +171,8 @@ export interface PanelProps {
   /** The panel has a whole page to itself: on a computer's width the person's team, and on
    * a wide one the teams picking before their turn, stay beside the advice. */
   readonly wholePage?: boolean;
+  /** Stands under the advice, which scrolls above it. */
+  readonly underAdvice?: ComponentChildren;
   /** The website's live draft: the way out is an arrow called "Your drafts" (in the
    * extension it opens the settings, and says so). */
   readonly ownPage?: boolean;
@@ -220,13 +241,29 @@ function Chance({ chance, label }: { readonly chance: number | null; readonly la
   );
 }
 
+/** On a phone at the person's turn "Could start at FLEX" says "Could start", and "3rd backup
+ * WR" leaves out the position that stands before it: the rest would take a second line from
+ * the next player. A screen reader hears it whole. */
+function Long({ words }: { readonly words: string }): JSX.Element {
+  const at = /^(.*\b(?:Could start|\d+(?:st|nd|rd|th) backup))( .+)$/.exec(words);
+  if (at === null) return <>{words}</>;
+  return (
+    <>
+      {at[1]}
+      <span class="otc-role-rest">{at[2]}</span>
+    </>
+  );
+}
+
 /** Words with a shorter form for a narrow panel; the page's styles choose which is seen
  * (extension/room.styles.ts), and a screen reader always hears the full ones. */
 function Fitted({ full, tight }: { readonly full: string; readonly tight: string }): JSX.Element {
   if (full === tight) return <>{full}</>;
   return (
     <>
-      <span class="otc-full">{full}</span>
+      <span class="otc-full">
+        <Long words={full} />
+      </span>
       <span class="otc-tight" aria-hidden="true">
         {tight}
       </span>
@@ -394,6 +431,12 @@ function longLine(sub: string): "true" | undefined {
   return sub.startsWith(NIGHT_WORDS) || saysWait(sub) ? "true" : undefined;
 }
 
+/** The share of the pick's time that is left, for the bar along the clock's foot. */
+function timeLeft(left: number | null, of: number | null): { "--left": number } | undefined {
+  if (left === null || of === null) return undefined;
+  return { "--left": Math.min(1, left / of) };
+}
+
 function Clock(props: {
   readonly clock: ClockView;
   readonly behind: boolean;
@@ -401,6 +444,7 @@ function Clock(props: {
   /** Stands over the headline and last sale, which keep their room under it. */
   readonly now?: JSX.Element | null;
   readonly other?: OtherDraftLine | undefined;
+  readonly pickSeconds: number | null;
 }) {
   const { clock } = props;
   const low = clock.secondsLeft !== null && clock.secondsLeft <= 15;
@@ -416,6 +460,7 @@ function Clock(props: {
       data-won={clock.won === true ? "true" : undefined}
       data-long={longLine(clock.sub)}
       aria-label="Draft clock"
+      style={timeLeft(clock.secondsLeft, props.pickSeconds)}
     >
       <ClockText clock={clock} now={props.now ?? null} />
       {clock.startSeconds === undefined ? null : (
@@ -847,6 +892,8 @@ function Nominate(props: {
   readonly rows: readonly AuctionRow[];
   readonly putUp: readonly AuctionRow[];
   readonly words: string | null;
+  /** Someone else can still bid more than the person can. */
+  readonly outbid: boolean;
 }) {
   if (props.rows.length === 0 && props.putUp.length === 0 && props.words !== null) {
     return (
@@ -856,7 +903,7 @@ function Nominate(props: {
       </section>
     );
   }
-  // Nothing drains the others (they are short of money): put up a player you want.
+  // Nothing drains the others, short of money or not: put up a player you want.
   const drains = props.rows.length > 0;
   const rows = drains ? props.rows : props.putUp;
   if (rows.length === 0) return null;
@@ -866,7 +913,7 @@ function Nominate(props: {
       <p>
         {drains
           ? "Others should pay more for them than they are worth to you."
-          : "The others are short of money, so put up the player you want most."}
+          : `${props.outbid ? "Nobody left should cost the others much" : "The others are short of money"}, so put up the player you want most.`}
       </p>
       <div class="otc-table" data-cols="auction" role="table" aria-label="Put up next">
         <div class="otc-row-head otc-label" role="row">
@@ -918,7 +965,6 @@ function BlockPicture(props: { readonly block: OnBlockView; readonly name: strin
 /** The player up for bids, first: the moment the advice matters most. */
 function OnBlock({ block }: { readonly block: OnBlockView }) {
   const low = block.secondsLeft !== null && block.secondsLeft <= 10;
-  const bid = useMove<HTMLSpanElement>(`${block.playerId}|${block.bidLine}`, BEAT);
   const verdict = useMove<HTMLElement>(`${block.playerId}|${block.headline}`, RISE);
   return (
     <section
@@ -940,6 +986,7 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
           </span>
         )}
       </div>
+      <TimeLeft key={block.playerId} seconds={block.secondsLeft} />
       <div class="otc-best otc-lead">
         <div class="otc-lead-who">
           {block.name === null ? null : <BlockPicture block={block} name={block.name} />}
@@ -949,12 +996,9 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
               <InjuryTag key={block.playerId} injury={block.injury} />
             </span>
             <span class="otc-best-meta num">
-              <Pos position={block.position} />{" "}
-              {block.nflTeam === null ? "" : `${block.nflTeam} · `}
-              <span class="otc-bid" ref={bid}>
-                High bid {block.bidLine}
-              </span>
+              <Pos position={block.position} /> {block.nflTeam}
             </span>
+            <HighBid block={block} />
             <LimitNote position={block.position} />
           </div>
         </div>
@@ -1026,39 +1070,42 @@ function AuctionSheet(props: {
 }) {
   const { sheet, finder } = props;
   const updating = useContext(UnderCard);
+  const nominate = (
+    <Nominate
+      rows={sheet.nominate}
+      putUp={sheet.putUp}
+      words={sheet.putUpWords}
+      outbid={(sheet.othersMaxBid ?? 0) > sheet.maxBid}
+    />
+  );
   const list = useBoxOnTop(
     finder.expanded,
     sheet.onBlock?.playerId ?? null,
     isFinding(finder.state),
   );
+  const theirs =
+    sheet.othersMaxBid === null ? null : `Anyone else can bid up to $${sheet.othersMaxBid}.`;
+  const others = [theirs, sheet.heat].filter(Boolean).join(" ");
   return (
     <div class="otc-fade" ref={list} data-open={finder.expanded || undefined}>
       {sheet.onBlock === null ? null : <OnBlock block={sheet.onBlock} />}
+      <Sold
+        sale={sheet.sold ?? null}
+        waiting={sheet.onBlock === null && !sheet.nominateFirst}
+        up={sheet.onBlock !== null}
+      />
       {sheet.onBlock === null ? null : updating}
-      {sheet.nominateFirst ? (
-        <Nominate rows={sheet.nominate} putUp={sheet.putUp} words={sheet.putUpWords} />
-      ) : null}
+      {sheet.nominateFirst ? nominate : null}
       {sheet.onBlock === null ? updating : null}
       <section class="otc-card otc-money-card" aria-label="Your budget">
-        <div class="otc-budget">
-          <div>
-            <b class="display num">${sheet.maxBid}</b>
-            <span>most you can bid on one player</span>
-          </div>
-          {sheet.othersMaxBid === null ? null : (
-            <div>
-              <b class="display num">${sheet.othersMaxBid}</b>
-              <span>most anyone else can bid</span>
-            </div>
-          )}
-        </div>
-        {sheet.heat === null ? null : <p class="otc-heat">{sheet.heat}</p>}
+        <p class="otc-most">
+          <b class="display num">${sheet.maxBid}</b> <span>most you can bid on one player</span>
+        </p>
+        {others === "" ? null : <p class="otc-heat num">{others}</p>}
       </section>
       <AuctionFinder sheet={sheet} finder={finder} />
       <AuctionFound sheet={sheet} finder={finder} />
-      {sheet.nominateFirst ? null : (
-        <Nominate rows={sheet.nominate} putUp={sheet.putUp} words={sheet.putUpWords} />
-      )}
+      {sheet.nominateFirst ? null : nominate}
       <Notes notes={props.notes} />
     </div>
   );
@@ -1466,18 +1513,40 @@ function Band({ best }: { readonly best: BestPick }): JSX.Element {
 function CardReasons(props: {
   readonly best: BestPick;
   readonly mine: boolean;
+  /** On a phone, more waits behind "Why": whom the person would get next, or what falls
+   * off most. */
+  readonly moreWaits: boolean;
 }): JSX.Element | null {
   const { best } = props;
-  const more = props.mine && best.findings.length > 0;
+  const more = props.mine && (best.findings.length > 0 || props.moreWaits);
   const early = best.early ?? null;
   return (
     <>
       {early === null ? null : <p class="otc-early">{early}</p>}
       {best.reasons.length === 0 && !more ? null : (
-        <Reasons reasons={best.reasons} more={more} all={early !== null} />
+        // In a toss-up the players beside him need the room: the rest waits behind "Why".
+        <Reasons
+          reasons={best.reasons}
+          more={more}
+          all={early !== null && best.band?.kind !== "toss"}
+        />
       )}
     </>
   );
+}
+
+/** Whom the person would probably get next: at once in a toss-up, where it helps to
+ * choose, and on a phone behind "Why" for a clear best pick. */
+function WhoNext({ advice }: { readonly advice: AdviceView }): JSX.Element | null {
+  const Next = useContext(NextPicksSlot);
+  const [asked] = useContext(ReasonsOpen);
+  const { next } = advice;
+  if (Next === null) return null;
+  // While a toss-up is being worked out its sentence's line is held, so the list stays put.
+  const held = advice.pending !== null && (advice.best?.level.length ?? 0) > 0;
+  if (next === undefined) return held ? <div class="otc-next-held" aria-hidden="true" /> : null;
+  const all = asked || (advice.best?.early ?? null) !== null;
+  return next.rows.length > 1 || all || !isNarrowScreen() ? <Next next={next} /> : null;
 }
 
 /** The card's title; while the pick is being worked out it has a shorter form. */
@@ -1491,6 +1560,15 @@ function lit(advice: AdviceView, mine: boolean): "true" | "false" {
   const final = advice.fresh && !advice.checking;
   const settled = final || advice.pending === "soFar";
   return mine && settled && !advice.connectionLost && !advice.defendersLead ? "true" : "false";
+}
+
+/** Whether the line about the position that falls off most waits behind "Why", as the
+ * other reasons past the first do on a phone. */
+function useFall(mine: boolean): { readonly behindWhy: boolean } {
+  const odds = useContext(WaitContext);
+  const [asked] = useContext(ReasonsOpen);
+  const said = mine && odds !== null && waitLine(odds) !== null;
+  return { behindWhy: said && !asked && isNarrowScreen() };
 }
 
 /** The best-pick card (never moved or changed by the finder). */
@@ -1507,6 +1585,8 @@ function BestCard(props: {
   // The connection lost, or an earlier board once the pick is over, settles nothing.
   const settled = !working && !advice.connectionLost;
   const was = useWas(advice.turn, best, settled, finder.board.takenIds);
+  const nextWaits = useContext(NextPicksSlot) !== null && advice.next?.rows.length === 1;
+  const fall = useFall(mine);
   return (
     <section
       class="otc-card otc-card-lead"
@@ -1541,8 +1621,10 @@ function BestCard(props: {
       {best.tossUp === null || best.band?.kind === "toss" ? null : (
         <p class="otc-tossup">{best.tossUp}</p>
       )}
-      <CardReasons best={best} mine={mine} />
+      <CardReasons best={best} mine={mine} moreWaits={nextWaits || fall.behindWhy} />
+      {fall.behindWhy ? null : <WaitLine mine={mine} />}
       {was === null ? null : <p class="otc-was">Was {was} a moment ago.</p>}
+      <WhoNext advice={advice} />
       <RowFindings findings={best.findings} named />
     </section>
   );
@@ -1564,16 +1646,19 @@ function NoAdvice(props: { readonly advice: AdviceView }): JSX.Element {
   return status === "pending" ? <Waiting>{reason}</Waiting> : <Empty>{reason}</Empty>;
 }
 
-/** The options after the card or the plan. */
+/** The options after the card or the plan, without the players the card's toss-up draws
+ * (those it only counts stay). The ranks are unchanged. */
 function OtherOptions({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
-  const plan = advice.plan;
+  const { plan, best } = advice;
+  const tossUp = plan === null && best?.band?.kind === "toss" ? levelRows(advice, best) : null;
+  const drawn = new Set(tossUp?.slice(0, TILES).map((row) => row.playerId));
   return (
     <OptionRows
-      rows={advice.others}
+      rows={advice.others.filter((row) => !drawn.has(row.playerId))}
       label={advice.oddsLabel}
       title={plan === null ? undefined : plan.afterLabel}
       turn={mine && plan === null}
-      waits={waitsUnderMore}
+      waits={advice.pending === "working" ? waitsWhileWorking : waitsUnderMore}
     />
   );
 }
@@ -1758,12 +1843,18 @@ function OddsTab({ odds, finder }: { readonly odds: OddsView; readonly finder: F
         what="who lasts"
         {...(mine ? { mine: { on: finder.mine, count: list.size, onToggle: finder.setMine } } : {})}
       />
-      <GoingLine odds={odds} chosen={finder.state.position} />
+      <WaitTable
+        chosen={finder.state.position}
+        onPick={(position) => finder.set({ ...finder.state, position })}
+      >
+        <GoingLine odds={odds} chosen={finder.state.position} />
+      </WaitTable>
       {mine && finder.mine ? (
         <MineList odds={odds} list={list} state={finder.state} canStar={canStar} />
       ) : (
         <OddsFound odds={odds} finding={finding} found={found} state={finder.state} />
       )}
+      <PicksCredit from={odds.picksFrom} class="otc-found-note" />
       <Notes notes={odds.notes} />
     </div>
   );
@@ -1973,7 +2064,7 @@ function OddsTable(props: {
               <Star playerId={row.playerId} name={row.name} />
             </span>
             <span class="otc-behind otc-right num" role="cell">
-              {row.adp.toFixed(1)}
+              {row.adp === null ? "–" : row.adp.toFixed(1)}
             </span>
             {odds.showNext ? (
               <span role="cell">
@@ -2056,11 +2147,6 @@ function useTab(view: PanelView, initial: TabId | undefined): [TabId, (tab: TabI
   return [chosen, setTab];
 }
 
-/** A phone-width screen. */
-function isNarrowScreen(): boolean {
-  return typeof matchMedia === "function" && matchMedia("(max-width: 600px)").matches;
-}
-
 /** The finder's state, kept here (not in a tab) so it survives the advice changing under
  * it and a change of tab, and cleared when a new pick puts the person on the clock: an
  * old filter must not hide the advice. It stays while other teams pick. */
@@ -2137,7 +2223,9 @@ function panelParts(view: PanelView, chosen: TabId, hasBoardTab: boolean) {
 
 /** The columns beside the advice, of those there is room for: they need a board and a team
  * to be about, and the other teams' turns are over when the draft is. */
-function railsFor(view: PanelView, room: Rails, showsTeam: boolean): Rails {
+function railsFor(view: PanelView, space: Rails, showsTeam: boolean): Rails {
+  // A big monitor with no board to show there has a computer's two columns.
+  const room = space === "board" ? "both" : space;
   // With the team in the middle, a column of it beside it would say everything twice.
   if (!view.hasBoard || view.me === null || showsTeam) return "none";
   return room === "both" && view.clock?.mode === "complete" ? "team" : room;
@@ -2173,6 +2261,7 @@ function PanelClock(props: { readonly panel: PanelProps; readonly now: JSX.Eleme
       extra={clockExtra}
       now={props.now}
       other={other}
+      pickSeconds={props.panel.board?.pickSeconds ?? null}
     />
   );
 }
@@ -2184,7 +2273,9 @@ export function Panel(props: PanelProps): JSX.Element {
   return (
     <BoardViewContext.Provider value={ways}>
       <LimitsContext.Provider value={props.view.limits ?? {}}>
-        <PanelFrame {...props} />
+        <WaitContext.Provider value={props.waitCosts === true ? props.view.odds : null}>
+          <PanelFrame {...props} />
+        </WaitContext.Provider>
       </LimitsContext.Provider>
     </BoardViewContext.Provider>
   );
@@ -2194,12 +2285,12 @@ function PanelFrame(props: PanelProps): JSX.Element {
   const { view } = props;
   const [chosen, setTab] = useTab(view, props.initialTab);
   const ids = `otc${useId()}`;
-  const parts = panelParts(view, chosen, props.board !== undefined);
+  const { wide, parts, room } = useParts(props, chosen);
   const { tabs, tab, hasTabs } = parts;
   const sheet = useTeamSheet(`${ids}-sheet`, view.clock?.mode === "mine", view.me !== null);
   const finder = useFinder(view.finder, props.initialFinder, () => setTab("odds"));
   const showsTeam = view.yourTeam !== null && tab === "advice" && view.me !== null;
-  const rails = railsFor(view, useRails(props.wholePage === true), showsTeam);
+  const rails = wide ? "both" : railsFor(view, room, showsTeam);
   const now = useBlockNow(view, () => {
     setTab("advice");
     for (const part of [sheet, finder]) part.close(); // both would hide the card
@@ -2222,6 +2313,7 @@ function PanelFrame(props: PanelProps): JSX.Element {
             class="otc"
             data-theme={props.theme}
             data-rails={rails}
+            data-board={wide ? "" : undefined}
             data-testid="otc-panel"
             aria-label="Handcuff"
             onKeyDown={sheet.onKeyDown}
@@ -2232,11 +2324,16 @@ function PanelFrame(props: PanelProps): JSX.Element {
               onCollapse={props.onCollapse}
               ownPage={props.ownPage}
               leagueName={props.leagueName}
+              extra={props.headExtra}
             />
 
             <PanelClock panel={props} now={now.line} />
             <div class="otc-main">
-              <Taken board={props.board} view={view} onOpen={() => setTab("board")} />
+              <Taken
+                board={props.board}
+                view={view}
+                onOpen={() => (wide ? undefined : setTab("board"))}
+              />
               <Notices
                 view={view}
                 onRetry={props.onRetry}
@@ -2262,14 +2359,64 @@ function PanelFrame(props: PanelProps): JSX.Element {
               {view.me !== null && open ? (
                 <MySheet me={view.me} sheet={sheet} picker={picker} />
               ) : null}
+              {tab === "advice" && !open ? props.underAdvice : null}
             </div>
 
-            {showsTeam ? null : <TeamSide me={view.me} {...{ rails, sheet, picker }} />}
-            {rails === "both" ? <TurnRail opponents={view.opponents} /> : null}
+            <Sides panel={props} {...{ wide, rails, sheet, picker, showsTeam }} />
           </section>
         </AdviceByesProvider>
       </ReasonsOpen.Provider>
     </BlockCardRef.Provider>
+  );
+}
+
+/** Where the draft board stands, and what the panel shows with it there or in a tab. */
+function useParts(props: PanelProps, chosen: TabId) {
+  const room = useRails(props.wholePage === true);
+  const wide = hasBoardBeside(room, props);
+  const parts = panelParts(props.view, chosen, props.board !== undefined && !wide);
+  return { room, wide, parts };
+}
+
+/** The columns around the advice (under it, on a phone, the person's team alone). With the
+ * team in the middle already, it is not said twice. */
+function Sides(props: {
+  readonly panel: PanelProps;
+  readonly wide: boolean;
+  readonly rails: Rails;
+  readonly sheet: ReturnType<typeof useTeamSheet>;
+  readonly picker: JSX.Element;
+  readonly showsTeam: boolean;
+}): JSX.Element {
+  const { panel, wide, rails, sheet, picker, showsTeam } = props;
+  const { view, board } = panel;
+  return (
+    <>
+      {wide && board !== undefined ? <BoardColumn board={board} view={view} /> : null}
+      {showsTeam ? null : <TeamSide me={view.me} {...{ rails, sheet, picker }} />}
+      {rails === "both" && !wide ? <TurnRail opponents={view.opponents} /> : null}
+    </>
+  );
+}
+
+/** Whether the draft board stands beside the advice: room for it, a board that has turns,
+ * and the person's team known. */
+function hasBoardBeside(room: Rails, { board, view }: PanelProps): boolean {
+  return room === "board" && board?.wide === true && view.hasBoard && view.me !== null;
+}
+
+/** The left part of a big monitor: the board, with the teams that pick before the person's
+ * turn under it. */
+function BoardColumn({ board, view }: { readonly board: PanelBoard; readonly view: PanelView }) {
+  return (
+    <div class="otc-board-col">
+      <div class="otc-board-part">
+        <PanelGuard words="The board stopped working">
+          <BoardTab board={board} />
+        </PanelGuard>
+      </div>
+      {view.clock?.mode === "complete" ? null : <TurnRail opponents={view.opponents} />}
+    </div>
   );
 }
 
@@ -2288,6 +2435,11 @@ function BoardTab({ board }: { readonly board: PanelBoard }): JSX.Element {
 /** The latest picks under the clock while it is someone else's turn; on the person's own
  * the advice keeps the room. It keeps its height, so a pick landing moves nothing. Not
  * announced: the clock already is, and a line per pick would talk over it. */
+/** The strip shows who is up before the first pick too: the button must have words. */
+function takenWords(taken: string, board: PanelBoard | undefined): string {
+  return taken || (board?.strip ? "No picks yet" : "");
+}
+
 function Taken(props: {
   readonly board: PanelBoard | undefined;
   readonly view: PanelView;
@@ -2302,6 +2454,7 @@ function Taken(props: {
       type="button"
       class="otc-taken"
       data-empty={taken === "" ? "true" : "false"}
+      data-strip={props.board?.strip ? "" : undefined}
       disabled={taken === ""}
       title={taken || undefined}
       onClick={() => {
@@ -2309,7 +2462,8 @@ function Taken(props: {
         props.onOpen();
       }}
     >
-      <span class="otc-taken-names">{taken}</span>
+      <span class="otc-taken-names">{takenWords(taken, props.board)}</span>
+      {props.board?.strip}
       {since === "" ? null : <span class="otc-taken-since">{since}</span>}
     </button>
   );
@@ -2341,6 +2495,20 @@ const UnderCard = createContext<JSX.Element | null>(null);
 function leadsWithCard(advice: AdviceView): boolean {
   if (advice.status !== "ready" || advice.auction === null) return false;
   return advice.auction.onBlock !== null || advice.auction.nominateFirst;
+}
+
+/** What {@link WithAdvice} says: over the advice while others pick, and under it on the
+ * person's own turn, when the players lead. */
+export function BeforePick(props: {
+  readonly view: PanelView;
+  readonly shown: boolean;
+  readonly children: JSX.Element;
+}): JSX.Element {
+  const Said = useContext(WithAdvice);
+  if (Said === null || !props.shown) return props.children;
+  const said = <Said key="said" view={props.view} />;
+  const list = <Fragment key="list">{props.children}</Fragment>;
+  return <>{props.view.clock?.mode === "mine" ? [list, said] : [said, list]}</>;
 }
 
 /** The part that scrolls: the chosen tab, or the wait for a first board. */
@@ -2380,15 +2548,17 @@ function Body(props: {
           {/* A tab that breaks leaves the tabs, the clock and the picks working, and
               another tab starts afresh. */}
           <PanelGuard key={tab} words={`${tabWords(tabs, tab)} stopped working`}>
-            <TabBody
-              view={view}
-              tab={tab}
-              needsTeam={needsTeam}
-              column={props.column}
-              panel={panel}
-              finder={finder}
-              onReport={view.report === null ? null : props.onReport}
-            />
+            <BeforePick view={view} shown={tab === "advice" && !props.column}>
+              <TabBody
+                view={view}
+                tab={tab}
+                needsTeam={needsTeam}
+                column={props.column}
+                panel={panel}
+                finder={finder}
+                onReport={view.report === null ? null : props.onReport}
+              />
+            </BeforePick>
           </PanelGuard>
         </UnderCard.Provider>
       ) : (
@@ -2498,30 +2668,39 @@ function bodyFor(
   );
 }
 
+/** The head's name: the league's, on the page that says it, else ours. */
+function Brand({ league }: { readonly league: string | undefined }): JSX.Element {
+  return (
+    <div class="otc-brand display" data-league={league === undefined ? undefined : ""}>
+      <Logo />
+      {league === undefined ? (
+        <span>Handcuff</span>
+      ) : (
+        <span class="otc-league" dir="auto" title={league}>
+          {league}
+        </span>
+      )}
+    </div>
+  );
+}
+
 function Header(props: {
   readonly connection: ConnectionView;
   readonly onOpenSettings: (() => void) | undefined;
   readonly onCollapse: (() => void) | undefined;
   readonly ownPage?: boolean | undefined;
   readonly leagueName?: string | undefined;
+  readonly extra?: ComponentChildren;
 }) {
   return (
     <header class="otc-head">
-      <div class="otc-brand display" data-league={props.leagueName === undefined ? undefined : ""}>
-        <Logo />
-        {props.leagueName === undefined ? (
-          <span>Handcuff</span>
-        ) : (
-          <span class="otc-league" dir="auto" title={props.leagueName}>
-            {props.leagueName}
-          </span>
-        )}
-      </div>
+      <Brand league={props.leagueName} />
       <div class="otc-head-right">
         <span class="otc-status" role="status" data-label={props.connection.label}>
           <span class="otc-dot" data-tone={props.connection.tone} aria-hidden="true" />
           <span class="otc-status-word">{props.connection.label}</span>
         </span>
+        {props.extra}
         {props.onOpenSettings ? (
           <button
             type="button"

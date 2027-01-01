@@ -1,4 +1,5 @@
 /** The best of the week page: glue between the browser and `LeadersApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { TAP_CSS } from "../player/Tap";
@@ -38,7 +39,7 @@ if (host !== null) {
     <LeadersApp
       serverUrl={location.origin}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
       hash={hash}
     />,
     host,

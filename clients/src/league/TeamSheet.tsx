@@ -6,7 +6,7 @@
  * works out nothing of its own. Loaded with `import()` by TeamTap.tsx.
  */
 import type { ComponentChildren, JSX } from "preact";
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useContext, useLayoutEffect, useRef } from "preact/hooks";
 
 import type {
   CardMoveOut,
@@ -17,6 +17,10 @@ import type {
   WeekStory,
 } from "../core/api.gen";
 import { ordinal } from "../core/ordinal";
+import { mateLeague } from "../mates/load";
+import { MateNote } from "../mates/MateNote";
+import { MATES_CSS } from "../mates/styles";
+import { useMates } from "../mates/use-mates";
 import { SHEET_CSS } from "../player/styles";
 import { TapName } from "../player/Tap";
 import { wishCompareTeam, wishTradeTeam } from "../player/trade-wish";
@@ -24,6 +28,7 @@ import { Icon } from "../site/Icon";
 import { showDialog, type Slide, useOverPage, useSlide } from "../site/over-page";
 import { TeamDisc } from "../site/TeamDisc";
 import { extrasWords } from "./insights";
+import { OnlyPages } from "./limit";
 import { chosenLeague, loadRivalries, loadTransactions } from "./load";
 import { record } from "./Luck";
 import { meta } from "./more-meta";
@@ -306,13 +311,30 @@ function Against(props: { readonly row: VersusRow | null }) {
   );
 }
 
+/** The person's own note on the manager (#3047), once it is read. `known`: what tells which
+ * team is theirs; until one of them is here this could be it. */
+function OwnNote(props: {
+  readonly place: TeamSheetProps;
+  readonly yours: boolean;
+  readonly known: readonly unknown[];
+}) {
+  const { place } = props;
+  // The sample league has nobody to write about, and nowhere to keep it.
+  const sample = useContext(OnlyPages) !== null;
+  const on = !sample && !props.yours && props.known.some((one) => one !== null);
+  const { fetch, serverUrl, token, platform, leagueId, team, name } = place;
+  const server = { fetch: fetch, serverUrl, token };
+  const mates = useMates(server, on ? mateLeague(platform, leagueId) : null);
+  return <MateNote managerId={String(team)} name={name} mates={mates} title="h3" />;
+}
+
 /** Ways on: your lineup from your own team, else a trade with it, how it drafts and the two
  * side by side. */
 function Ways(props: {
   readonly place: TeamSheetProps;
   readonly yours: boolean;
   readonly guillotine: boolean;
-  /** They say when the season is over: no trade to start. */
+  /** They say when the season is over: no lineup to set and no trade to start. */
   readonly rosters: Rosters;
   readonly close: (next?: () => void) => void;
 }) {
@@ -329,7 +351,7 @@ function Ways(props: {
     go(meta("compare").id)();
   };
   const ways: (readonly [string, () => void] | false)[] = yours
-    ? [place.view !== "lineup" && (["See your lineup", go("lineup")] as const)]
+    ? [place.view !== "lineup" && !over && (["See your lineup", go("lineup")] as const)]
     : [
         place.view !== "trade" &&
           !props.guillotine &&
@@ -433,7 +455,7 @@ export function TeamSheet(props: TeamSheetProps): JSX.Element {
         if (event.target === box.current) done();
       }}
     >
-      <style>{SHEET_CSS + TEAM_CSS}</style>
+      <style>{SHEET_CSS + TEAM_CSS + MATES_CSS}</style>
       <Head place={props} yours={yours} out={out} card={card} slide={slide} onClose={done} />
       <div class="otv-body">
         <ThisWeek data={data} team={team} />
@@ -447,6 +469,7 @@ export function TeamSheet(props: TeamSheetProps): JSX.Element {
         />
         <Moves card={card} team={team} />
         <Against row={yours ? null : againstRow(data.rivalries, mine, team)} />
+        <OwnNote place={props} yours={yours} known={[mine, lineup]} />
         <Ways
           place={props}
           yours={yours}

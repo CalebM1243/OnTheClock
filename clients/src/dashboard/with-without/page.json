@@ -18,5 +18,6 @@
     "group": "NFL",
     "line": "How does he do when a teammate is out?"
   },
-  "description": "How a player does with and without a teammate: points, targets and carries a game, and every game behind them."
+  "description": "How a player does with and without a teammate: points, targets and carries a game, and every game behind them.",
+  "early": ["/api/v1/nfl/splits?scoring=ppr&passTd=4&tePremium=0", "{league}/waivers{user}"]
 }

@@ -46,3 +46,30 @@ export function isSeasonOn(now: number): boolean {
   const opening = openingThursday(year);
   return !isBetweenSeasons(now) && (now >= opening || now < opening - 30 * DAY);
 }
+
+/** What the time of year is about: a fantasy season; the NFL's playoffs after it; the quiet
+ * months; the month before kickoff, when leagues draft. Pages' tiles under More name these
+ * (`more.when` in a page.json). */
+export type TimeOfYear = "season" | "january" | "off" | "august";
+
+export function timeOf(now: number): TimeOfYear {
+  if (isSeasonOn(now)) return "season";
+  const date = new Date(now);
+  // All of August, though its first days are more than a month before kickoff.
+  if (!isBetweenSeasons(now) || date.getMonth() === 7) return "august";
+  // The Super Bowl is on the second Sunday of February.
+  const playoffs = date.getMonth() === 0 || (date.getMonth() === 1 && date.getDate() < 15);
+  return playoffs ? "january" : "off";
+}
+
+/** The opening game of the season at `now`; in January, the one of the year before. */
+export function openedOn(now: number): number {
+  const year = new Date(now).getUTCFullYear();
+  const own = openingThursday(year);
+  return now >= own ? own : openingThursday(year - 1);
+}
+
+/** The week of the NFL season at `now`, counted from its opening game. */
+export function weekOf(now: number): number {
+  return Math.floor((now - openedOn(now)) / (7 * DAY)) + 1;
+}

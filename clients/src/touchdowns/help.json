@@ -1,0 +1,8 @@
+{
+  "name": "Touchdown luck",
+  "href": "/app/touchdowns/",
+  "answers": "Who has scored more or fewer touchdowns than his chances were worth.",
+  "read": "Expected is what an average player scores from the same spots on the field.",
+  "source": "The NFL's play-by-play records.",
+  "limits": "A gap often evens out, but nobody knows when, and good players can beat the average for years."
+}

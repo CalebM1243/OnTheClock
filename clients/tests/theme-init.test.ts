@@ -6,9 +6,11 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { ROW_KEY } from "../src/league/after-tabs";
 import { rememberCount } from "../src/league/league-count";
+import { newsDay } from "../src/league/news-day";
 import { browserTabHistory } from "../src/league/tab-history";
 import { FRONT_PEEK_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
 import { SIGNED_IN_NOTE } from "../src/site/signed-in-note";
@@ -70,6 +72,21 @@ describe("theme-init.js", () => {
     expect(themeInitScript()).toBe(script);
   });
 
+  it("keeps a place for last week's result on the days it is told (news-day.ts)", () => {
+    // Midday of each day of a week, winter and summer: the hours by midnight don't matter.
+    for (const first of ["2026-12-27T17:00:00Z", "2026-09-20T17:00:00Z"])
+      for (let day = 0; day < 7; day += 1) {
+        const now = Date.parse(first) + day * 86_400_000;
+        vi.useFakeTimers({ now });
+        expect(attributes({}).has("data-news")).toBe(newsDay(now));
+        vi.useRealTimers();
+      }
+    // Out of season there is no week to tell of.
+    vi.useFakeTimers({ now: Date.parse("2027-07-20T12:00:00Z") });
+    expect(attributes({}).has("data-news")).toBe(false);
+    vi.useRealTimers();
+  });
+
   it("does not take a visitor for a known one because of the pages they opened", () => {
     const held = { "ontheclock.lately.pages.v1": '["/app/"]' };
     expect(attributes(held).has("data-known")).toBe(false);
@@ -100,6 +117,14 @@ describe("theme-init.js", () => {
     expect(tab("#lineup/espn/123", kept.state)).toBe("lineup");
     expect(tab("#waivers")).toBe("waivers");
     expect(tab("#lineups")).toBe("week");
+  });
+
+  it("names the tabs of a finished league as they were last kept, and none otherwise", () => {
+    const row = (kept?: string) =>
+      attributes(kept === undefined ? {} : { [ROW_KEY]: kept }).get("data-row");
+    expect(row("recap standings league-history")).toBe("recap standings league-history");
+    expect(row("")).toBeUndefined();
+    expect(row()).toBeUndefined();
   });
 
   it("opens on all leagues for someone in several, as the page does, unless a tab is asked for", () => {
@@ -256,6 +281,7 @@ describe("theme-init.js", () => {
   it("is small", () => {
     // Room for leaving drafts out of the page fade, which only a script here can do (#1503).
     // And for naming the bottom bar only during that fade, so it blurs what is behind it.
-    expect(script.length).toBeLessThan(1300);
+    // And for the tabs of a league whose season is over, drawn before the page's code (#3175).
+    expect(script.length).toBeLessThan(1500);
   });
 });

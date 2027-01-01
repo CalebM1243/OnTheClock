@@ -100,6 +100,9 @@ describe("keyboard focus on the League page", () => {
     press("Playoff odds");
     // The page has no heading yet (it is still reading): focus waits on its loading line.
     expect(document.activeElement?.matches("[data-loading]")).toBe(true);
+    // And its top shows at once, however far down the list the tap was.
+    expect(scroll).toHaveBeenCalledWith(0, 0);
+    scroll.mockClear();
     const heading = document.createElement("h2");
     heading.setAttribute("data-page-heading", "");
     heading.textContent = "Your title chance";

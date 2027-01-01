@@ -1,4 +1,5 @@
 /** The best possible draft page: glue between the browser and `HindsightApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { REWIND_CSS } from "../rewind/styles";
@@ -17,7 +18,7 @@ if (host !== null) {
     <HindsightApp
       serverUrl={location.origin}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
       search={location.search}
     />,
     host,

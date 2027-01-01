@@ -124,9 +124,9 @@ describe("a row of the best lineup", () => {
     expect(row(early, {}, "Europe/London")[0]).toContain("Mon 1:20 AM");
   });
 
-  it("says who is on your bench now, in place of the range", () => {
+  it("says to start one who is on your bench now, in place of the range", () => {
     const changes = [{ start: BEFORE, sit: null, moves: [] }];
-    expect(row(BEFORE, { changes })[2]).toBe("13.1 on bench");
+    expect(row(BEFORE, { changes })[2]).toBe("13.1 start");
   });
 
   it("puts his position under a slot that doesn't say it", () => {

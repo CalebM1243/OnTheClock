@@ -4,6 +4,7 @@ import type { ComponentType, JSX } from "preact";
 import { useEffect, useState } from "preact/hooks";
 
 import type { DraftNightProps } from "./draft-night";
+import type { Fix } from "../site/ready";
 import { OtherDrafts } from "./Lobby";
 import type { NextLeague } from "./lobby-read";
 import type { NextDraft } from "./next-drafts";
@@ -14,7 +15,7 @@ export interface OtherCardsProps {
   /** The line for each draft that runs into another, by league. */
   readonly clashes: ReadonlyMap<string, string>;
   readonly leagueFor: ((draft: NextDraft) => NextLeague) | undefined;
-  readonly onBoard: (league: NextLeague) => void;
+  readonly onBoard: (league: NextLeague, at?: Fix) => void;
   readonly onSheet: (league: NextLeague) => void;
 }
 

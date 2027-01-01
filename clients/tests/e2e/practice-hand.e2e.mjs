@@ -137,7 +137,8 @@ async function newPage(browser, settings, standin) {
     return { page, errors };
 }
 
-async function start(page, base) {
+/** Signed in, with `setup` as "Your league" (none: a first visit). */
+async function remember(page, base, setup) {
     await page.goto(`${base}/practice/`);
     await page.evaluate(() =>
         globalThis.localStorage.setItem(
@@ -145,11 +146,16 @@ async function start(page, base) {
             JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} }),
         ),
     );
-    // By hand the draft spot is the one "Your league" holds (set on any Prep page).
+    if (setup === null) return;
     await page.evaluate(
-        (slot) => globalThis.localStorage.setItem("ontheclock.setup.v1", JSON.stringify({ slot })),
-        ME,
+        (kept) => globalThis.localStorage.setItem("ontheclock.setup.v1", JSON.stringify(kept)),
+        setup,
     );
+}
+
+async function start(page, base) {
+    // The draft spot "Your league" holds (set on any Prep page) is chosen when it opens.
+    await remember(page, base, { slot: ME });
     await page.reload();
     await page.getByRole("radio", { name: "I enter every pick" }).click();
     await page.getByRole("button", { name: "Start the practice draft" }).click();
@@ -232,6 +238,37 @@ async function main() {
         const desktopProblems = [...errors, ...(await pageProblems(page, null, DESKTOP_1280))];
         check(desktopProblems.length === 0, `1280 px page is clean: ${desktopProblems.join("; ")}`);
         await page.close();
+
+        // 390 px: from "Enter picks by hand" to a running board in two taps (#3096).
+        const quick = standIn();
+        const two = await newPage(browser, PHONE, quick);
+        await remember(two.page, base, null);
+        await two.page.goto("about:blank");
+        await two.page.goto(`${base}/practice/#by-hand`);
+        await two.page.getByRole("button", { name: "Choose your draft spot" }).waitFor();
+        const spots = two.page.getByRole("radiogroup", { name: "Draft spot" });
+        const [form, first, fifth] = await Promise.all([
+            two.page.locator(".otp-setup").boundingBox(),
+            spots.locator("label").nth(0).boundingBox(),
+            spots.locator("label").nth(4).boundingBox(),
+        ]);
+        const spare = form.width - (fifth.x + fifth.width - first.x);
+        check(Math.abs(spare) < 2, `the spots fill the form's width: ${spare} px left`);
+        const askingProblems = await pageProblems(two.page, null, PHONE);
+        check(
+            askingProblems.length === 0,
+            `the asking page is clean: ${askingProblems.join("; ")}`,
+        );
+        await spots.getByRole("radio", { name: "Spot 7", exact: true }).tap();
+        await two.page.getByRole("button", { name: "Start the practice draft" }).tap();
+        await two.page.getByRole("region", { name: "Enter the picks" }).waitFor();
+        check(quick.server.posts[0].slot === 7, "the board runs from the tapped spot");
+        const saved = await two.page.evaluate(() =>
+            JSON.parse(globalThis.localStorage.getItem("ontheclock.setup.v1")),
+        );
+        check(saved.slot === 7, "the tapped spot is saved with the settings");
+        check(two.errors.length === 0, `two taps, no errors: ${two.errors.join("; ")}`);
+        await two.page.close();
 
         // 390 px, by touch.
         const phoneStandIn = standIn();

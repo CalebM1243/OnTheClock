@@ -16,5 +16,6 @@
     "group": "This week",
     "line": "Did a score change after the week was over?"
   },
-  "description": "See which fantasy football scores changed after the week was over, and whether yours did."
+  "description": "See which fantasy football scores changed after the week was over, and whether yours did.",
+  "early": ["/api/v1/corrections?scoring=ppr"]
 }

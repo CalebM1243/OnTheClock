@@ -1,4 +1,5 @@
 /** The Steady page: glue between the browser and `SteadyApp`. */
+import { fetchEarly } from "../core/early";
 import { TAP_CSS } from "../player/Tap";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { STATS_CSS } from "../stats/styles";
@@ -16,11 +17,7 @@ if (host !== null) {
     DASHBOARD_CSS + STATS_CSS + SITE_NAV_CSS + STEADY_CSS + PLAYER_PIC_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
-    <SteadyApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <SteadyApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
 
 from ontheclock.adapters.espn.players import SleeperPlayer
+from ontheclock.api.espn_numbers import espn_number
 from ontheclock.api.listed import listed_players
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.domain.models import DomainModel
@@ -90,7 +91,7 @@ def _rows(
         rows.append(
             NearGoalRow(
                 player_id=one.player_id,
-                espn_id=player.espn_id,
+                espn_id=espn_number(player),
                 name=player.name,
                 position=position.value,
                 team=one.team,

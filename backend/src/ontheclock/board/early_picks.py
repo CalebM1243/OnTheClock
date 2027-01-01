@@ -118,6 +118,19 @@ class EarlyPicks:
         day, places = max(held, key=lambda one: one[0])
         return Copy(day=date.fromisoformat(day), places=places)
 
+    def by(self, season: str, field: str, day: date) -> Copy | None:
+        """The newest copy of ``field`` taken on ``day`` or before; ``None`` with none."""
+        with self._lock:
+            held = [
+                (taken, lists[field])
+                for taken, lists in self._data.get(season, {}).values()
+                if field in lists and taken <= day.isoformat()
+            ]
+        if not held:
+            return None
+        taken, places = max(held, key=lambda one: one[0])
+        return Copy(day=date.fromisoformat(taken), places=places)
+
     def _save(self) -> None:
         if self._path is None:
             return

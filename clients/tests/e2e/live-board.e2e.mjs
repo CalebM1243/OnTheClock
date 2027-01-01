@@ -18,6 +18,18 @@ const SHOTS = process.env.OTC_SHOTS ?? null;
 const recorded = JSON.parse(
     readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
 );
+/** The recorded draft's report, with somebody left over ("Nobody took", #3245). */
+const finished = JSON.parse(JSON.stringify(recorded.find((one) => one.type === "report")));
+finished.report.left = [
+    {
+        playerId: "sleeper:4001",
+        name: "Left Behind",
+        position: "WR",
+        nflTeam: "KC",
+        points: 120,
+        injury: null,
+    },
+];
 const TEAMS = 12;
 const ROUNDS = 15;
 const MADE = 76;
@@ -28,6 +40,20 @@ const LAPTOP = { viewport: { width: 1366, height: 768 } };
 const POSITIONS = ["RB", "WR", "WR", "RB", "TE", "QB", "WR", "RB", "K", "DEF"];
 const LAST = ["Gibbs", "St. Brown", "Nabers", "Smith-Njigba", "Hall", "Lamb", "Achane", "Bowers"];
 const CLUBS = ["KC", "DET", "NYG", "SEA", "CIN", "DAL", "MIA", "LV"];
+/** A plan for the rounds ahead: up to four players in each. */
+const PLAN = {
+    spot: 9,
+    rounds: [7, 8, 9, 10].map((round) => ({
+        round,
+        players: [0, 1, 2, 3].map((n) => ({
+            playerId: `sleeper:${5000 + round * 10 + n}`,
+            name: `Planned Player-Name ${round}${n}`,
+            position: "RB",
+            team: "KC",
+        })),
+        note: "a back if one falls",
+    })),
+};
 /** A face stands in for the pictures' two servers. */
 const FACE =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="4" r="2" fill="#765"/><circle cx="5" cy="11" r="4" fill="#765"/></svg>';
@@ -46,24 +72,24 @@ const manager = (slot) => ({
     hasAccount: null,
     division: null,
 });
-const columnOf = (pickNo) => {
-    const round = Math.ceil(pickNo / TEAMS);
-    const inRound = pickNo - (round - 1) * TEAMS;
-    return { round, roundPick: inRound, slot: round % 2 === 0 ? TEAMS + 1 - inRound : inRound };
+const columnOf = (pickNo, teams = TEAMS) => {
+    const round = Math.ceil(pickNo / teams);
+    const inRound = pickNo - (round - 1) * teams;
+    return { round, roundPick: inRound, slot: round % 2 === 0 ? teams + 1 - inRound : inRound };
 };
 
 /** The recorded message as a bigger draft with `made` picks: everyone's columns filled. */
-function live(made, status) {
+function live(made, status, teams = TEAMS) {
     const message = JSON.parse(JSON.stringify(recorded.filter((one) => one.type === "live").at(1)));
     const { snapshot } = message;
-    const slots = Array.from({ length: TEAMS }, (_, i) => i + 1);
+    const slots = Array.from({ length: teams }, (_, i) => i + 1);
     const { context } = snapshot;
     context.managers = slots.map(manager);
     context.slotToManagerId = Object.fromEntries(slots.map((slot) => [slot, `m${slot}`]));
-    Object.assign(context.settings, { teams: TEAMS, rounds: ROUNDS });
+    Object.assign(context.settings, { teams, rounds: ROUNDS });
     const [pick] = snapshot.picks;
     snapshot.picks = Array.from({ length: made }, (_, i) => {
-        const at = columnOf(i + 1);
+        const at = columnOf(i + 1, teams);
         const position = POSITIONS[(i * 7) % POSITIONS.length];
         const club = CLUBS[i % CLUBS.length];
         return {
@@ -82,7 +108,7 @@ function live(made, status) {
             },
         };
     });
-    const up = columnOf(made + 1);
+    const up = columnOf(made + 1, teams);
     snapshot.status = context.status = status;
     snapshot.onTheClock =
         status !== "drafting"
@@ -99,10 +125,10 @@ function live(made, status) {
     snapshot.teams = slots.map((slot) => ({ ...team, managerId: `m${slot}` }));
     snapshot.turns = slots.map((slot) => {
         let next = made + 1;
-        while (columnOf(next).slot !== slot) next += 1;
+        while (columnOf(next, teams).slot !== slot) next += 1;
         return { managerId: `m${slot}`, nextPickNo: next, picksBefore: next - made - 1 };
     });
-    Object.assign(snapshot, { picksMade: made, picksLeft: TEAMS * ROUNDS - made, version: made });
+    Object.assign(snapshot, { picksMade: made, picksLeft: teams * ROUNDS - made, version: made });
     return message;
 }
 
@@ -111,11 +137,52 @@ function live(made, status) {
 function earlierReport() {
     const message = JSON.parse(JSON.stringify(recorded.find((one) => one.type === "availability")));
     const [player] = message.report.players;
+    // The picks before the person's next one (spot 9 has 81), for the board's open squares.
+    message.report.managerId = "m9";
+    message.report.upcomingPicks = [77, 78, 79, 80].map((pickNo) => ({
+        pickNo,
+        managerId: `m${columnOf(pickNo).slot}`,
+        teamSlot: columnOf(pickNo).slot,
+        likely: [0.42, 0.22, 0.11].map((probability, n) => ({
+            playerId: `${6000 + pickNo * 3 + n}`,
+            name: `Likely Player-Name ${pickNo}${n}`,
+            position: n === 0 ? "RB" : "WR",
+            nflTeam: "KC",
+            probability: pickNo === 80 ? probability / 4 : probability,
+        })),
+    }));
     message.report.players = [
         { ...player, playerId: "4070", adp: 30.2 },
         { ...player, playerId: "4074", adp: 120 },
     ];
     return message;
+}
+
+/** The strip of picks under the clock: whole cells only, none over another, inside the page.
+ * Held sideways the words stand there instead. */
+async function stripProblems(page, settings) {
+    const seen = await page.evaluate(() => {
+        const box = document.querySelector(".otd-strip-taken").getBoundingClientRect();
+        const cells = [...document.querySelectorAll(".otd-strip-cell")]
+            .map((cell) => cell.getBoundingClientRect())
+            .filter((at) => at.width > 0 && at.top < box.bottom)
+            .sort((a, b) => a.left - b.left);
+        return {
+            drawn: box.width > 0,
+            cells: cells.length,
+            lapped: cells.some((at, i) => i > 0 && at.left < cells[i - 1].right - 0.5),
+            narrow: cells.some((at) => at.width < 72),
+            out: cells.some((at) => at.right > globalThis.innerWidth || at.left < 0),
+        };
+    });
+    if (settings === SIDEWAYS) return seen.drawn ? ["the strip shows on a sideways phone"] : [];
+    const least = settings.viewport.width > 1000 ? 5 : 2;
+    return [
+        ...(seen.cells < least ? [`the strip has ${seen.cells} cells, not ${least} or more`] : []),
+        ...(seen.lapped ? ["cells of the strip lie over each other"] : []),
+        ...(seen.narrow ? ["a cell of the strip is too narrow to read"] : []),
+        ...(seen.out ? ["the strip runs off the page"] : []),
+    ];
 }
 
 /** "Since your pick": the twelve picks made since ours (the 64th), with what stands out. */
@@ -163,6 +230,32 @@ const tabsCut = (page) =>
             .map((tab) => `the tab "${tab.textContent}" is cut off`),
     );
 
+/** The person's own plan stands in the panel, under the advice: it takes neither the panel's
+ * width nor the advice's room. A phone held sideways has no room for it. */
+async function planProblems(page, settings) {
+    const card = page.getByRole("region", { name: "Your plan" });
+    if (settings === SIDEWAYS)
+        return (await card.isVisible()) ? ["the plan shows on a phone held sideways"] : [];
+    await card.waitFor();
+    const seen = await page.evaluate(() => {
+        const size = (part) => document.querySelector(part).getBoundingClientRect();
+        const [panel, plan, body] = [".otc", ".otc-plan", ".otc-body"].map(size);
+        return {
+            page: document.querySelector("#app").clientWidth,
+            panel: panel.width,
+            over: body.bottom - plan.top,
+            share: body.height / globalThis.innerHeight,
+        };
+    });
+    const problems = [];
+    if (settings.isMobile && seen.panel < seen.page)
+        problems.push(`with a plan the panel is ${seen.panel} px of ${seen.page}`);
+    if (seen.over > 1) problems.push("the plan covers the advice");
+    if (seen.share < 0.25)
+        problems.push(`the advice has ${Math.round(seen.share * 100)}% of the height`);
+    return problems;
+}
+
 async function boardProblems(page, settings) {
     const box = page.getByRole("region", { name: "Draft board" });
     await box.locator("img.otp-face").first().waitFor();
@@ -185,6 +278,23 @@ async function boardProblems(page, settings) {
     if (seen.next !== 1) problems.push(`${seen.next} cells marked as the next pick`);
     if (seen.high < 200) problems.push(`the board is only ${seen.high} px high`);
     if (!settings.isMobile && seen.over > 0) problems.push(`the board runs ${seen.over} px over`);
+    return problems;
+}
+
+/** The open squares before the person's turn name who is likely to go, their own carry
+ * the plan, and a tap opens the three likeliest. */
+async function guessProblems(page, settings, shot) {
+    const box = page.getByRole("region", { name: "Draft board" });
+    await box.locator('td[data-guess="plan"]').first().waitFor();
+    const likely = box.locator('td[data-guess="likely"] button');
+    const count = await likely.count();
+    if (count !== 4) return [`${count} squares say a likely pick, not 4`];
+    await likely.first().click();
+    const card = page.getByRole("region", { name: "Likely pick" });
+    await card.waitFor();
+    const problems = await pageProblems(page, null, settings);
+    await shot("likely");
+    await card.getByRole("button", { name: "Close" }).click();
     return problems;
 }
 
@@ -217,6 +327,72 @@ async function scrollProblems(page, tell) {
     await box.evaluate((node) => (node.scrollTop = 0));
     const read = await show(133, "drafting");
     if (read !== 0) problems.push(`a new round took the reader from the top to ${read}`);
+    return problems;
+}
+
+/** A big monitor shows the board, the advice and the team at once, from 1680 px wide and 900
+ * high: what is where at each size, and that the chosen tab lives through a resize. */
+async function monitorProblems(page, settings, tell, shot) {
+    if (settings !== LAPTOP) return [];
+    const problems = [];
+    await page.getByRole("tab", { name: "Who lasts" }).click();
+    const sizes = [
+        [1280, 1000, false],
+        [1680, 880, false],
+        [1680, 900, true],
+        [1920, 1080, true],
+        [2560, 1440, true],
+        [1300, 900, false],
+        [1920, 1080, true],
+    ];
+    for (const [width, height, wide] of sizes) {
+        await page.setViewportSize({ width, height });
+        for (const teams of wide ? [10, 14, 12] : [12]) {
+            tell(MADE, "drafting", teams);
+            await page.waitForTimeout(300);
+            const seen = await page.evaluate(() => {
+                const at = (part) => document.querySelector(part)?.getBoundingClientRect();
+                const box = at(".otc-board-col .otp-grid-box");
+                const mine = at(".otc-board-col thead th[data-mine]");
+                const tabs = [...document.querySelectorAll(".otc-tab")].map((t) => t.textContent);
+                return {
+                    wide: document.querySelector(".otc").hasAttribute("data-board"),
+                    over: document.documentElement.scrollWidth - globalThis.innerWidth,
+                    board: box?.height ?? 0,
+                    mine: box && mine && mine.left >= box.left - 1 && mine.right <= box.right + 1,
+                    sideways: (() => {
+                        const grid = document.querySelector(".otc-board-col .otp-grid-box");
+                        return grid === null ? 0 : grid.scrollWidth - grid.clientWidth;
+                    })(),
+                    middle: at(".otc-main").width,
+                    order: [".otc-board-col", ".otc-main", ".otc-rail-team"].map((p) => at(p)?.x),
+                    tabs,
+                    chosen: document.querySelector('.otc-tab[aria-selected="true"]')?.textContent,
+                };
+            });
+            const where = `${width}x${height}, ${teams} teams`;
+            if (seen.wide !== wide) problems.push(`${where}: the board is beside: ${seen.wide}`);
+            if (seen.over > 0) problems.push(`${where}: the page is ${seen.over} px too wide`);
+            if (seen.tabs.includes("Board") === wide) problems.push(`${where}: tabs ${seen.tabs}`);
+            if (seen.chosen !== "Who lasts") problems.push(`${where}: on the tab ${seen.chosen}`);
+            if (!wide) continue;
+            if (seen.board < 300) problems.push(`${where}: the board is ${seen.board} px high`);
+            if (width >= 1920 && teams <= 12 && seen.sideways > 0)
+                problems.push(`${where}: the board runs ${seen.sideways} px over`);
+            if (!seen.mine) problems.push(`${where}: the person's column is out of sight`);
+            if (seen.middle > 701) problems.push(`${where}: the advice is ${seen.middle} px`);
+            if (!(seen.order[0] < seen.order[1] && seen.order[1] < seen.order[2]))
+                problems.push(`${where}: the parts stand at ${seen.order}`);
+            if (teams === 10 && width === 1920) await shot("monitor-ten-teams");
+            if (teams === 12) {
+                const at = { ...settings, viewport: { width, height } };
+                problems.push(...(await pageProblems(page, null, at)));
+                await shot(`monitor-${width}`);
+            }
+        }
+    }
+    await page.setViewportSize(settings.viewport);
+    await page.getByRole("tab", { name: "Board" }).click();
     return problems;
 }
 
@@ -289,6 +465,7 @@ async function tour(browser, base, device, settings, scheme) {
             route.fulfill({ json: { google: false, signedIn: false, email: null } }),
         );
         await page.route("**/api/v1/**", (route) => route.fulfill({ json: [] }));
+        await page.route("**/api/v1/plans/*", (route) => route.fulfill({ json: PLAN }));
         await page.routeWebSocket(/\/channel$/, (ws) => {
             socket = ws;
             ws.onMessage(() => {
@@ -305,7 +482,9 @@ async function tour(browser, base, device, settings, scheme) {
         await page.goto(`${base}/?draft=900001`);
         const line = page.locator(".otc-taken");
         await line.waitFor();
+        problems.push(...(await planProblems(page, settings)));
         await shot("taken");
+        problems.push(...(await stripProblems(page, settings)));
         problems.push(...(await tabsCut(page)));
         // The line opens the picks since ours; the whole board is beside them.
         await line.click();
@@ -314,13 +493,18 @@ async function tour(browser, base, device, settings, scheme) {
         await page.getByRole("radio", { name: "Whole board" }).click();
         problems.push(...(await boardProblems(page, settings)));
         await shot("board");
-        const tell = (made, status) => socket.send(JSON.stringify(live(made, status)));
+        problems.push(...(await guessProblems(page, settings, shot)));
+        const tell = (made, status, teams) =>
+            socket.send(JSON.stringify(live(made, status, teams)));
         problems.push(...(await bigProblems(page, settings, tell, shot)));
+        problems.push(...(await monitorProblems(page, settings, tell, shot)));
         tell(MADE, "drafting");
         problems.push(...(await scrollProblems(page, tell)));
         socket.send(JSON.stringify(live(TEAMS * ROUNDS, "complete")));
-        socket.send(JSON.stringify(recorded.find((one) => one.type === "report")));
-        await page.getByRole("tab", { name: "Report" }).waitFor();
+        socket.send(JSON.stringify(finished));
+        await page.getByRole("tab", { name: "Report" }).click();
+        await page.getByRole("heading", { name: "Nobody took" }).waitFor();
+        problems.push(...(await pageProblems(page, null, settings)));
         problems.push(...(await tabsCut(page)));
         await page.getByRole("tab", { name: "Board" }).click();
         await page.waitForTimeout(400);

@@ -1,5 +1,6 @@
 {
   "title": "Your season in cards",
   "text": "Once your season ends, Season recap opens it as cards you can send.",
-  "href": "/app/league/#recap"
+  "href": "/app/league/#recap",
+  "adds": true
 }

@@ -1,5 +1,6 @@
 {
   "title": "Your awards shelf",
   "text": "League's More now counts the weekly awards each team has won.",
-  "href": "/app/league/#awards"
+  "href": "/app/league/#awards",
+  "adds": true
 }

@@ -34,6 +34,7 @@ router = APIRouter(
     dependencies=[Depends(require_token), Depends(limit_client)],
 )
 CLOSED = "The trade chart opens with week 1 of the season."
+ENDED = "The trade chart has ended for this season. It opens again with week 1 of the next."
 Scoring = Literal["ppr", "half", "std"]
 RECEPTION = {"ppr": 1.0, "half": 0.5, "std": 0.0}
 LeagueId = Annotated[str | None, Query(alias="leagueId", pattern=r"^\d{1,25}$")]
@@ -64,8 +65,10 @@ class TradeChartOut(DomainModel):
 async def _week(service: WaiverService) -> tuple[str, int]:
     state = obj(await service.client.get_raw_nfl_state())
     season, week = str(state.get("season") or ""), state.get("week")
-    regular = state.get("season_type") == "regular" and isinstance(week, int)
-    if not regular or not isinstance(week, int) or not 1 <= week <= LAST_WEEK:
+    kind = state.get("season_type")
+    if kind == "post" or (kind == "regular" and isinstance(week, int) and week > LAST_WEEK):
+        raise HTTPException(409, ENDED)
+    if kind != "regular" or not isinstance(week, int) or week < 1:
         raise HTTPException(409, CLOSED)
     return season, week
 

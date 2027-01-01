@@ -1,5 +1,6 @@
 {
   "title": "Plan your survivor pool",
   "text": "Every club's chance to win each week, the clubs you have used, and the best plan for the weeks left.",
-  "href": "/app/survivor/"
+  "href": "/app/survivor/",
+  "adds": true
 }

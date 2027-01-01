@@ -10,18 +10,24 @@
                 --bg: #1a1210;
                 --text: #f8f1e6;
                 --muted: #c0ae9b;
+                --surface: #261b17;
+                --line: #443229;
             }
             @media (prefers-color-scheme: light) {
                 :root:not([data-theme="dark"]) {
                     --bg: #f5efe3;
                     --text: #2a1911;
                     --muted: #66513f;
+                    --surface: #fffdf9;
+                    --line: #e8dac5;
                 }
             }
             :root[data-theme="light"] {
                 --bg: #f5efe3;
                 --text: #2a1911;
                 --muted: #66513f;
+                --surface: #fffdf9;
+                --line: #e8dac5;
             }
             body {
                 margin: 0;
@@ -54,6 +60,55 @@
                 margin: 0;
                 max-width: 34ch;
                 color: var(--muted);
+            }
+            [data-lineups] {
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+                width: 100%;
+                max-width: 26rem;
+                text-align: left;
+            }
+            [data-lineups]:empty {
+                display: none;
+            }
+            section {
+                padding: 16px;
+                border: 1px solid var(--line);
+                border-radius: 10px;
+                background: var(--surface);
+                overflow-wrap: anywhere;
+            }
+            h2 {
+                margin: 0;
+                font-size: 18px;
+            }
+            ul {
+                margin: 8px 0 0;
+                padding: 0;
+                list-style: none;
+            }
+            li {
+                display: flex;
+                gap: 12px;
+                padding: 8px 0;
+                border-top: 1px solid var(--line);
+            }
+            li b {
+                flex: none;
+                width: 3.5rem;
+                color: var(--muted);
+                font-size: 13px;
+            }
+            li small,
+            li em {
+                display: block;
+                color: var(--muted);
+                font-size: 13px;
+            }
+            li em {
+                font-style: normal;
+                font-weight: 700;
             }
             a[hidden] {
                 display: none;
@@ -98,5 +153,6 @@
             >Open your cheat sheet<small data-sheet-made></small
         ></a>
         <a href="" data-retry>Try again</a>
+        <div data-lineups></div>
     </body>
 </html>

@@ -2,8 +2,8 @@
  * The panel's Opponents tab: a row for each other team, its roster so far by position
  * first. Who picks for a team (the three-way switch) waits behind a button on its row.
  */
-import type { JSX } from "preact";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
+import { createContext, type ComponentType, type JSX } from "preact";
+import { useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { Presence } from "../core/api.gen";
 import { percent } from "../core/format";
@@ -11,6 +11,8 @@ import type { OpponentRow, OpponentsView, UpcomingView } from "../core/view";
 import { Empty, Notes } from "./common";
 import type { SayPresence } from "./Panel";
 import { AsIf, beforeYou, laterTeams } from "./Rails";
+import { CanBid, MoneyLeft } from "./AuctionFloor";
+import { MateSaid } from "./mate-said";
 import { LikelyChips, Roster } from "./words";
 
 const PRESENCE_CHOICES: readonly {
@@ -30,12 +32,12 @@ interface Open {
 }
 
 /** The model's own guess, shown while the person has said nothing. */
-function likelyAutopick(row: OpponentRow): boolean {
+export function likelyAutopick(row: OpponentRow): boolean {
   return row.presence === "auto" && row.autopick !== null && row.autopick >= 0.5;
 }
 
 /** Who makes this team's picks, as the person sees it: three buttons, one pressed. */
-function PresenceControl({
+export function PresenceControl({
   row,
   busy,
   onChoose,
@@ -140,9 +142,10 @@ function WhoButton(props: {
  * panel may sit in a shadow root beside a draft room's own fields). */
 function refocus(button: HTMLElement | null, group: Element | null): void {
   if (button === null) return;
+  const page = button.ownerDocument;
   const active = (button.getRootNode() as Document | ShadowRoot).activeElement;
   const inHere = active !== null && (group?.contains(active) === true || active === button);
-  if (inHere || document.activeElement === document.body) button.focus({ preventScroll: true });
+  if (inHere || page.activeElement === page.body) button.focus({ preventScroll: true });
 }
 
 interface RowProps {
@@ -208,17 +211,24 @@ function RowEnd(props: {
   );
 }
 
+/** What the manager's past drafts show. */
+export function Habits({ row }: { readonly row: OpponentRow }): JSX.Element | null {
+  if (row.habits.length === 0) return null;
+  return (
+    <ul class="otc-opp-habits" aria-label={`${row.name} in past drafts`}>
+      {row.habits.map((habit) => (
+        <li key={habit}>{habit}</li>
+      ))}
+    </ul>
+  );
+}
+
 /** What stays under a row: habits from past drafts (when `habits`), and likely picks. */
 function Under({ row, picks, habits, brief, column }: RowProps & { readonly habits: boolean }) {
   return (
     <>
-      {habits && row.habits.length > 0 ? (
-        <ul class="otc-opp-habits" aria-label={`${row.name} in past drafts`}>
-          {row.habits.map((habit) => (
-            <li key={habit}>{habit}</li>
-          ))}
-        </ul>
-      ) : null}
+      {column ? null : <MateSaid managerId={row.managerId} />}
+      {habits ? <Habits row={row} /> : null}
       <LikelyChips likely={column ? [] : row.likely} />
       {picks.map((pick) => (
         <div class="otc-opp-likely" key={pick.pickNo} data-brief={String(brief)}>
@@ -228,6 +238,13 @@ function Under({ row, picks, habits, brief, column }: RowProps & { readonly habi
       ))}
     </>
   );
+}
+
+/** When the team picks next; in an auction, what it has left. */
+function TopEnd({ row }: { readonly row: OpponentRow }): JSX.Element {
+  if (row.money) return <MoneyLeft money={row.money} />;
+  const next = row.nextPick === null ? "no picks left" : `picks ${row.nextPick}`;
+  return <span class="otc-opp-pick num">{row.budget ?? next}</span>;
 }
 
 function Opponent(props: RowProps) {
@@ -240,6 +257,7 @@ function Opponent(props: RowProps) {
       aria-label={row.name}
       data-clock={row.onTheClock ? "true" : "false"}
       data-after={row.beforeMe || row.onTheClock ? "false" : "true"}
+      data-standing={row.money?.standing}
     >
       <div class="otc-opp-top">
         <span class="otc-opp-name" title={row.name}>
@@ -250,10 +268,9 @@ function Opponent(props: RowProps) {
             On the clock
           </span>
         ) : null}
-        <span class="otc-opp-pick num">
-          {row.budget ?? (row.nextPick === null ? "no picks left" : `picks ${row.nextPick}`)}
-        </span>
+        <TopEnd row={row} />
       </div>
+      {row.money ? <CanBid money={row.money} /> : null}
       <div class="otc-opp-sub">
         <Roster row={row} />
         <RowEnd row={row} sayable={sayable} open={open !== null} onClick={toggle} button={button} />
@@ -294,22 +311,35 @@ function Lists(props: {
   );
 }
 
-export function OpponentsTab({
-  opponents,
-  hasMe,
-  onSayPresence,
-  column = false,
-}: {
+export interface OpponentsTabProps {
   readonly opponents: OpponentsView;
   readonly hasMe: boolean;
   readonly onSayPresence: SayPresence | undefined;
   /** The column of teams picking before the person is on screen (`Rails.tsx`): the tab
    * then repeats none of it, and shows every team in two columns. */
   readonly column?: boolean;
-}): JSX.Element {
+}
+
+/** How the website draws the tab where the column has no room (`dashboard/OpponentsPhone.tsx`,
+ * #3078). None in the extension's panel. An auction has no picks to name and keeps the list. */
+export const OpponentsLook = createContext<ComponentType<OpponentsTabProps> | null>(null);
+
+export function OpponentsTab(props: OpponentsTabProps): JSX.Element {
+  const Look = useContext(OpponentsLook);
+  const { rows } = props.opponents;
+  if (rows.length === 0) return <Empty>No other teams to show.</Empty>;
+  const own = Look !== null && props.column !== true && rows.every((row) => row.budget === null);
+  return own ? <Look {...props} /> : <OpponentsList {...props} />;
+}
+
+function OpponentsList({
+  opponents,
+  hasMe,
+  onSayPresence,
+  column = false,
+}: OpponentsTabProps): JSX.Element {
   // Kept by team, not by place: the list is redrawn and reordered at every pick.
   const [open, setOpen] = useState<Open | null>(null);
-  if (opponents.rows.length === 0) return <Empty>No other teams to show.</Empty>;
   const onSay = opponents.canSay && onSayPresence !== undefined ? onSayPresence : null;
   const busy = opponents.rows.some((row) => row.saying);
   const before = opponents.rows.filter((row) => row.beforeMe || row.onTheClock);

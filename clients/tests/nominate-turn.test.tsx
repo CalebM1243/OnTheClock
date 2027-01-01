@@ -29,7 +29,7 @@ describe("the header in an auction with nobody up", () => {
     const view = clock(said(nobody(ME)));
     expect(view.headline).toBe("Your turn to nominate");
     expect(view.mode).toBe("mine");
-    expect(view.sub).toBe("Jalen Hurts to The Audibles");
+    expect(view.sub).toBe("Last sale: Jalen Hurts to The Audibles");
   });
 
   it("names the team that is choosing, when it is not you", () => {
@@ -89,8 +89,10 @@ describe("the sheet and the folded panel on your turn", () => {
     const place = (list: string[]) => list.indexOf("Players to nominate");
     expect(place(theirs)).toBeGreaterThan(-1);
     expect(place(mine)).toBeLessThan(place(theirs));
+    // The last sale's card is there only while somebody else chooses.
+    expect(theirs[0]).toBe("Last sale");
     expect(mine.filter((name) => name !== "Players to nominate")).toEqual(
-      theirs.filter((name) => name !== "Players to nominate"),
+      theirs.slice(1).filter((name) => name !== "Players to nominate"),
     );
   });
 

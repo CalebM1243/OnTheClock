@@ -157,7 +157,7 @@ function lineupSide(verb: string, player: LineupPlayerOut, ranges: boolean): Sid
 
 /** "Move Cal to FLEX", one for each player who only changes spots. */
 const spots = (swap: LineupSwapOut): string[] =>
-  swap.moves.map((move) => `Move ${move.player.name} to ${move.slot.replace("_", " ")}`);
+  swap.moves.map((move) => `Move ${move.player.name} to ${seatName(move.slot)}`);
 
 /** A change to the lineup: who goes in, who comes out, what it adds, and until when. */
 export function lineupMove(

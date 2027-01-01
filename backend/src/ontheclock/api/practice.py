@@ -20,18 +20,24 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path, Query, Request, WebSocket
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, model_validator
 
 from ontheclock.account_data import forget_if_deleted
 from ontheclock.adapters.errors import AdapterError
 from ontheclock.adapters.sleeper.projections import LIST_FIELDS
+from ontheclock.api import last_season
+from ontheclock.api.board import get_notes
 from ontheclock.api.channel import LiveChannels
+from ontheclock.api.lineup import OMITTED
+from ontheclock.api.plan import get_plan
 from ontheclock.api.scouting import get_report_store_of
 from ontheclock.api.security import (
     Caller,
@@ -44,7 +50,6 @@ from ontheclock.api.security import (
     websocket_session,
 )
 from ontheclock.api.shown_picks import Source, picks_source, shown_picks
-from ontheclock.api.waivers import _caller_key
 from ontheclock.board.shown_picks import SITE, Ours
 from ontheclock.config import Settings
 from ontheclock.domain.enums import RosterSlot
@@ -52,6 +57,7 @@ from ontheclock.domain.models import MAX_TEAMS, DomainModel, DraftContext, Playe
 from ontheclock.engine import UpcomingPick
 from ontheclock.features import TRY_DRAFT, feature_on
 from ontheclock.league_copies import Apply, Copy, Kind, keep_copy, restored
+from ontheclock.practice import starts
 from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
     PRACTICE_ID_PATTERN,
@@ -61,6 +67,7 @@ from ontheclock.practice.drafts import (
     NothingToUndoError,
     NotYourTurnError,
     PlayerUnavailableError,
+    PracticeDraft,
     PracticeDrafts,
     PracticeError,
     PracticeView,
@@ -74,9 +81,11 @@ from ontheclock.practice.espn import (
     espn_facts,
 )
 from ontheclock.practice.league import PracticeSettings
-from ontheclock.practice.many import ROUNDS, SOON, FirstRounds, FirstRoundsFullError
+from ontheclock.practice.many import ROUNDS, SOON, FirstRounds, FirstRoundsFullError, Job
 from ontheclock.prediction.corpus import scoring_bucket
 from ontheclock.prediction.live import PredictionUnavailableError
+from ontheclock.recommend.live import AdviceUnavailableError
+from ontheclock.scouting.styles import TeamStyles
 from ontheclock.sessions.hub import DraftSession
 from ontheclock.trydraft.keeper import PackKeeper
 from ontheclock.usage.features import ON_THE_WAY, UPLOAD, Feature, counts_as, not_counted
@@ -161,6 +170,14 @@ class ClockOut(DomainModel):
     manager_id: str
 
 
+def _first(round_: object) -> bool:
+    return round_ == 1
+
+
+def _none_of(count: object) -> bool:
+    return count == 0
+
+
 class PracticeState(DomainModel):
     draft_id: str
     slot: int
@@ -188,6 +205,10 @@ class PracticeState(DomainModel):
     start again from if the server loses the draft)."""
     can_undo: bool = False
     """By hand only: there is a pick to take back."""
+    start_round: int = Field(default=1, exclude_if=_first, json_schema_extra=OMITTED)
+    """The first round the person picked in; left out when it is round 1."""
+    picked_for_you: int = Field(default=0, exclude_if=_none_of, json_schema_extra=OMITTED)
+    """How many of their players were picked for them before it; left out when none were."""
 
 
 class PracticePlayer(DomainModel):
@@ -268,6 +289,8 @@ class PracticeTeams(DomainModel):
     """Rounds of a snake draft (0 for an auction)."""
     keeper_league: bool = False
     """A keeper league with a snake draft: kept players can be typed in."""
+    pick_seconds: int | None = None
+    """The league's own time for a pick; ``None``: not known, or no limit."""
 
 
 class EspnPracticeLeague(DomainModel):
@@ -303,8 +326,12 @@ class EspnPracticeLeague(DomainModel):
     your_team_id: str | None = None
     rounds: int = 0
     keeper_league: bool = False
+    last_season: bool = False
+    """The newer read has run out: this is the league as its last season ended."""
     team_names: list[str] = Field(default_factory=list)
     """Every team's name, in ESPN's order (known before the season has any rosters)."""
+    pick_seconds: int | None = None
+    """The league's own time for a pick; ``None``: not set."""
 
 
 MAX_ESPN_NAME = 60
@@ -331,6 +358,7 @@ def _espn_out(kept: KeptLeague, age: float = 0.0) -> EspnPracticeLeague:
     return EspnPracticeLeague(
         league_id=kept.league_id,
         name=kept.name[:MAX_ESPN_NAME],
+        last_season=kept.last_season is not None,
         season=kept.season,
         teams=len(kept.league.teams),
         draft_type=(kept.league.settings.draft_settings.type or "SNAKE").lower(),
@@ -345,6 +373,7 @@ def _espn_out(kept: KeptLeague, age: float = 0.0) -> EspnPracticeLeague:
         read_age_seconds=max(0, int(age)),
         drafted=kept.league.draft_detail.drafted or kept.league.draft_detail.in_progress,
         team_names=[(t.display_name or f"Team {t.id}")[:MAX_ESPN_NAME] for t in kept.league.teams],
+        pick_seconds=kept.league.settings.draft_settings.time_per_selection or None,
     )
 
 
@@ -410,6 +439,8 @@ def _state(view: PracticeView) -> PracticeState:
         by_hand=view.by_hand,
         entered=list(view.entered),
         can_undo=view.can_undo,
+        start_round=view.start_round,
+        picked_for_you=view.picked_for_you,
     )
 
 
@@ -527,6 +558,23 @@ def _refused(exc: Exception) -> HTTPException:
     return HTTPException(status_code=503, detail=f"Sleeper is unavailable: {exc}")
 
 
+async def espn_styles(
+    who: last_season.Who, settings: PracticeSettings, last: KeptLeague | None
+) -> TeamStyles | None:
+    """Where an ESPN league's teams start from: only this account's own read of the
+    league's past drafts, or its last season (``last``: the league too is from there)."""
+    league_id = settings.espn_league
+    if league_id is None:
+        return None
+    newest = get_report_store_of(who.app).styles(who.client, league_id)
+    styles = await last_season.team_styles(who, league_id, newest)
+    drafts: PracticeDrafts | None = getattr(who.app.state, "practice_drafts", None)
+    kept = last or (None if drafts is None else drafts.espn_leagues.get(who.client, league_id))
+    if styles is None or kept is None:
+        return styles
+    return styles.only({str(team.id) for team in kept.league.teams})
+
+
 @router.post(
     "",
     response_model=PracticeState,
@@ -538,21 +586,68 @@ async def start_practice(request: Request, drafts: Drafts) -> PracticeState:
     """Start a practice draft; the answer is its state at the person's first turn."""
     settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
     caller = getattr(request.state, "caller", None)
-    styles = None
-    if settings.espn_league is not None:
-        # Only this account's own read of the league's past drafts.
-        store = get_report_store_of(request.app)
-        styles = store.styles(_caller_key(request), settings.espn_league)
+    who = last_season.Who.asking(request)
+    league = await last_season.practice_league(who, settings.espn_league)
+    styles = await espn_styles(who, settings, league)
+    client = client_address(request)
+    fill = await _early_rounds(request, settings, client)
     try:
         draft = await drafts.create(
             settings,
             styles=styles,
+            league=league,
             owner=caller if isinstance(caller, Caller) else None,
-            client=client_address(request),
+            client=client,
+            fill=fill,
         )
+    except FirstRoundsFullError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except AdviceUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except (PracticeError, PredictionUnavailableError, AdapterError) as exc:
         raise _refused(exc) from exc
     return _state(await draft.view())
+
+
+async def _early_rounds(
+    request: Request, settings: PracticeSettings, client: str
+) -> Callable[[PracticeDraft], Awaitable[None]] | None:
+    """What picks the rounds before ``settings.start_round``; ``None``: it starts at 1.
+    "My plan" is the caller's own for the league practiced in."""
+    if settings.start_round == 1:
+        return None
+    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
+    if jobs is None:
+        raise HTTPException(status_code=503, detail="practice drafts are not available here")
+    plan: dict[int, list[str]] = {}
+    league = (
+        f"sleeper:{settings.sleeper_league}"
+        if settings.sleeper_league is not None
+        else f"espn:{settings.espn_league}"
+        if settings.espn_league is not None
+        else None
+    )
+    if settings.early == "plan" and league is not None:
+        saved = await get_plan(request, league, get_notes(request))
+        plan = {r.round: [p.player_id for p in r.players] for r in saved.rounds}
+
+    async def fill(draft: PracticeDraft) -> None:
+        await jobs.fill(draft, client, settings.start_round, plan)
+
+    return fill
+
+
+class FillingOut(DomainModel):
+    round: int | None
+    """The round being picked for the caller's new draft; ``None``: none is."""
+
+
+@router.get("/filling", response_model=FillingOut)
+@not_counted("asked while a start is waited for; the start is counted")
+async def filling(request: Request) -> FillingOut:
+    """How far the early rounds of a draft being started have come."""
+    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
+    return FillingOut(round=None if jobs is None else jobs.filling(client_address(request)))
 
 
 class TookOut(DomainModel):
@@ -583,23 +678,33 @@ class FirstRoundsOut(DomainModel):
     """What the league has that these drafts don't, to show with the numbers."""
 
 
+async def _asked(
+    request: Request, settings: PracticeSettings, question: starts.Question | None = None
+) -> Job:
+    """The caller's job in the line of :class:`FirstRounds`, started if there is none."""
+    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
+    if jobs is None:
+        raise HTTPException(status_code=503, detail="practice drafts are not available here")
+    who = last_season.Who.asking(request)
+    league = await last_season.practice_league(who, settings.espn_league)
+    styles = await espn_styles(who, settings, league)
+    try:
+        return jobs.ask(settings, client_address(request), styles, league, question)
+    except FirstRoundsFullError as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+
 @router.post(
     "/first-rounds",
     response_model=FirstRoundsOut,
-    dependencies=[restored(Kind.PRACTICE)],
+    dependencies=[restored(Kind.PRACTICE, Kind.SCOUTING)],
 )
 @counts_as(Feature.PRACTICE)
 async def first_rounds(request: Request) -> FirstRoundsOut:
     """Play the first rounds of the settings' draft many times, in the background. Ask
     again for how far it is: the answer is kept for the day."""
     settings = _validate(await _body(request, MAX_START_BYTES), PracticeSettings)
-    jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
-    if jobs is None:
-        raise HTTPException(status_code=503, detail="practice drafts are not available here")
-    try:
-        job = jobs.ask(settings, client_address(request))
-    except FirstRoundsFullError as exc:
-        raise HTTPException(status_code=429, detail=str(exc)) from exc
+    job = await _asked(request, settings)
     runs = job.runs if job.state == "done" or len(job.runs) >= SOON else []
     return FirstRoundsOut(
         state=job.state,
@@ -616,10 +721,131 @@ async def first_rounds(request: Request) -> FirstRoundsOut:
     )
 
 
+class OpeningsAsk(DomainModel):
+    settings: PracticeSettings
+    player: str | None = Field(default=None, min_length=1, max_length=40)
+    """One player (Sleeper's id) to compare as a fifth way to start."""
+    after: starts.Opening | None = None
+    """The first pick, already chosen: the second is compared. ``player``: he is it."""
+
+    @model_validator(mode="after")
+    def _names_him(self) -> OpeningsAsk:
+        if self.after == "player" and self.player is None:
+            raise ValueError("name the player")
+        return self
+
+
+class OpeningPlayer(DomainModel):
+    player_id: str
+    name: str
+    position: str | None
+    nfl_team: str | None
+    times: int
+
+
+class OpeningTurn(DomainModel):
+    pick_no: int
+    round: int
+    position: str
+    """The one taken most at this pick."""
+    times: int
+    """In how many of the tries it was that position."""
+    of: int
+    players: list[OpeningPlayer]
+    """The players of that position taken most, the most first."""
+
+
+class OpeningOut(DomainModel):
+    opening: starts.Opening
+    there: int
+    """In how many of the beginnings it could be taken."""
+    behind: int | None
+    """Season points behind the best way to start, to the whole point; ``None``: it
+    never could be taken."""
+    turns: list[OpeningTurn]
+
+
+class OpeningsOut(DomainModel):
+    """Ways to start a draft from one spot, compared (:mod:`ontheclock.practice.starts`)."""
+
+    state: Literal["working", "done", "failed"]
+    done: int
+    total: int
+    """Beginnings: drafts whose first picks were drawn anew."""
+    tries: int
+    """Ways each beginning was played to its end."""
+    played_at: datetime | None = None
+    starts: list[OpeningOut] = Field(default_factory=list)
+    """The best first; sent once all are in."""
+    message: str | None = None
+    left_out: list[str] = Field(default_factory=list)
+
+
+def _turn_out(turn: starts.Turn, who: Mapping[str, starts.Who]) -> OpeningTurn | None:
+    by_position: Counter[str] = Counter()
+    for key, times in turn.taken.items():
+        by_position[who[key].position or ""] += times
+    if not by_position:
+        return None
+    # Ties by name, so that the same drafts always say the same.
+    position, times = min(by_position.items(), key=lambda one: (-one[1], one[0]))
+    his = [(key, n) for key, n in turn.taken.items() if (who[key].position or "") == position]
+    his.sort(key=lambda one: (-one[1], who[one[0]].name))
+    return OpeningTurn(
+        pick_no=turn.pick_no,
+        round=turn.round,
+        position=position,
+        times=times,
+        of=turn.taken.total(),
+        players=[
+            OpeningPlayer.model_validate({**asdict(who[key]), "times": n})
+            for key, n in his[: starts.NAMES]
+        ],
+    )
+
+
+def _starts_out(job: Job, question: starts.Question) -> list[OpeningOut]:
+    who = {key: one for found in job.beginnings for key, one in found.players.items()}
+    return [
+        OpeningOut(
+            opening=start.opening,
+            there=start.there,
+            behind=None if start.behind is None else round(start.behind),
+            turns=[out for t in start.turns if (out := _turn_out(t, who)) is not None],
+        )
+        for start in starts.compared(job.beginnings, question)
+    ]
+
+
+@router.post(
+    "/starts",
+    response_model=OpeningsOut,
+    dependencies=[restored(Kind.PRACTICE, Kind.SCOUTING)],
+)
+@counts_as(Feature.PRACTICE)
+async def compare_starts(request: Request) -> OpeningsOut:
+    """Compare ways to start the settings' draft, in the background and in the line of
+    ``/first-rounds`` (``DELETE`` there stops it). Ask again for how far it is: the
+    answer is kept for the day."""
+    body = _validate(await _body(request, MAX_START_BYTES), OpeningsAsk)
+    question = starts.Question(player_id=body.player, after=body.after)
+    job = await _asked(request, body.settings, question)
+    return OpeningsOut(
+        state=job.state,
+        done=job.done,
+        total=job.total,
+        tries=starts.TRIES,
+        played_at=job.played,
+        starts=_starts_out(job, question) if job.state == "done" else [],
+        message=job.error,
+        left_out=list(job.left_out),
+    )
+
+
 @router.delete("/first-rounds", status_code=204)
 @counts_as(Feature.PRACTICE)
 async def stop_first_rounds(request: Request) -> None:
-    """Stop playing out the caller's first rounds."""
+    """Stop playing out the caller's first rounds, or their ways to start."""
     jobs: FirstRounds | None = getattr(request.app.state, "first_rounds", None)
     if jobs is not None:
         jobs.cancel(client_address(request))
@@ -715,6 +941,7 @@ async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> Practic
         kept=_kept_out(league.kept.players),
         rounds=league.kept.rounds,
         keeper_league=league.kept.keeper_league,
+        pick_seconds=league.pick_seconds,
     )
 
 
@@ -725,30 +952,41 @@ async def practice_league(league_id: SleeperLeagueId, drafts: Drafts) -> Practic
 async def espn_practice_leagues(request: Request, drafts: Drafts) -> list[EspnPracticeLeague]:
     """The ESPN leagues this person's extension sent from league pages, most recent
     first (kept in memory for two weeks)."""
-    leagues = drafts.espn_leagues
-    out: list[EspnPracticeLeague] = []
-    for kept in leagues.leagues(client_address(request)):
-        setup = await drafts.espn_kept(kept)
-        listed = _espn_out(kept, leagues.age(kept))
-        out.append(
-            listed.model_copy(
-                update={
-                    "kept": _kept_out(setup.players),
-                    "rounds": setup.rounds,
-                    "keeper_league": setup.keeper_league,
-                    "kept_teams": [
-                        PracticeTeam(
-                            team_id=str(t.id),
-                            name=(t.display_name or f"Team {t.id}")[:MAX_ESPN_NAME],
-                        )
-                        for t in kept.league.teams
-                        if setup.rounds
-                    ],
-                    "your_team_id": str(kept.team_id),
-                }
-            )
-        )
-    return out
+    leagues = drafts.espn_leagues.leagues(client_address(request))
+    return [await _listed(drafts, kept) for kept in leagues]
+
+
+@router.get(
+    "/last-season", response_model=list[EspnPracticeLeague], dependencies=[restored(Kind.PRACTICE)]
+)
+@not_counted(ON_THE_WAY)
+async def last_season_leagues(request: Request, drafts: Drafts) -> list[EspnPracticeLeague]:
+    """The person's ESPN leagues whose newer read has run out, as their last season ended.
+    Only Practice and Scouting ask for them: they are not this season's leagues."""
+    have = {k.league_id for k in drafts.espn_leagues.leagues(client_address(request))}
+    return [
+        await _listed(drafts, kept) for kept in await last_season.practice_leagues(request, have)
+    ]
+
+
+async def _listed(drafts: PracticeDrafts, kept: KeptLeague) -> EspnPracticeLeague:
+    """A league with the kept players a practice draft of it would start with."""
+    setup = await drafts.espn_kept(kept)
+    return _espn_out(kept, drafts.espn_leagues.age(kept)).model_copy(
+        update={
+            "kept": _kept_out(setup.players),
+            "rounds": setup.rounds,
+            "keeper_league": setup.keeper_league,
+            "kept_teams": [
+                PracticeTeam(
+                    team_id=str(t.id), name=(t.display_name or f"Team {t.id}")[:MAX_ESPN_NAME]
+                )
+                for t in kept.league.teams
+                if setup.rounds
+            ],
+            "your_team_id": str(kept.team_id),
+        }
+    )
 
 
 @router.get("/{draft_id}", response_model=PracticeState)
@@ -926,6 +1164,7 @@ async def espn_practice_snapshot(
         return _espn_out(newer, drafts.espn_leagues.age(newer))
     kept = drafts.espn_leagues.put(client_address(request), league_id, snapshot)
     await keep_copy(request, league_id, Kind.PRACTICE, raw, datetime.now(UTC))
+    await last_season.keep_last_season(request, league_id)
     caller = getattr(request.state, "caller", None)
     if await forget_if_deleted(request.app, caller.account if isinstance(caller, Caller) else None):
         # Deleted while this was sent (issue #226): the snapshot is dropped again.

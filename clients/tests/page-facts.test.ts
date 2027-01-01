@@ -71,6 +71,8 @@ describe("a page's own file", () => {
     ["a field left out", { label: "Byes" }, /byes.page\.json: wrong "report"/],
     ["a wrong value", { ...PLAIN, search: { order: 1 } }, /wrong "search"/],
     ["an unknown field", { ...PLAIN, colour: "red" }, /wrong "colour"/],
+    ["a question to another site", { ...PLAIN, early: ["https://a.example/"] }, /wrong "early"/],
+    ["a question that isn't the server's", { ...PLAIN, early: ["/auth/out"] }, /wrong "early"/],
     ["a section nobody has", { ...PLAIN, menu: { section: "Fun", order: 1 } }, /wrong "menu"/],
     ["a taken place", { ...PLAIN, menu: { section: "Prep", order: 30 } }, /order 30: both/],
   ])("stops the build on %s", (_, facts, says) => {

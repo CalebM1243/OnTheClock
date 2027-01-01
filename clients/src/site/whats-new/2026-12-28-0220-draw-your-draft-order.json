@@ -1,5 +1,6 @@
 {
   "title": "Draw your draft order",
   "text": "Name your teams and draw the order in front of the league, with no account.",
-  "href": "/app/draft-order/"
+  "href": "/app/draft-order/",
+  "adds": true
 }

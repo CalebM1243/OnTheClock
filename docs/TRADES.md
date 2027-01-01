@@ -21,6 +21,71 @@ Trade ideas have their own section below.
 Code: `backend/src/ontheclock/trades/`, routes in `api/trades.py`, page in
 `clients/src/league/TradeAnalyzer.tsx` and `trade-load.ts`.
 
+## Teams
+
+A third view beside "Check a trade" and "Find a trade" (issue #2950): a row for each team,
+yours first, the rest by record (a tie counts as half; points for aren't in this answer), and a
+column for each position, holding the team's place from `GET .../strengths` (one read). "Strong
+at" sorts by a position. A tap opens the team's players beside yours, with "Check a trade with
+them" (nothing else filled in) and "Find a trade", narrowed to the sorted position (`wants`).
+
+It describes and advises nothing: a test on past seasons found no gain in aiming trades at
+another team's needs (`trades/strengths.py`), so it never ranks partners or says who needs
+what. Offered where the ideas are, and in leagues that keep their players until the deadline;
+not in best ball or guillotine leagues, nor on Yahoo. Code: `clients/src/league/TradeTeams.tsx`.
+
+## Closer to even
+
+Under a checked trade that costs one side more than 2 points a week by the shown number, and
+the other side nothing, `POST .../trade-even` (issue #2951) names at most three players the side
+ahead could add: "Closer to even" (yours) or "Ask for more" (theirs). One is named when you are
+then at 0 or better and the other side's loss is at most 2 points a week, or (when you add the
+player) at most half what it was. Never a player on your "Keep these" list, never one who makes
+the side receiving him drop a starter (in its best lineup half the weeks or more), and nothing
+after the deadline. Smallest cost to you first. A tap puts him in the trade and checks it; the
+row's numbers are the check's. At most 20 of the side's quarterbacks, running backs, receivers
+and tight ends are valued, those whose expected points are nearest the gap: that shortlist is a
+guess, not measured. **Closer is not accepted**: we have no data on refusals, so nothing calls a
+trade fair or says anyone will take it. Code: `trades/even.py`, `api/trade_even.py`,
+`clients/src/league/TradeEven.tsx`.
+
+## A half-made trade is kept (#2975)
+
+The page keeps the two teams, the picked players, the view and whether the
+trade was checked in the tab's session storage, one entry per league (the
+newest 10). Coming back to the tab or reloading puts them back, and a checked
+trade is asked again, so the answer is never an old one. A link that names a
+team or a player wins over what was kept. A player who has since changed team
+is taken out, with a line that says so. "Start over" clears the trade and can
+be undone, and signing out forgets it.
+
+## Three teams (#2982, Sleeper only)
+
+"Add a third team" under the two sides opens a third roster; its code is
+fetched then. Each picked player goes to the next team round, and one tap moves
+him to the other one. Every team has to give a player and get one, and what is
+missing is said in words. The answer has a line a team (gives, gets, who it must
+drop, the change in its best lineup), the person's own first, then who gains
+most and who loses. There is no "how often trades like this go that way" line:
+that was measured between two teams only. Sleeper's help says a trade may take
+more than two teams (support.sleeper.com, "How to Trade", read 29 Dec 2026).
+
+`POST /api/v1/sleeper/leagues/{league_id}/trade-three`, with each team and the
+players it gives, each with the team he goes to. Each side is worked out by the
+same function as a side of a two-team trade.
+
+## The answer by itself (#3092)
+
+There is no "Analyze trade" button. Once every side has a player and nothing has
+changed for 700 ms the trade is checked; an idea or a player added with a tap is
+checked at once. While the new answer is worked out the old one stays, dimmed
+and out of reach, with "Checking…". The last ten answers of a visit to the tab
+are kept by their players, so going back to a trade asks nothing. A late answer
+to an earlier question is never shown. After a failure (also "too many tries")
+the page says so and waits for "Check again". An answer that came while picking
+never scrolls the page; a screen reader hears it once, as one sentence. A phone
+folds the finished side's players when the other side is opened.
+
 ## Routes
 
 | Route | What |
@@ -353,9 +418,20 @@ no switch.
 On Sleeper and ESPN redraft leagues the tab also lists up to three trades worth offering
 for your own team (ESPN: [below](#trade-ideas-on-espn-leagues)). One tap on an idea fills in both sides and checks
 them. The analyzer shows points a week, with the total over the weeks left under it, the same
-unit as an idea. Under the answer to a trade your own team gives in, "Next" says where an offer
-you were sent is answered, and has a link to your team page on the site ("Open Sleeper"), the
-offer as one sentence to copy, and "I offered this". Nothing is ever sent.
+unit as an idea. Under the answer to a trade your own team gives in is how to send it
+([below](#sending-the-offer-3177)). Nothing is ever sent.
+
+### Sending the offer (#3177)
+
+"Send it to {team}" lists who you give and get, then three steps for the league's own site,
+a link to it, the offer as one sentence to copy and "I offered this"; "They sent you this?"
+says where an offer is answered. Once the offer is marked, or where no trade can be made
+(deadline passed, trades switched off), the card is "Next" with no steps. The steps say only
+what each site's help pages say (read 30 Dec 2026): support.espn.com 115003850391,
+support.sleeper.com 3188802, help.yahoo.com SLN6125. No page confirms an address that opens a
+trade with a given team, so the link stays the person's own team page. When an ESPN check
+differs from the idea it came from (0.1 a week or more, or the player to drop), one line says
+the idea mixed in our own estimate; neither number, the order of ideas nor the drop changes.
 
 **Method** (`trades/finder.py`). Of every 1-for-1, 2-for-1 and 1-for-2 of quarterbacks,
 running backs, receivers and tight ends between your team and each other team:
@@ -721,12 +797,12 @@ Client only: no number changes, and the first trade idea is the same.
 
 - **A way in.** "Got an offer? Check it" at the top of the Trades tab goes to the analyzer
   (it shows while trades are listed). Your team is already picked on the left, so a
-  one-for-one check is that tap, the other team, two players, "Analyze trade".
+  one-for-one check is that tap, the other team, two players (see "The answer by itself").
 - **Phone (640 px wide or less).** Each team's players show at full height, one line each,
   with no list that scrolls inside the page. "Find a trade for him" / "Find offers for him"
-  shows only under a ticked player. "Analyze trade" stays at the bottom of the screen with
-  what is picked once each side has a player ("You give Hubbard, get Walker III"; with
-  neither side yours: "Team gives X, gets Y"; the bar sticks only from then on). The bar is the last thing in the card, so at
+  shows only under a ticked player. A bar stays at the bottom of the screen with what is
+  picked and its number once each side has a player ("Hubbard for Walker III, +2.3 a
+  week"; with neither side yours the team is named; the bar sticks only from then on). The bar is the last thing in the card, so at
   the end of a list it never covers a player's checkbox. A browser check holds all of this
   at 390 and 360 px, laptop size is as it was.
 - **The result starts with you** when your team is one of the two. "Good for you: about
@@ -741,7 +817,7 @@ Client only: no number changes, and the first trade idea is the same.
 
 ## A trade without a league
 
-`POST /api/v1/trade-check` and the page `/app/trade-check/` check a trade from the names
+`POST /api/v1/trade-check` checks a trade from the names
 alone (`trades/no_league.py`): the league's size, scoring and lineup spots, up to five
 players a side, and if wanted the rest of your team. The numbers are the season's own that
 Trades reads, with the same injury return chances. Nobody says who is a free agent, so it
@@ -769,9 +845,13 @@ your best lineup, worked out as the Trades tab does; it equals that tab's answer
 free players are the same. Both are scaled by `SHOWN_SCALE`. Defensive players and draft
 picks are refused.
 
-## The trade chart
+## Trade values
 
-`GET /api/v1/trade-chart` and the page `/app/trade-chart/` give every quarterback, running
+The page `/app/trade-chart/` (issue #3009) holds both: your two sides, the check's answer
+under them and the chart to browse. `/app/trade-check/` sends visitors there while
+`opens` stands in its `page.json`; delete that line and the old page draws as before.
+
+`GET /api/v1/trade-chart` gives every quarterback, running
 back, receiver and tight end one number, from the values a trade without a league is checked
 with (`trades/chart.py`): his points above the free level over the weeks left, on a scale
 where the best player is 100. The best 150 are listed. It is shown in weeks 1 to 16.
@@ -780,4 +860,7 @@ where the best player is 100. The best 150 are listed. It is shown in weeks 1 to
 scoring in leagues of 8, 10, 12 and 14 teams. Other sizes show no change.
 
 Adding up a side misleads when one side has more players, because a roster spot is used. The
-page says so and shows the trade check's answer beside the totals.
+page says so and shows the trade check's answer beside the totals. A player who isn't on the
+chart (any kicker or defense, or one past the best 150) is said to be left out of the total.
+The chart counts 4-point passing touchdowns and no tight end bonus; the check uses the
+league's rules, and the page says so when they differ.

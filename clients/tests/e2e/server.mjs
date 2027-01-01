@@ -181,6 +181,12 @@ export function standInServer(recorded, options = {}) {
             response.end(JSON.stringify({ rounds: [] }));
             return;
         }
+        if (path.startsWith("/api/v1/mate-notes/")) {
+            // The person's notes on leaguemates (api/mates.py): they have none.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ notes: [], questions: [] }));
+            return;
+        }
         if (path === "/api/v1/rewind") {
             // The seasons ready to replay (api/rewind.py): one, so the menu keeps its link.
             response.writeHead(200, { "content-type": "application/json" });

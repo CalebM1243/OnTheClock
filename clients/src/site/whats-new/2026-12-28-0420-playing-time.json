@@ -1,5 +1,6 @@
 {
   "title": "Who is playing more",
   "text": "Snaps, targets and carries: the last two games against the ones before.",
-  "href": "/app/roles/"
+  "href": "/app/roles/",
+  "adds": true
 }

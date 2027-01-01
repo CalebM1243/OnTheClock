@@ -21,8 +21,18 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { chromium } from "playwright-core";
 
-import { DESKTOP, PHONE, SMALL_PHONE, WAIT, check, pageProblems, serve, lanes } from "./audit.mjs";
-import { answerAll, remember } from "./league-answers.mjs";
+import {
+    CALM,
+    DESKTOP,
+    PHONE,
+    SMALL_PHONE,
+    WAIT,
+    check,
+    pageProblems,
+    serve,
+    lanes,
+} from "./audit.mjs";
+import { answerAll, rememberFirst } from "./league-answers.mjs";
 import { wideButtons } from "./wide-buttons.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
@@ -117,7 +127,7 @@ async function main() {
     // OTC_COLOR_SCHEME=light runs every check with a light device (the default is dark).
     const colorScheme = process.env.OTC_COLOR_SCHEME === "light" ? "light" : "dark";
     const openPage = browser.newPage.bind(browser);
-    browser.newPage = (options = {}) => openPage({ colorScheme, ...options });
+    browser.newPage = (options = {}) => openPage({ colorScheme, ...CALM, ...options });
     try {
         const problems = [];
         let count = 0;
@@ -138,8 +148,8 @@ async function main() {
                     screen.fine,
                     screen.state ?? null,
                 );
+                await rememberFirst(page);
                 await page.goto(`${base}${screen.path}`);
-                await remember(page);
                 await screen.act(page);
                 await page.waitForTimeout(200);
                 lines.push(

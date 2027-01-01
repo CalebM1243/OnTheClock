@@ -1,6 +1,6 @@
 /** Who is it? (issue #2880): the clues, the four squares, the streak, what is shared and
  * a game played with the keyboard. */
-import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { Puzzle, PuzzlePlayer } from "../src/core/api.gen";
@@ -160,6 +160,17 @@ async function guess(name: string): Promise<void> {
 }
 
 describe("the page", () => {
+  it("keeps the keyboard in the box, then takes it to the result", async () => {
+    play();
+    const box = await screen.findByRole("searchbox");
+    fireEvent.input(box, { target: { value: "Wes Sample" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Wes Sample/ }), { detail: 0 });
+    expect(document.activeElement).toBe(box);
+    box.blur();
+    await guess("Mort");
+    await waitFor(() => expect(document.activeElement?.textContent).toBe("Got him in 2 of 6"));
+  });
+
   it("plays a game, keeps it, and copies it without the name", async () => {
     const copied: string[] = [];
     const storage = play(memory(), copied);

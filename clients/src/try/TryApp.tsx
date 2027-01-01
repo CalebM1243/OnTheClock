@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { AccountProbe } from "../site/account-probe";
 import { Brand } from "../site/Brand";
+import { NO_CONNECTION, OUR_SIDE, Problem } from "../site/Problem";
 import { SiteFooter } from "../ui/SiteNav";
 import { Between } from "./Between";
 import type { TryFetch } from "./data";
@@ -49,14 +50,8 @@ function Screen(props: {
   }, [view]);
   if (view.kind === "resting") return <Resting />;
   if (view.kind === "failed") {
-    return (
-      <section class="ots-card" role="alert">
-        <p>That didn't load.</p>
-        <button type="button" class="ot-btn" data-kind="primary" onClick={visit.retry}>
-          Try again
-        </button>
-      </section>
-    );
+    const why = navigator.onLine ? OUR_SIDE : NO_CONNECTION;
+    return <Problem page what="the quick draft" message={why} onRetry={visit.retry} />;
   }
   if (view.kind === "board") {
     return <TurnView board={view.board} heading={heading} onPick={visit.pick} />;

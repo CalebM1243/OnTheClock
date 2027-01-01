@@ -1,5 +1,6 @@
 {
   "title": "Everything on one page",
   "text": "One page lists all Handcuff can do, grouped by what you want to know, with what fits today first.",
-  "href": "/app/all/"
+  "href": "/app/all/",
+  "adds": true
 }

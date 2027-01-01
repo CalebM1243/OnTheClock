@@ -14,5 +14,6 @@
     "group": "Players",
     "line": "How long will a hurt player be out?"
   },
-  "description": "How many weeks fantasy football players missed with a hamstring, knee, ankle and other injuries."
+  "description": "How many weeks fantasy football players missed with a hamstring, knee, ankle and other injuries.",
+  "early": ["{league}/trade-league{user}", "/api/v1/time-out?part=hamstring&position=ALL"]
 }

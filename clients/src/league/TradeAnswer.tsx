@@ -8,15 +8,22 @@ import type { JSX } from "preact";
 import { Tap, withNames } from "../player/Tap";
 import { useEffect, useRef } from "preact/hooks";
 
-import type { StartOut, TradeAnalysisOut, TradeSideOut } from "../core/api.gen";
+import type {
+  StartOut,
+  TradeAnalysisOut,
+  TradeSideOut,
+  TradeIdeaOut,
+  TradePlayerOut,
+} from "../core/api.gen";
 import { listed, unratedWords } from "../core/idp";
 import { ShareTrade } from "../share/ShareTrade";
 import { TeamTap } from "./TeamTap";
 import type { Go } from "./GoLink";
 import { More } from "./More";
 import { NeedsKey } from "./NeedsKey";
-import { Figure, type Tone } from "./TeamRow";
+import { Figure } from "./TeamRow";
 import { signed, type LoadedTrade, type NamedPlayer } from "./trade-load";
+import { confidenceLine, timeWords, toneFor, verdictWords } from "./trade-words";
 import type { OffersState } from "./TradeOffers";
 import { Faces, names, teamNumber } from "./TradePieces";
 import { SendRow } from "./TradeSend";
@@ -24,6 +31,9 @@ import { TheirLoss, theirLoss } from "./TradeTheirLoss";
 
 export function Result(props: {
   readonly result: LoadedTrade;
+  /** A tap asked for this answer: it is brought into view. One that came while picking
+   * never moves the page. */
+  readonly bring?: boolean;
   readonly offers: OffersState;
   /** The person's own team when it is the first side of this trade. */
   readonly mine: string | null;
@@ -31,13 +41,20 @@ export function Result(props: {
   readonly you: string | null;
   /** The league on ESPN or Sleeper, where an offer is made. */
   readonly go: Go;
+  /** No trade can be made any more: no steps for sending one. */
+  readonly closed?: boolean;
+  /** The idea this trade was opened from, if one. */
+  readonly idea?: TradeIdeaOut | null;
   /** Ask for offers for one player; null (or left out) where the league has no ideas. */
   readonly onFind?: ((player: NamedPlayer) => void) | null;
+  /** Shown under the answer in one glance: the players who would bring it closer. */
+  readonly closer?: ((analysis: TradeAnalysisOut, you: string | null) => JSX.Element) | undefined;
 }): JSX.Element {
   const { result } = props;
   // The answer is below the two sides: bring it into view.
   const shown = useRef<HTMLElement>(null);
   useEffect(() => {
+    if (!props.bring) return;
     shown.current?.scrollIntoView?.({ block: "nearest" });
     // The button that asked leaves with the answer: don't let focus fall to the page's top.
     if (document.activeElement === document.body) shown.current?.focus({ preventScroll: true });
@@ -59,7 +76,6 @@ export function Result(props: {
       ref={shown}
       class="ots-card otl-topcard otl-answer"
       aria-labelledby="otl-trade-result"
-      aria-live="polite"
       tabIndex={-1}
     >
       <h2 id="otl-trade-result">{judged ? "What this trade changes" : "Not judged"}</h2>
@@ -76,6 +92,7 @@ export function Result(props: {
           )}
         </p>
       )}
+      {props.closer?.(analysis, you)}
       <div class="otl-halves">
         {analysis.sides.map((side) => (
           <SideView
@@ -100,6 +117,30 @@ export function Result(props: {
   );
 }
 
+const tenth = (n: number): number => Math.round(n * 10) / 10;
+
+const ids = (players: readonly TradePlayerOut[]): string =>
+  players
+    .map((p) => p.playerId)
+    .sort()
+    .join(" ");
+
+/** Why an ESPN check says other than the idea it came from (docs/TRADES.md: ideas count half
+ * ESPN's number and half our estimate, the check ESPN's alone), or null when they agree. */
+export function differsFrom(
+  idea: TradeIdeaOut | null | undefined,
+  analysis: TradeAnalysisOut,
+): string | null {
+  const you = analysis.sides[0];
+  if (idea === null || idea === undefined || you === undefined) return null;
+  const weekly = tenth(you.value / Math.max(analysis.weeksCounted, 1));
+  const gain = Math.abs(weekly - tenth(idea.yourWeekly)) > 0.05;
+  const drop = ids(you.dropped) !== ids(idea.drops);
+  if (!gain && !drop) return null;
+  const mixed = "The idea mixed in our own estimate. This check uses ESPN's numbers alone.";
+  return drop ? `${mixed} You choose who to drop.` : mixed;
+}
+
 /** What to do with the trade: other offers when it asks a lot of the other team, then the
  * way to the league when the person's own team gives in it. */
 function Next(props: {
@@ -109,9 +150,12 @@ function Next(props: {
   readonly you: string | null;
   readonly judged: boolean;
   readonly go: Go;
+  readonly closed?: boolean;
+  readonly idea?: TradeIdeaOut | null;
   readonly onFind?: ((player: NamedPlayer) => void) | null;
 }): JSX.Element {
   const { analysis, you, judged } = props;
+  const why = judged && props.go.platform === "espn" ? differsFrom(props.idea, analysis) : null;
   const first = analysis.sides[0];
   // A trade the other team loses a lot on is not pushed towards the league.
   const costly = judged && theirLoss(analysis, you, EVEN_POINTS) !== null;
@@ -125,11 +169,13 @@ function Next(props: {
           onFind={props.onFind ?? null}
         />
       )}
+      {why !== null && <p class="otl-note">{why}</p>}
       {props.mine !== null && first?.teamId === props.mine && (
         <SendRow
           analysis={analysis}
           offers={props.offers}
           go={props.go}
+          closed={props.closed === true}
           worse={costly || (judged && toneFor(first.value) === "down")}
         />
       )}
@@ -176,31 +222,13 @@ function leftOut(analysis: TradeAnalysisOut) {
   };
 }
 
-function toneFor(value: number): Tone {
-  return Math.abs(value) < EVEN_POINTS ? "flat" : value > 0 ? "up" : "down";
-}
-
-/** The trade in two or three words for the person. */
-export function verdictWords(value: number): string {
-  const tone = toneFor(value);
-  return tone === "flat"
-    ? "About even for you"
-    : tone === "up"
-      ? "Better for you"
-      : "Worse for you";
-}
-
-/** The time a gain covers, said the same way on every page (#1473). */
-function timeWords(weeks: number): string {
-  return weeks === 1 ? "this week" : `next ${weeks} weeks`;
-}
-
 /** A side's change: points a week large, as on a trade idea, and the whole stretch small
  * under it. */
-function Change(props: { readonly total: number; readonly weeks: number }): JSX.Element {
+export function Change(props: { readonly total: number; readonly weeks: number }): JSX.Element {
   const { total, weeks } = props;
   return (
-    <span class="otl-change">
+    // Drawn anew when it changes, so the change is seen.
+    <span class="otl-change" key={total}>
       <Figure tone={toneFor(total)} under="a week">
         {signed(total / Math.max(weeks, 1))}
       </Figure>
@@ -231,26 +259,6 @@ function Verdict(props: {
       <Change total={side.value} weeks={weeksCounted} />
     </div>
   );
-}
-
-/** Below this, real trades went the number's way little more often than a coin. */
-const COIN_FLIP = 0.55;
-
-/** How sure to be: how often real trades like this one went the way the number says. With
- * `you` (the person's team, when it is in the trade) the side ahead is named, so the odds
- * are not read as theirs when both teams gain. */
-export function confidenceLine(analysis: TradeAnalysisOut, you: string | null = null): string {
-  const { confidence } = analysis;
-  const percent = `${Math.round(confidence.rate * 100)}%`;
-  if (confidence.rate < COIN_FLIP) {
-    return `Close to even. Real trades this close went the way the number said only ${percent} of the time: about a coin flip.`;
-  }
-  const ahead = analysis.sides.find((side) => side.teamId === confidence.favoured);
-  if (analysis.sides.some((side) => side.teamId === you)) {
-    const who = you === confidence.favoured ? "you" : (ahead?.label ?? "the other team");
-    return `In past trades this lopsided, the side ahead (here ${who}) came out ahead ${percent} of the time.`;
-  }
-  return `${ahead?.label ?? "One side"} is ahead by ${confidence.gap.toFixed(0)} points on this number, ${timeWords(analysis.weeksCounted)}. In real trades this lopsided, with about as many weeks left and players moving, the side ahead came out ahead ${percent} of the time.`;
 }
 
 function SideView(props: {

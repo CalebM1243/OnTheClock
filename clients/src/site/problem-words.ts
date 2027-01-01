@@ -22,6 +22,11 @@ export function siteWhy(message: unknown): string | undefined {
   return site === undefined ? undefined : `We can't reach ${site} right now.`;
 }
 
+/** Whether these words report a read that failed, not something that went well or a
+ * sign-in that is needed. */
+export const isFailure = (words: string): boolean =>
+  words === NO_CONNECTION || /\(\d{3}\)$/.test(words) || siteWhy(words) !== undefined;
+
 /** Yahoo didn't answer, or doesn't let us read yet: its fault as far as we know, so it is named. */
 export const YAHOO_QUIET = "Yahoo isn't answering right now.";
 export const YAHOO_DOWN = `${YAHOO_QUIET} Try again in a minute.`;

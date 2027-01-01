@@ -1,5 +1,5 @@
-/** How What's new is laid out: this week's best three, the rest of the week by group, and
- * each earlier week for folding away. */
+/** How What's new is laid out: this week's best three, its other new pages
+ * by group, its smaller changes, and each earlier week for folding away. */
 import { daysAgo, GROUPS, groupOf, type Group, type WhatsNew } from "../site/whats-new-list";
 
 export const BEST = 3;
@@ -18,7 +18,10 @@ export interface Earlier {
 
 export interface Weeks {
   readonly best: readonly WhatsNew[];
-  readonly rest: readonly Grouped[];
+  /** The other pages added this week. */
+  readonly pages: readonly Grouped[];
+  /** Changes to pages that were there already, folded away. */
+  readonly smaller: readonly Grouped[];
   readonly earlier: readonly Earlier[];
 }
 
@@ -48,9 +51,12 @@ export function weeksOf(entries: readonly WhatsNew[], now: Date): Weeks {
   }
   const latest = weeks.get(0) ?? [];
   const best = latest.filter((entry) => entry.big === true).slice(0, BEST);
+  const rest = latest.filter((entry) => !best.includes(entry));
+  const isPage = (entry: WhatsNew): boolean => entry.adds === true || entry.big === true;
   return {
     best,
-    rest: grouped(latest.filter((entry) => !best.includes(entry))),
+    pages: grouped(rest.filter(isPage)),
+    smaller: grouped(rest.filter((entry) => !isPage(entry))),
     earlier: [...weeks]
       .filter(([back]) => back > 0)
       .sort(([a], [b]) => a - b)

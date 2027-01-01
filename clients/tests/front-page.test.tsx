@@ -430,7 +430,8 @@ describe("trying a draft without an account", () => {
   it("comes first, sign-in second, when the server offers it", () => {
     page({ ...account, tryDraft: true });
     const [intro] = document.querySelectorAll(".otf-intro");
-    const links = [...(intro?.querySelectorAll("a") ?? [])];
+    // Below the box for a Sleeper name, which has a way in of its own for ESPN.
+    const links = [...(intro?.querySelectorAll("a") ?? [])].filter((a) => !a.closest(".otf-peek"));
     expect(links.map((a) => a.getAttribute("href"))).toEqual([
       "try/",
       "/auth/google/start?next=%2Fapp%2Fleague%2F",

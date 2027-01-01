@@ -139,12 +139,27 @@ const WORDS = {
     "Sign in to see what each round gives",
     "How often a pick paid off, round by round.",
   ],
+  away: [
+    "Set up your draft",
+    "Sign in to see your list",
+    "Made from your plan and your list on the Board.",
+  ],
+  monday: [
+    "Monday mock",
+    "Sign in for your Monday mock",
+    "Your league, drafted once a week with the newest rankings.",
+  ],
   ages: ["How old the best are", "Sign in to see how old the best are", "By position, since 1999."],
   "who-is-it": [
     // No "?": the small cut of the headline font has no such letter.
     "Who is it",
     "Sign in to play today's puzzle",
     "Name a player from his best fantasy season, in six guesses.",
+  ],
+  "past-year": [
+    "Draft a past year",
+    "Sign in to draft an old season",
+    "Pick a year from 2015 to 2025 and see how your team did.",
   ],
   roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
   offenses: [
@@ -209,8 +224,11 @@ type Unlisted =
   | "ages"
   | "rounds"
   | "who-is-it"
+  | "past-year"
   | "touchdowns"
   | "moves"
+  | "away"
+  | "monday"
   | "today"
   | "depth"
   | "picks"
@@ -227,8 +245,11 @@ const UNLISTED: ReadonlySet<GatedPage> = new Set<Unlisted>([
   "rounds",
   "ages",
   "who-is-it",
+  "past-year",
   "touchdowns",
   "moves",
+  "away",
+  "monday",
   "today",
   "depth",
   "picks",
@@ -289,6 +310,8 @@ export function SignInPage(props: {
   readonly current?: string;
   /** What just happened, said above the card ("You're signed out."). */
   readonly note?: string;
+  /** The League page's box for a look without an account. */
+  readonly look?: JSX.Element;
   /** What this browser keeps and can show signed out, under the card. */
   readonly children?: ComponentChildren;
 }): JSX.Element {
@@ -333,7 +356,12 @@ export function SignInPage(props: {
           )}
           <KeyForm bare wrongKey={props.wrongKey} onKey={props.onKey} />
           {/* Not for someone whose sign-in just ran out: they know the app. */}
-          {props.page === "league" && !ended && <SampleFirst />}
+          {props.page === "league" && !ended && (
+            <>
+              {props.look}
+              <SampleFirst />
+            </>
+          )}
           <GatePicture page={props.page} ended={ended} />
         </section>
       )}

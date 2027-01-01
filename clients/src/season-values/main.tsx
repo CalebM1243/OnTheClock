@@ -1,4 +1,5 @@
 /** The steals and busts page: glue between the browser and `SeasonValuesApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { TAP_CSS } from "../player/Tap";
@@ -23,11 +24,7 @@ if (host !== null) {
     TAP_CSS;
   document.head.append(style);
   mountPage(
-    <SeasonValuesApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <SeasonValuesApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

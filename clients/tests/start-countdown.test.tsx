@@ -89,7 +89,7 @@ describe("the Advice tab before the draft", () => {
     const advice = buildView(store(581).state, 7, NOW).advice;
     expect([advice.status, advice.reason]).toEqual([
       "none",
-      "Your advice appears here when the draft starts.",
+      "Your plan appears here once it is ready.",
     ]);
   });
 });

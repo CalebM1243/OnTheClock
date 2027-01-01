@@ -80,6 +80,18 @@ def test_a_week_not_played_yet_is_the_latest(league: FakeSleeperAPI) -> None:
     assert (body["firstWeek"], body["endWeek"]) == (10, 10)
 
 
+def test_after_the_season_every_week_counts(league: FakeSleeperAPI) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "post", "week": 1}
+    with _api() as api:
+        _named(api)
+        body = _get(api)
+        view = _view(api, "fa")  # the read before it must not stop the next page's
+    assert body["source"] == "weeks"
+    assert (body["latestWeek"], body["endWeek"]) == (18, 18)
+    fa = _by_id(body)["fa"]
+    assert (fa["games"], fa["points"]) == (view["season"]["games"], view["season"]["points"])
+
+
 def test_a_game_average_leaves_out_who_played_too_little(league: FakeSleeperAPI) -> None:
     with _api() as api:
         _named(api)
@@ -231,3 +243,31 @@ def test_the_ids_file_is_one_to_one() -> None:
     ids = leaders.sleeper_ids()
     assert len(set(ids.values())) == len(ids) > 500
     assert all(value.isdecimal() for value in ids.values())
+
+
+def test_more_is_sent_only_when_asked(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        _named(api)
+        api.app.state.past_seasons._held = {  # type: ignore[attr-defined]
+            2024: _season(2024, _row("fa", 20))
+        }
+        plain = _get(api)
+        more = _get(api, more=1)
+    assert "moreFrom" not in plain
+    assert all("more" not in p for p in plain["players"])
+    fa = _by_id(more)["fa"]
+    assert more["moreFrom"] == 2024
+    # His 80 catches with no other Chiefs target in the rows: all of the club's none.
+    assert (fa["catches"], fa["more"]["targetShare"], fa["more"]["drops"]) == (80, None, None)
+    assert fa["more"]["few"] == ["targets", "carries", "passes"]
+
+
+def test_a_past_season_has_rates_and_no_shares(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        _named(api)
+        api.app.state.past_seasons._held = {  # type: ignore[attr-defined]
+            2024: _season(2024, _row("fa", 20, rec_tgt=40, rec_yd=300, rec_drop=2))
+        }
+        body = _get(api, season=2024, more=1)
+    more = _by_id(body)["fa"]["more"]
+    assert (more["yardsTarget"], more["drops"], more["targetShare"]) == (7.5, 2, None)

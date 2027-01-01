@@ -106,7 +106,9 @@ function Lead(props: {
       : "No team has lost points to injuries yet.";
   return (
     <section class="ots-card otl-wide otij" aria-labelledby="otij-title">
-      <h2 id="otij-title">Injury luck</h2>
+      <h2 id="otij-title" data-page-heading>
+        Injury luck
+      </h2>
       {shown === undefined || nobody ? (
         <>
           <p>{none}</p>

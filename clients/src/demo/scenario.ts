@@ -528,12 +528,10 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
       following === null
         ? null
         : Math.min(1, chanceThere(player.adp, following) / Math.max(pHere, 0.001));
-    // Waiting costs little for a player who will still be there.
     const score = Math.round(teamValue * (1 + 0.35 * (1 - (stays ?? 0))) * 10) / 10;
     return { player, starts, teamValue, pHere, stays, score };
   });
-  scored.sort((a, b) => b.score - a.score);
-  const top = scored[0]?.score ?? 0;
+  const top = scored.sort((a, b) => b.score - a.score)[0]?.score ?? 0;
   const options_: Option[] = scored.slice(0, 30).map((entry, index) => ({
     playerId: entry.player.id,
     name: entry.player.name,
@@ -567,6 +565,7 @@ export function demoAdvice(options: DemoOptions): ServedAdvice {
       onTheClock,
       pickNo: next,
       ...followedBy(following),
+      waiting: null,
       oddsEngineVersion: options.version ?? picksMade,
       replacement: REPLACEMENT,
       waiver: REPLACEMENT,

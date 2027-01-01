@@ -3,11 +3,12 @@
  * then the league's power ranking, each team opening to its lineup slot by slot and
  * the market's view of its picks. Everything is text from `core/report-view.ts`.
  */
-import type { FunctionComponent, JSX } from "preact";
+import { createContext, type FunctionComponent, type JSX } from "preact";
 import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import type { OwnGrade } from "../core/grade-card";
 import type { ReportPick, ReportSlotRow, ReportTeamRow, ReportView } from "../core/report-view";
+import { SpentBar } from "./AuctionFloor";
 import { Empty, Notes } from "./common";
 import { byeOf } from "../core/byes";
 import { LeftOver } from "./LeftOver";
@@ -15,7 +16,12 @@ import { ByesContext, Face, TeamPlayersContext } from "./MyTeam";
 import { PlayerPic } from "./PlayerPic";
 import { StealsReaches } from "./StealsReaches";
 import { YourPicks } from "./YourPicks";
+import { PicksCredit } from "../site/PicksCredit";
 import { Pos } from "./words";
+
+/** What a page adds under the person's own team (the website's "Did we call it?"); the
+ * extension adds nothing. */
+export const ReportExtraContext = createContext<JSX.Element | null>(null);
 
 function Grade({ row, big }: { readonly row: ReportTeamRow; readonly big?: boolean }) {
   return (
@@ -282,6 +288,7 @@ function MyTeam(props: {
           <OnlySeason season={report.onlySeason} />
         </div>
       </div>
+      <SpentBar money={report.spent ?? null} />
       <Details row={row} counts={report} />
       <Actions own={report.gradeCard} teamPage={props.teamPage} />
     </section>
@@ -406,10 +413,12 @@ export function ReportTab(props: {
         ) : (
           <OnlySeason season={report.onlySeason} />
         )}
+        {useContext(ReportExtraContext)}
         <YourPicks reportKey={report.key} />
         <NobodyTook report={report} />
         <League report={report} />
       </div>
+      <PicksCredit from={report.picksFrom} class="otc-report-line" />
       <Notes notes={report.notes} />
       <How how={report.how} />
     </div>

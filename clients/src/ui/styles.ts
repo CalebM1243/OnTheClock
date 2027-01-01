@@ -178,7 +178,7 @@ export const PANEL_CSS = `
 .otc-spinner[data-size="small"] { width: 14px; height: 14px; border-width: 2px; flex-shrink: 0; }
 .otc-spinner { width: 24px; height: 24px; border-radius: 50%; border: 2.5px solid var(--line); border-top-color: var(--accent); animation: otc-spin 0.9s linear infinite; }
 @keyframes otc-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .otc-spinner { animation-duration: 4s; } .otc-clock { transition: none; } .otc-clock[data-mode="mine"] { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .otc-spinner { animation-duration: 4s; } .otc-block-time i, .otc-can-bar i { transition: none; } .otc-clock { transition: none; } .otc-clock[data-mode="mine"] { animation: none; } }
 
 .otc-label { font-size: calc(13 * var(--otc-u)); font-weight: 600; color: var(--muted); }
 /* The one answer: the lead card, lit from the left the way the season pages light theirs. */
@@ -255,6 +255,7 @@ export const PANEL_CSS = `
 .otc-card-lead[data-working="true"] :is(.otc-lead-band, .otc-level, .otc-tossup, .otc-early, .otc-reasons-row, .otc-why) { visibility: hidden; }
 .otc-card-lead .otc-best-main { position: relative; }
 .otc-card-lead .otc-sofar { position: absolute; right: 0; top: 0; }
+.otc-next-held { min-height: 44px; }
 .otc-reasons-row { display: flex; align-items: flex-end; gap: 8px; }
 .otc-reasons-row > ul { flex: 1 1 auto; min-width: 0; }
 .otc-reasons-why { flex-shrink: 0; height: 44px; min-width: 44px; margin-block: -4px; padding: 0 2px 0 10px; border: 0; border-radius: 10px; background: none; color: var(--accent-text); font-size: calc(13 * var(--otc-u)); font-weight: 700; cursor: pointer; }
@@ -267,14 +268,19 @@ export const PANEL_CSS = `
 @media (max-width: 600px) {
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul { gap: 0; min-height: 2.7em; max-height: 2.7em; overflow: hidden; flex-wrap: wrap; }
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul > li { width: 100%; }
+  /* "Why" stands on the first reason's line (20 px of its 44). */
+  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] { align-items: flex-start; }
+  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > .otc-reasons-why { margin-block: -12px; }
+  .otc-table[data-turn="true"] .otc-role-rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .otc-card-lead[data-turn="true"][data-was="true"] .otc-reasons-row[data-open="false"] > ul { min-height: 1.35em; max-height: 1.35em; }
-  .otc-card-lead[data-turn="true"] .otc-was { margin-top: -8px; line-height: 20px; }
+  .otc-card-lead[data-turn="true"] .otc-was { margin-top: -2px; line-height: 20px; }
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] ~ .otc-why { display: none; }
   .otc-card-lead[data-turn="true"] { --otc-name: calc(28 * var(--otc-u)); --otc-face: 52px; --otc-key: calc(28 * var(--otc-u)); }
   .otc-table[data-turn="true"] .otc-head-short { display: inline; }
   .otc-table[data-turn="true"] .otc-head-full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .otc-table[data-cols="options"][data-turn="true"] .otc-row-head { white-space: nowrap; }
+  .otc-table[data-cols^="options"][data-turn="true"] .otc-row-head { white-space: nowrap; }
   .otc-table[data-cols="options"][data-turn="true"] :is(.otc-row, .otc-row-head) { grid-template-columns: minmax(0, 1fr) calc(24px + 28 * var(--otc-u)) calc(24px + 28 * var(--otc-u)); }
+  .otc-table[data-cols="options-plain"][data-turn="true"] :is(.otc-row, .otc-row-head) { grid-template-columns: minmax(0, 1fr) calc(24px + 28 * var(--otc-u)); }
   .otc-notice[data-turn="true"] { margin-top: 8px; padding-block: 10px; }
   .otc-notice[data-turn="true"] .otc-notice-short { display: inline; flex: 1 1 12em; min-width: 0; }
   .otc-notice[data-turn="true"] .otc-notice-words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; flex: none; }
@@ -294,7 +300,8 @@ export const PANEL_CSS = `
 @media (max-width: 360px) { .otc-best { flex-wrap: wrap; row-gap: 8px; } .otc-best-main { flex: 1 1 calc(400 * var(--otc-u) - 280px); } .otc-best-value { flex: 1 0 100%; flex-direction: row; align-items: baseline; gap: 8px; } .otc-best-name { font-size: min(var(--otc-name, calc(24 * var(--otc-u))), calc(28 * var(--otc-u))); } }
 .otc-reasons { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: calc(15 * var(--otc-u)); line-height: 1.35; color: var(--text); }
 .otc-reasons li { text-wrap: balance; }
-.otc-reasons li { display: flex; gap: 10px; overflow-wrap: anywhere; }
+/* Positioned, so the list cuts off a held-back reason's unseen words with the rest of it. */
+.otc-reasons li { position: relative; display: flex; gap: 10px; overflow-wrap: anywhere; }
 .otc-reason-stop, .otc-reasons li[data-lead] .otc-reason-rest { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .otc-reasons li + li[data-lead] { order: 1; min-height: 3em; }
 .otc-reasons li[data-lead] .otc-reason-stop { position: static; width: auto; height: auto; clip-path: none; }
@@ -345,11 +352,9 @@ export const PANEL_CSS = `
 .otc-money[data-bargain="true"] { color: var(--good); }
 .otc-row[data-letgo="true"] .otc-player-name, .otc-row[data-letgo="true"] .otc-money { color: var(--faint); }
 .otc-row[data-letgo="true"] .op-pic { opacity: 0.6; }
-.otc-budget { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; }
-.otc-budget div { display: flex; flex-direction: column; gap: 4px; }
-.otc-budget b { font-weight: 700; font-size: calc(24 * var(--otc-u)); line-height: 1; color: var(--text); }
-.otc-budget div + div b { color: var(--soft); }
-.otc-budget span { font-size: calc(13 * var(--otc-u)); line-height: 1.3; color: var(--muted); }
+.otc-most { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: calc(15 * var(--otc-u)); color: var(--soft); }
+.otc-money-card .otc-heat { text-wrap: pretty; }
+.otc-most b { font-weight: 700; font-size: calc(24 * var(--otc-u)); line-height: 1; color: var(--text); }
 .otc-money-card { background: var(--raised); }
 .otc-heat { margin: 0; font-size: calc(13 * var(--otc-u)); color: var(--soft); }
 .otc-dynasty { box-shadow: var(--card-shadow, none); display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; border-radius: 14px; background: var(--raised); }
@@ -372,6 +377,35 @@ export const PANEL_CSS = `
 .otc-block[data-verdict="letGo"] .otc-block-verdict b { color: var(--soft); }
 .otc-block[data-verdict="lead"] .otc-block-verdict b { color: var(--good); }
 .otc-block-verdict span { font-size: calc(15 * var(--otc-u)); color: var(--soft); overflow-wrap: anywhere; text-wrap: balance; }
+/* The high bid is what changes while everyone bids: a number to read at a glance. */
+.otc-high { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; min-width: 0; margin-top: 4px; font-size: calc(15 * var(--otc-u)); line-height: 1.2; color: var(--soft); overflow-wrap: anywhere; }
+.otc-high b { font-size: calc(24 * var(--otc-u)); font-weight: 700; line-height: 1; color: var(--text); }
+.otc-high-by { display: inline-block; min-width: 0; }
+.otc-high[data-mine="true"] :is(b, .otc-high-by) { color: var(--good); }
+.otc-block-time { flex: none; height: 3px; margin-top: -4px; border-radius: 2px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
+.otc-block-time i { display: block; height: 100%; border-radius: inherit; background: var(--soft); transform: scaleX(var(--left)); transform-origin: 0 50%; transition: transform 1s linear; }
+.otc-block-time[data-low="true"] i { background: var(--low); }
+/* A sale has the block card's place and shape, so the list under it stays where it is. */
+.otc-sold { background: linear-gradient(160deg, color-mix(in srgb, var(--pick) 22%, var(--raised)), var(--raised) 60%); }
+.otc-sold[data-verdict="won"] { background: color-mix(in srgb, var(--good) 18%, var(--raised)); box-shadow: inset 0 0 0 2px var(--good); }
+.otc-sold[data-verdict="won"] :is(.otc-label, .otc-block-verdict b) { color: var(--good); }
+.otc-spent { display: flex; flex-direction: column; gap: 8px; font-size: calc(13 * var(--otc-u)); color: var(--soft); }
+.otc-spent-title { font-size: calc(15 * var(--otc-u)); color: var(--text); }
+.otc-spent-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; }
+.otc-spent-bar i { flex: 0 1 0; min-width: 3px; background: currentColor; }
+.otc-spent-bar i[data-left] { background: var(--line-soft); }
+.otc-spent ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+/* What each team has left, its bar beside the richest team's; those who can't go over the
+   high bid step back. */
+.otc-left { flex: none; margin-left: auto; font-size: calc(19 * var(--otc-u)); font-weight: 700; line-height: 1.1; color: var(--text); }
+.otc-can { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 10px; font-size: calc(13 * var(--otc-u)); line-height: 1.3; color: var(--muted); }
+.otc-can-bar { flex: 1 1 0; min-width: 24px; height: 4px; border-radius: 2px; background: var(--line-soft); overflow: hidden; }
+.otc-can-bar i { display: block; height: 100%; border-radius: inherit; background: var(--faint); transform: scaleX(var(--left)); transform-origin: 0 50%; transition: transform 300ms ease-out; }
+.otc-can-words { flex: 0 0 auto; min-width: 8.4em; }
+[data-standing="in"] > * > .otc-can .otc-can-bar i, [data-standing="in"] > .otc-can .otc-can-bar i { background: var(--soft); }
+[data-standing="high"] .otc-can-bar i { background: var(--accent-mark); }
+[data-standing="high"] .otc-can-words { font-weight: 650; color: var(--accent-text); }
+[data-standing="out"] :is(.otc-left, .otc-turn-name, .otc-opp-name) { color: var(--muted); font-weight: 600; }
 .otc-nominate { display: flex; flex-direction: column; gap: 4px; padding: 0 4px; }
 .otc-nominate h3 { margin: 0; font-size: calc(20 * var(--otc-u)); font-weight: 700; line-height: 1.15; }
 .otc-nominate p { margin: 0 0 8px; font-size: calc(13 * var(--otc-u)); line-height: 1.35; color: var(--muted); }
@@ -441,6 +475,36 @@ ${STAR_CSS}
 .otc-going-one { white-space: nowrap; }
 .otc-going-one b { font-weight: 700; color: var(--soft); }
 .otc-going-one[data-chosen="true"], .otc-going-one[data-chosen="true"] b { color: var(--text); font-weight: 700; }
+.otc-wait { margin: 10px 4px 2px; font-size: calc(13 * var(--otc-u)); line-height: 1.4; }
+.otc-wait-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; margin: 0; color: var(--muted); }
+.otc-wait-head b { color: var(--text); }
+.otc-wait-most { font-style: normal; }
+.otc-wait ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.otc-wait-row { display: grid; grid-template-columns: 2.6em minmax(0, 1fr) auto 3em; align-items: center; gap: 0 8px; width: 100%; min-height: 44px; padding: 4px 6px; border: 0; border-radius: var(--ot-radius-sm); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.otc-wait-row[aria-pressed="true"] { background: var(--ot-raised); }
+.otc-wait-row[data-full] { opacity: 0.6; }
+.otc-wait-row:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+.otc-wait-pos { font-weight: 700; }
+.otc-wait-bars { display: flex; flex-direction: column; gap: 3px; }
+.otc-wait-bars span { display: block; height: 5px; border-radius: var(--ot-radius-sm); background: var(--muted); }
+.otc-wait-bars span + span { background: var(--link); }
+.otc-wait-num { color: var(--muted); white-space: nowrap; }
+.otc-wait-drop { text-align: right; }
+.otc-wait-row small { grid-column: 2 / -1; color: var(--muted); }
+.otc-wait-row small:empty { display: none; }
+.otc-wait-note, .otc-waitline { margin: 4px 0 0; color: var(--muted); }
+.otc-waitline { padding: 0 var(--ot-space-3) var(--ot-space-2); font-size: calc(13 * var(--otc-u)); }
+/* A phone starts with one row: each position and its drop, so the players stay on screen. */
+@media (max-width: 600px) {
+.otc-wait { margin-top: 0; gap: 0; }
+.otc-wait-show { align-self: flex-end; margin-block: 0; }
+.otc-wait[data-open="false"] { flex-direction: row; align-items: center; }
+.otc-wait[data-open="false"] .otc-wait-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.otc-wait[data-open="false"] ul { display: flex; flex: 1; min-width: 0; gap: 4px; margin: 0; overflow-x: auto; scrollbar-width: none; }
+.otc-wait[data-open="false"] li { flex: 1 0 auto; }
+.otc-wait[data-open="false"] .otc-wait-row { display: flex; justify-content: center; gap: 4px; }
+.otc-wait[data-open="false"] :is(.otc-wait-bars, .otc-wait-num, .otc-wait-row small, .otc-wait-note) { display: none; }
+}
 .otc-find-mine { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-right: 6px; }
 .otc-find-mine[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .otc-find-mine svg { width: 14px; height: 14px; fill: none; }
@@ -575,6 +639,7 @@ button.otc-foot:focus-visible { outline: 2px solid var(--link); outline-offset: 
 .otc-sheet-player { min-width: 0; overflow-wrap: anywhere; font-weight: 600; line-height: 1.25; }
 .otc-sheet-row[data-open="true"] .otc-sheet-player { font-weight: 500; }
 .otc-sheet-pos { color: var(--muted); font-weight: 500; font-size: calc(13 * var(--otc-u)); }
+.otc-sheet-bye { white-space: nowrap; }
 .otc-sheet-pick { font-size: calc(13 * var(--otc-u)); color: var(--muted); }
 .otc-sheet-bench { margin: 0; font-size: calc(13 * var(--otc-u)); color: var(--muted); display: flex; gap: 8px; }
 .otc-sheet-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--line-soft); font-size: calc(13 * var(--otc-u)); color: var(--muted); overflow-wrap: anywhere; }

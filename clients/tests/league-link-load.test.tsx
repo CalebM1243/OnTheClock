@@ -1,12 +1,15 @@
 /** Issue #1008: opening an alert's link asks for each thing once. */
 import { cleanup, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { TextStore } from "../src/dashboard/remembered";
 import { pageLinks } from "../src/league/deep-link";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, loadEspnLeagues, type LeagueFetch } from "../src/league/load";
 import { browserTabHistory } from "../src/league/tab-history";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 

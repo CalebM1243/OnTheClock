@@ -96,6 +96,15 @@ def test_outside_the_season_it_shows_the_last_one(
     assert (body["season"], body["week"], body["soFar"]) == (season, 18, False)
 
 
+def test_after_the_season_its_totals_hold_every_week(league: FakeSleeperAPI) -> None:
+    league.responses["/state/nfl"] = {"season": "2026", "season_type": "post", "week": 1}
+    with _api() as api:
+        body = _league(api, week=0)
+        view = _view(api, "fa")
+    assert (body["unread"], body["latest"]) == (False, 18)
+    assert _points(body)["fa"] == view["season"]["points"]
+
+
 def test_a_stranger_to_the_league_is_told_so(league: FakeSleeperAPI) -> None:
     with _api() as api:
         _get(api, f"{ROUTE}/week-leaders", status=404, user="nobody_here")

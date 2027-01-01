@@ -219,8 +219,10 @@ function Bye({ week, dot }: { readonly week: number | null; readonly dot: boolea
   return (
     <span class="otc-sheet-pos">
       {dot ? " · " : null}
-      <span aria-hidden="true">Bye {week}</span>
-      <span class="otc-sr">bye week {week}</span>
+      <span class="otc-sheet-bye">
+        <span aria-hidden="true">Bye {week}</span>
+        <span class="otc-sr">bye week {week}</span>
+      </span>
     </span>
   );
 }

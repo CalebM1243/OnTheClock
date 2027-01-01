@@ -1,6 +1,6 @@
 import { addLeague, backable, openTab, startOn } from "./more-tabs";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { TextStore } from "../src/dashboard/remembered";
 import { pageLinks } from "../src/league/deep-link";
@@ -13,6 +13,9 @@ import {
   SLEEPER_DOWN,
 } from "../src/league/load";
 import { browserTabHistory } from "../src/league/tab-history";
+import { leagueCode } from "./league-code";
+
+beforeAll(leagueCode);
 
 afterEach(cleanup);
 

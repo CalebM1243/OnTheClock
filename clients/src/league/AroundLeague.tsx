@@ -40,8 +40,7 @@ export const AROUND_CSS = `
 .otl-panel .otl-gameside[data-lost="true"] .otl-team-name { color: var(--ot-muted); font-weight: 500; }
 .otl-panel .otl-gameside[data-forecast="true"] > .otl-fig-num { color: var(--ot-muted); }
 .ots-frame .otl-seelineups { min-height: 44px; margin: -12px 0 -12px auto; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
-/* The whole panel is the button's touch area. */
-.ots-frame .otl-seelineups::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); }
+/* The whole panel is the button's touch area (site/base.ts, ot-cover). */
 .ots-frame .otl-games > li:hover { border-color: var(--ot-link); }
 .otl-games + .otl-note { margin-top: var(--ot-space-4); }
 @media (min-width: 700px) { .otl-otherscores .otl-games { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -140,7 +139,7 @@ function Game(props: {
         {both !== null && (
           <button
             type="button"
-            class="otl-seelineups"
+            class="otl-seelineups ot-cover"
             data-both-lineups={team ?? undefined}
             aria-label={`See lineups: ${game.first.name} and ${game.second.name}`}
             onClick={() => both.open(team)}

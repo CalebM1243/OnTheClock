@@ -179,3 +179,29 @@ def test_a_recap_says_the_record_that_fell() -> None:
     games = [Game(2025, 1, 1, 2, 100.0, 90.0), Game(2025, 2, 1, 2, 130.0, 80.0)]
     assert fallen(games, 2025, 2)[0] == ("most_week", 1, 130.0)
     assert WORDS["most_week"](130.0) == "scored 130.00, the most in a week"
+
+
+class LateStart(Seasons):
+    """One season that began in week 2; Sleeper scored week 1 anyway."""
+
+    async def get_raw(self, path: str) -> Any:
+        parts = path.strip("/").split("/")
+        if len(parts) == 2:
+            return {
+                "season": "2025",
+                "status": "complete",
+                "previous_league_id": None,
+                "settings": {"last_scored_leg": 2, "start_week": 2},
+            }
+        if parts[-2] == "matchups":
+            top = 200.0 if parts[-1] == "1" else 100.0
+            return [
+                {"roster_id": 1, "matchup_id": 1, "points": top},
+                {"roster_id": 2, "matchup_id": 1, "points": 90.0},
+            ]
+        return await super().get_raw(path)
+
+
+async def test_weeks_before_the_league_began_hold_no_record() -> None:
+    found = await read_games(cast(SleeperClient, LateStart()), "2")
+    assert [(g.week, g.points_a) for g in found.games] == [(2, 100.0)]

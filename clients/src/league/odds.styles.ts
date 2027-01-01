@@ -52,6 +52,10 @@ export const ODDS_CSS = `
 /* Large text: the record beside the name would squeeze it, so it goes under. */
 .otl-picks-table { container-type: inline-size; }
 @container (max-width: 12em) { .otl-picks-table li .otl-team-words { grid-column: 3 / -1; } .otl-picks-table li .otl-fig-num { grid-column: 4; grid-row: 2; } }
+/* Once the playoffs are on there is nothing ahead to show: the chart and the list take the two
+ * columns themselves. */
+.otl-odds-ahead:empty { display: none; }
+.otl-odds-ahead:empty + .otl-odds-chart { display: contents; }
 .otl-legend { display: flex; flex-direction: column; }
 .ots-frame .otl-legend button { display: flex; align-items: center; gap: var(--ot-space-3); width: calc(100% + 2 * var(--ot-space-2)); min-height: 48px; padding: var(--ot-space-2); margin: 0 calc(-1 * var(--ot-space-2)); box-sizing: border-box; border: 0; border-radius: var(--ot-radius-md); background: transparent; color: var(--ot-text); font: inherit; text-align: left; white-space: normal; cursor: pointer; }
 .ots-frame .otl-legend button:hover { background: var(--ot-raised); }

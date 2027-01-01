@@ -33,7 +33,7 @@ import logging
 import threading
 import time
 from collections import OrderedDict
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -46,14 +46,15 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport
 from ontheclock.prediction.simulate import SimulationStopped
-from ontheclock.recommend.limits import room_left
+from ontheclock.recommend.limits import has_a_use, room_left
 from ontheclock.recommend.live import advise_draft, open_levels
-from ontheclock.recommend.picks import AdviceSettings, Option
+from ontheclock.recommend.picks import AdviceSettings, LaterPlayer, LaterTurn, NextPicks, Option
 from ontheclock.recommend.taken import found_by_name, gone_keys
 from ontheclock.valuation.findings import Finding
-from ontheclock.valuation.value import Baseline, adjust
+from ontheclock.valuation.value import Adjusted, Baseline, adjust
 
 if TYPE_CHECKING:
+    from ontheclock.recommend.planner import PlanInputs, Ranking
     from ontheclock.sessions.advice import ServedAdvice
     from ontheclock.sessions.hub import DraftSession
     from ontheclock.sessions.predictions import PlanningBasis
@@ -151,6 +152,8 @@ class Plan:
     """(player key, season points behind the pick), the pick first."""
     extras: dict[str, Option]
     """Options of the planner's that today's advice doesn't list."""
+    next_picks: tuple[NextPicks, ...] = ()
+    """For the pick and each option level with it: whom we would probably get next."""
 
 
 def reordered(served: ServedAdvice, plan: Plan) -> ServedAdvice:
@@ -174,7 +177,13 @@ def reordered(served: ServedAdvice, plan: Plan) -> ServedAdvice:
             continue
         lowest = min(lowest, option.score)
         options.append(option.model_copy(update={"score": lowest, "behind_best": None}))
-    ranked = advice.model_copy(update={"options": tuple(options), "ordered_by": "planner"})
+    ranked = advice.model_copy(
+        update={
+            "options": tuple(options),
+            "ordered_by": "planner",
+            "next_picks": tuple(one for one in plan.next_picks if one.player_id in first),
+        }
+    )
     return served.model_copy(update={"advice": served.advice.model_copy(update={"advice": ranked})})
 
 
@@ -194,17 +203,54 @@ class PlanRequest:
     served: ServedAdvice
 
 
-def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
-    """On the planner's thread. Raises :class:`~ontheclock.recommend.planner.PlanStopped`
-    or :class:`SimulationStopped` once ``stop`` says so."""
-    from ontheclock.recommend import planner  # numba: only where a plan is made
+def _next_picks(
+    inputs: PlanInputs,
+    ranking: Ranking,
+    order: Sequence[tuple[str, float]],
+    known: Mapping[str, Adjusted],
+) -> tuple[NextPicks, ...]:
+    """The next turns after the pick and after each option level with it."""
+    from ontheclock.recommend import planner
 
-    engine, manager_id = request.engine, request.manager_id
+    index = {key: n for n, key in enumerate(inputs.board_ids)}
+
+    def player(n: int, times: int) -> LaterPlayer:
+        key = inputs.board_ids[n]
+        his = known[key].baseline
+        return LaterPlayer(player_id=key, name=his.name, nfl_team=his.nfl_team, times=times)
+
+    out: list[NextPicks] = []
+    for key, behind in order:
+        if behind > planner.NEAR:
+            continue
+        turns = tuple(
+            LaterTurn(
+                pick_no=turn.pick_no,
+                runs=turn.runs,
+                position=turn.position,
+                times=turn.times,
+                players=tuple(player(n, times) for n, times in turn.players),
+            )
+            for turn in planner.next_turns(inputs, ranking, index[key])
+        )
+        if turns:
+            out.append(NextPicks(player_id=key, turns=turns))
+    return tuple(out)
+
+
+def board_inputs(
+    engine: DraftEngine,
+    manager_id: str,
+    baselines: Sequence[Baseline],
+    findings: Sequence[Finding],
+    report: AvailabilityReport | None,
+) -> tuple[PlanInputs, dict[str, Adjusted]]:
+    """What the planner plays ``manager_id``'s next pick from, the simulated room apart,
+    and the players still there by key."""
+    from ontheclock.recommend import planner
+
     context = engine.context
-    if stop():
-        raise planner.PlanStopped
-    baselines = request.baselines()
-    everyone, _ = adjust(baselines, request.findings, None)
+    everyone, _ = adjust(baselines, findings, None)
     taken_keys = gone_keys(engine, everyone)
     snapshot = engine.snapshot()
     me = next(team for team in snapshot.teams if team.manager_id == manager_id)
@@ -228,8 +274,24 @@ def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
         available=[(key, one.baseline.position, one.points) for key, one in available.items()],
         mine=list(mine.values()),
         picks=[p.pick_no for p in engine.remaining_picks() if p.manager_id == manager_id],
-        room=room_left(snapshot.teams, me, context.roster.position_limits, request.report),
+        room=room_left(snapshot.teams, me, context.roster.position_limits, report),
         waiver=levels.waiver,
+    )
+    return inputs, available
+
+
+def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
+    """On the planner's thread. Raises :class:`~ontheclock.recommend.planner.PlanStopped`
+    or :class:`SimulationStopped` once ``stop`` says so."""
+    from ontheclock.recommend import planner  # numba: only where a plan is made
+
+    engine, manager_id = request.engine, request.manager_id
+    context = engine.context
+    if stop():
+        raise planner.PlanStopped
+    baselines = request.baselines()
+    inputs, available = board_inputs(
+        engine, manager_id, baselines, request.findings, request.report
     )
     basis = request.basis
     predictor = basis.predictor_for(context)
@@ -256,8 +318,11 @@ def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
         score = float(ranking.scores[n])
         if score <= -1e8:
             continue
+        key = inputs.board_ids[int(ranking.options[n])]
+        if not has_a_use(available[key].baseline.position, context.roster.slots):
+            continue
         behind = 0.0 if not order else max(0.0, ranking.best_played - score)
-        order.append((inputs.board_ids[int(ranking.options[n])], behind))
+        order.append((key, behind))
     listed = {option.player_id for option in request.served.advice.advice.options}
     missing = {key for key, _ in order} - listed
     extras: dict[str, Option] = {}
@@ -272,7 +337,7 @@ def make_plan(request: PlanRequest, stop: Callable[[], bool]) -> Plan:
             also=missing,
         )
         extras = {o.player_id: o for o in again.advice.options if o.player_id in missing}
-    return Plan(tuple(order), extras)
+    return Plan(tuple(order), extras, _next_picks(inputs, ranking, order, available))
 
 
 @dataclass(eq=False)

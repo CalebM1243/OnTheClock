@@ -1,4 +1,5 @@
 /** The preseason page: glue between the browser and `PreseasonApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { TAP_CSS } from "../player/Tap";
@@ -16,11 +17,7 @@ if (host !== null) {
     DASHBOARD_CSS + LEAGUE_CSS + CLUB_LOGO_CSS + PRESEASON_CSS + CLUB_LINK_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
-    <PreseasonApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <PreseasonApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

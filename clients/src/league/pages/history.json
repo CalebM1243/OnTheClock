@@ -17,5 +17,7 @@
   "linked": true,
   "on": "all",
   "what": "league history",
-  "before": "This page will list your league's champions and all-time records."
+  "before": "This page will list your league's champions and all-time records.",
+  "early": ["{league}/history{user}"],
+  "related": ["records", "rivalries", "/app/yearbook/"]
 }

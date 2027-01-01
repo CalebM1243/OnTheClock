@@ -66,6 +66,7 @@ YAHOO_LEAGUES: Final = "yahoo_leagues"
 RECAP_LINK: Final = "recap_link"
 GRADE_DRAFT: Final = "grade_draft"
 SITE_AVERAGE_PICKS: Final = "site_average_picks"
+HEADLINES: Final = "headlines"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -143,6 +144,13 @@ FEATURES: Final[dict[str, Feature]] = {
             "which may be shown to anyone.",
             widest="all",
             default="owner",
+        ),
+        Feature(
+            HEADLINES,
+            "News headlines about players, each opening the story on its own site, found in "
+            "the GDELT Article List (#3107). Off: the list isn't read either.",
+            widest="all",
+            default="all",
         ),
         Feature(
             GRADE_DRAFT,

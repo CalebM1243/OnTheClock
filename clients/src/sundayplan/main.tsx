@@ -1,4 +1,5 @@
 /** The "Your Sunday" page: glue between the browser and `SundayPlanApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { TAP_CSS } from "../player/Tap";
 import { mountPage } from "../site/Guard";
@@ -19,7 +20,7 @@ if (host !== null) {
     <SundayPlanApp
       serverUrl={location.origin}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
       now={() => Date.now()}
     />,
     host,

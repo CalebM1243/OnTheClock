@@ -1,6 +1,8 @@
 /** Styles of the Waivers tab's "Look up a player" card (FindPlayer.tsx). The field is at least
  * 16 px so an iPhone doesn't zoom in on it. */
-export const FIND_CSS = `
+import { LAST_GAMES_CSS } from "../player/last-games.styles";
+import { FREE_MEETS_CSS, MEETS_CSS } from "./meets.styles";
+export const FIND_CSS = `${LAST_GAMES_CSS}${MEETS_CSS}${FREE_MEETS_CSS}
 /* One column: a card with a form otherwise puts its heading beside it on a wide screen, and
  * a column as wide as the field wants to be runs off a narrow one. */
 .ots-frame .otl-find { grid-template-columns: minmax(0, 1fr); }
@@ -31,10 +33,16 @@ export const FIND_CSS = `
 .otl-free-tabs button:hover:not([aria-pressed="true"]) { color: var(--ot-text); background: var(--ot-raised); }
 .otl-free-tabs button[aria-pressed="true"] { background: var(--ot-text); color: var(--ot-bg); }
 @media (forced-colors: active) { .otl-free-tabs button[aria-pressed="true"] { background: Highlight; color: HighlightText; forced-color-adjust: none; } }
+/* Whose points: two buttons, as wide as their words. */
+.otl-free-tabs.otl-free-order { flex: 0 1 auto; }
+/* On a phone they take a line of their own: a thin one, so the first player stays in sight. */
+@media (max-width: 599px) { .otl-free-tabs.otl-free-order { margin-top: calc(-1 * var(--ot-space-1)); padding: 0; border: 0; box-shadow: inset 0 0 0 1px var(--ot-line); } }
+.otl-free-rest { min-height: 44px; margin-block: -12px; padding: 0; border: 0; background: none; color: var(--ot-link); font: inherit; font-weight: 600; cursor: pointer; }
 /* Room for the first rows, so the cards under them are not pushed away as they arrive. */
 .otl-free-wait { min-height: 60vh; }
 .otl-free-lead, .otl-free-wait { margin: var(--ot-space-2) 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
-.otl-free-lead { margin-block: var(--ot-space-1) var(--ot-space-3); }
+.otl-free-lead { margin-block: var(--ot-space-1); }
+@media (max-width: 599px) { .otl-free-lead { margin-top: 0; } }
 /* A chip that stays pressed in. The box itself is drawn over it, unseen, so a tap and the
    keyboard are its own. */
 .otl-free-still { position: relative; display: flex; align-items: center; margin-right: auto; min-height: 44px; padding: 0 var(--ot-space-3); border: 1px solid var(--ot-line); border-radius: var(--ot-radius-md); color: var(--ot-text-2); font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
@@ -61,6 +69,8 @@ export const FIND_CSS = `
 .otl-free-group-head button::after { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 2px 1px 6px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
 /* A free player: one slim row, his name on the left and his figures on the right. */
 .otl-advice.otl-slim { padding: var(--ot-space-2) 0; }
+/* The first one too: his name stands clear of the line under its head. */
+.otl-free .otl-jobs > .otl-slim:first-child { padding-top: var(--ot-space-2); }
 .otl-slim-row { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; }
 .otl-slim-row > .otl-half { flex: 1 1 0; }
 .otl-slim .op-pic { --d: 40px; }
@@ -77,6 +87,7 @@ export const FIND_CSS = `
 .otl-slim[data-gone] :is(.otl-job-title, .otl-slim-pts) { color: var(--ot-muted); }
 .otl-slim[data-gone] .otl-slim-pts { font-size: var(--ot-text-sm); }
 .otl-slim-gain { color: var(--ot-gain); font-size: var(--ot-text-sm); font-weight: 600; }
+.otl-slim-figs[data-lead="gain"] .otl-slim-pts { color: var(--ot-gain); }
 /* How owned he is takes only the room left on his second line: where it does not fit whole,
    it wraps out of sight. */
 .otl-slim .op-meta > .otl-owned { display: flex; flex: 1 1 0; flex-wrap: wrap; min-width: 0; height: 1.3em; overflow: hidden; }
@@ -86,6 +97,11 @@ export const FIND_CSS = `
 .otl-owned-bar > span { display: block; height: 100%; background: var(--ot-muted); }
 /* A contrast theme drops the fills: the bar keeps an edge, and its share the text's color. */
 @media (forced-colors: active) { .otl-owned-bar { box-sizing: border-box; border: 1px solid CanvasText; } .otl-owned-bar > span { background: CanvasText; forced-color-adjust: none; } }
+.otl-lately { min-height: 6.5rem; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
+.otl-lately p { margin: var(--ot-space-1) 0; }
+.otl-lately .ot-peek-games { margin: 0; }
+.otl-lately-again, .otl-lately-full { min-height: 44px; }
+.otl-lately-again { padding: 0; border: 0; background: none; color: var(--ot-link); font: inherit; font-weight: 700; cursor: pointer; }
 .otl-slim-more { padding-top: var(--ot-space-2); }
 .otl-slim-more > p { margin: 0 0 var(--ot-space-1); font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 /* A lost read stands as tall as the wait for it did: the page under it doesn't move. */
@@ -96,8 +112,10 @@ export const FIND_CSS = `
 .otl-drops-open:hover { text-decoration: underline; text-underline-offset: 3px; }
 .otl-drops-lead { margin: 0 0 var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otl-drops { list-style: none; margin: 0; padding: 0; }
-.otl-drop { display: flex; align-items: center; justify-content: space-between; gap: var(--ot-space-3); min-height: 44px; padding: var(--ot-space-1) 0; border-top: 1px solid var(--ot-line); }
-.otl-drop-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.25; }
+.otl-drop-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ot-space-3); margin: 0; padding: var(--ot-space-2) 0 var(--ot-space-1); border-top: 1px solid var(--ot-line); font-weight: 600; }
+.otl-drop-group { list-style: none; margin: 0; padding: 0; }
+.otl-drop { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; padding: var(--ot-space-1) 0; border-top: 1px solid var(--ot-line); }
+.otl-drop-who { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; line-height: 1.25; }
 .otl-drop-who strong { font-weight: 650; overflow-wrap: anywhere; }
 .otl-drop[data-cant] strong { color: var(--ot-muted); }
 .otl-drop-ours { color: var(--ot-text); font-weight: 600; }

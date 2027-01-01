@@ -4,6 +4,7 @@
  * the sheet's own order. Pure, and only a view: it goes into no number and no order of the
  * sheet. A player marked Avoid is not on it.
  */
+import { bothPoints } from "../calls/calls";
 import type { BoardPlayer } from "../core/api.gen";
 import { listTag } from "../core/my-list";
 import { bareId } from "../core/player-id";
@@ -20,6 +21,8 @@ export interface ListEntry {
   readonly price: number | null;
   readonly bidUpTo: number | null;
   readonly note: string;
+  /** "184 (listed 241)": the person's own call counts in his numbers. */
+  readonly called?: string;
 }
 
 export interface Listed {
@@ -97,6 +100,7 @@ export function listOf(
     price: r.price,
     bidUpTo: r.bidUpTo,
     note: short(tagOf(tags, r.id)?.note ?? ""),
+    ...(r.call === undefined ? {} : { called: bothPoints(r) }),
   }));
   return { entries, unknown: ids.length - found.length };
 }
@@ -113,6 +117,7 @@ export function entryFacts(entry: ListEntry, auction: boolean, priced: string): 
     entry.team ?? "–",
     `bye ${entry.bye === null ? "–" : String(entry.bye)}`,
     cost,
+    ...(entry.called === undefined ? [] : [`◆ ${entry.called}`]),
   ].join(" · ");
 }
 

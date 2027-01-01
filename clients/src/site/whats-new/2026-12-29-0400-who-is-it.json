@@ -1,5 +1,6 @@
 {
   "title": "Who is it? A daily puzzle",
   "text": "Name a new player every day from his best fantasy season, in six guesses.",
-  "href": "/app/who-is-it/"
+  "href": "/app/who-is-it/",
+  "adds": true
 }

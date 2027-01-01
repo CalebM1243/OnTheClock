@@ -1,5 +1,4 @@
-/** The roster of the league this browser has chosen, to pick out "your players". Its own
- * file, loaded after the page: it brings the League page's reading code with it. */
+/** The roster of the league this browser has chosen, to pick out "your players". */
 import { loadRemembered, type TextStore } from "../dashboard/remembered";
 import {
   chosenLeague,
