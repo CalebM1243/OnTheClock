@@ -511,36 +511,40 @@ def result_points(row: SleeperStatRow, table: Mapping[str, float]) -> float | No
 
 
 def unpaid_points(row: SleeperStatRow, table: Mapping[str, float]) -> float:
-    """What the league paid for a result that :func:`league_points` leaves out; 0 for a
-    projection.
+    """What the league paid for a result that :func:`league_points` leaves out (or, below
+    nothing, what it has too much); 0 for a projection.
 
-    * :data:`STANDARD` pays a defense 1 point for allowing 14 to 20, but the ``pts_std``
-      of a real game pays 0 for it, so the league's difference is taken from 1 too much.
-    * A league that pays for an individual defender's stats (``idp_*``) pays them to
-      everyone who has them, a running back's tackle too, and a result's ``pts_std`` has
-      none of them (every week of 2025)."""
-    return 0.0 if row.category == "proj" else _unpaid(row.stats, table)
+    Sleeper adds up a league's own score from the stats, and so does :func:`_paid`.
+    :func:`league_points` starts from ``pts_std``, which differs for a real game:
+
+    * It pays a defense 0 for :data:`_UNPAID_ALLOWED`, where :data:`STANDARD` pays 1.
+    * It has none of an individual defender's stats (``idp_*``), which a league that lists
+      them pays to everyone who has them, a running back's tackle too.
+    * It isn't always worked out again when a stat is corrected after the game: three
+      games of 2025, one of them a receiver's recovered fumble for a touchdown."""
+    if row.category == "proj":
+        return 0.0
+    points = league_points(row, table)
+    return _paid(row.stats, table, _long_kick_rate(table)) - (0.0 if points is None else points)
 
 
-def _unpaid(stats: Mapping[str, float], table: Mapping[str, float]) -> float:
-    return STANDARD[_UNPAID_ALLOWED] * stats.get(_UNPAID_ALLOWED, 0.0) + math.fsum(
+def _paid(stats: Mapping[str, float], table: Mapping[str, float], long_kick: float | None) -> float:
+    """A result's points: each stat times what the league pays for it."""
+    points = math.fsum(
         table[key] * amount
         for key, amount in stats.items()
-        if key.startswith("idp_") and key in table
+        if key in table and (_is_amount(key) or key.startswith("idp_"))
     )
+    if long_kick is not None and not any(key in stats for key in _LONG_KICK_SPLIT):
+        points += long_kick * stats.get(LONG_KICK, 0.0)
+    return points
 
 
 def played_scorer(table: Mapping[str, float]) -> Callable[[Mapping[str, float]], float]:
     """:func:`result_points` for stats held without their row (a finished season kept
-    packed): the same number, with the league's differences worked out once. A game with
-    no ``pts_std`` scored nothing."""
-    differences, long_kick = _differences(table), _long_kick_rate(table)
-
-    def points(stats: Mapping[str, float]) -> float:
-        standard = stats.get("pts_std", 0.0)
-        return _points(standard, stats, differences, long_kick) + _unpaid(stats, table)
-
-    return points
+    packed): the same number."""
+    long_kick = _long_kick_rate(table)
+    return lambda stats: _paid(stats, table, long_kick)
 
 
 def _points(
