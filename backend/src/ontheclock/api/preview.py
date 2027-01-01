@@ -179,9 +179,13 @@ def _edges(games: WeekLines | None, matchup: MatchupOut) -> list[PreviewGameOut]
 
 
 def _starters(matchup: MatchupOut, mine: bool) -> list[words.Starter]:
+    """A doubtful starter stands for what the win chance counts him for, as on the Lineup
+    page, so both pages expect the same score."""
     players = [seat.mine if mine else seat.theirs for seat in matchup.seats]
     return [
-        words.Starter(p.name, p.position, p.projected, p.injury) for p in players if p is not None
+        words.Starter(p.name, p.position, p.projected if p.counted is None else p.counted, p.injury)
+        for p in players
+        if p is not None
     ]
 
 

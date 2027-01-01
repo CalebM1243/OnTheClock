@@ -13,7 +13,9 @@ from ontheclock.adapters.sleeper.projections import (
     STAT_ROWS,
     SleeperStatRow,
     league_points,
+    played_scorer,
     result_points,
+    unpaid_points,
 )
 from ontheclock.backtest.scoring import league_scoring, week_points
 from ontheclock.waivers.live_form import _pack, form_stats, form_stats_of
@@ -50,16 +52,32 @@ def test_a_league_that_does_not_list_the_band_pays_nothing_for_it() -> None:
 
 
 def test_a_defense_that_allowed_another_number_is_as_before() -> None:
-    row = _one(_row("BUF", "DEF", {"pts_std": 9.0, "sack": 3.0, "pts_allow_7_13": 1.0}))
-    assert result_points(row, STANDARD) == league_points(row, STANDARD) == 9.0
+    row = _one(_row("BUF", "DEF", {"pts_std": 7.0, "sack": 3.0, "pts_allow_7_13": 1.0}))
+    assert result_points(row, STANDARD) == league_points(row, STANDARD) == 7.0
 
 
 def test_a_running_backs_tackle_counts_only_where_the_league_pays_for_it() -> None:
-    row = _one(_row("rb", "RB", {"pts_std": 8.0, "idp_tkl": 2.0, "idp_ff": 1.0}))
+    row = _one(_row("rb", "RB", {"pts_std": 8.0, "rush_yd": 80.0, "idp_tkl": 2.0, "idp_ff": 1.0}))
     assert result_points(row, STANDARD) == 8.0
     assert result_points(row, {**STANDARD, "idp_tkl": 1.5}) == 11.0
     # A two-way player is paid for everything the league lists.
     assert result_points(row, {**STANDARD, "idp_tkl": 1.5, "idp_ff": 4.0}) == 15.0
+
+
+def test_a_stat_corrected_after_the_game_counts() -> None:
+    """Week 5 of 2025: a receiver's fumble recovered for a touchdown is in his stats and not
+    in his ``pts_std``. Sleeper's own score for him has it."""
+    row = _one(_row("wr", "WR", {"pts_std": 0.6, "rec": 1, "rec_yd": 6, "fum_rec_td": 1}))
+    table = {**STANDARD, "rec": 1.0, "fum_rec_td": 6.0}
+    assert result_points(row, table) == pytest.approx(7.6)
+    assert played_scorer(table)(row.stats) == pytest.approx(7.6)
+    assert unpaid_points(row, table) == pytest.approx(7.6 - (league_points(row, table) or 0))
+
+
+def test_points_a_correction_took_away_do_not_count() -> None:
+    row = _one(_row("JAX", "DEF", {"pts_std": 4.0, "sack": 3.0}))
+    assert result_points(row, STANDARD) == 3.0
+    assert league_points(row, STANDARD) == 4.0  # the advice's number stays
 
 
 def test_a_projection_is_never_changed() -> None:
@@ -76,14 +94,14 @@ def test_a_player_without_points_has_none() -> None:
 WEEKS = [
     [
         _row("BUF", "DEF", ALLOWED_17),
-        _row("NYJ", "DEF", {"pts_std": 5.5}),
-        _row("rb", "RB", {"pts_std": 8.0, "idp_tkl": 1.0}),
+        _row("NYJ", "DEF", {"pts_std": 5.5, "sack": 5.5}),
+        _row("rb", "RB", {"pts_std": 8.0, "rush_yd": 80.0, "idp_tkl": 1.0}),
         # Only a tackle, and so no ``pts_std`` in the row at all.
         _row("tackler", "WR", {"idp_tkl": 1.0}),
         # Listed again: his first row counts.
         _row("NYJ", "DEF", ALLOWED_17),
     ],
-    [_row("BUF", "DEF", ALLOWED_17), _row("NYJ", "DEF", {"pts_std": 5.0})],
+    [_row("BUF", "DEF", ALLOWED_17), _row("NYJ", "DEF", {"pts_std": 5.0, "sack": 5.0})],
     [_row("BUF", "DEF", ALLOWED_17), _row("rb", "RB", {"pts_std": 3.0})],
 ]
 SCORING = league_scoring(0.0, table={**STANDARD, "idp_tkl": 1.0})

@@ -85,6 +85,7 @@ export const PANEL_CSS = `
 .otc-tell-menu p { margin: 0 0 4px; font-weight: 700; font-size: calc(14 * var(--otc-u)); }
 .otc-tell-menu label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: calc(15 * var(--otc-u)); cursor: pointer; }
 .otc-tell-menu input { width: 20px; height: 20px; accent-color: var(--accent); }
+.otc-tell-menu small { display: block; max-width: 180px; color: var(--muted); font-size: calc(13 * var(--otc-u)); line-height: 1.3; }
 .otc-clock-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 calc(500 * var(--otc-u) - 500px); }
 .otc-clock-head { font-weight: 700; font-size: calc(20 * var(--otc-u)); line-height: 1.15; overflow-wrap: anywhere; }
 .otc-clock[data-mode="mine"] .otc-clock-head { font-size: calc(24 * var(--otc-u)); }

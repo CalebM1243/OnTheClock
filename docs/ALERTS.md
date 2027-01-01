@@ -464,7 +464,9 @@ words would have to be kept. A tap opens This week.
 
 - **Decided** when no starter on either side has a game left or running. A game is over when
   the scores feed says so and it has had its usual time (or, with no feed, four hours after
-  kickoff), and then 20 minutes pass. A starter out before his game isn't waited for.
+  kickoff), and then 20 minutes pass. A starter out before his game isn't waited for,
+  unless a healthy bench player who hasn't kicked off can still take his slot (or a bye's, or
+  an empty one), by its position or through a flex or superflex seat.
 - **The season's last week:** once its last game has kicked off there is no week left to
   alert for, but its scores are still said (the same empty week, for four days).
 - **Looked at** every 10 minutes around each game's end. After 11 PM your time the message

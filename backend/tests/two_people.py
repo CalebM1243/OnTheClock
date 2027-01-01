@@ -39,6 +39,7 @@ from ontheclock.api.search import PAGES
 from ontheclock.called import Called
 from ontheclock.called import Line as CalledLine
 from ontheclock.league_copies import Kind
+from ontheclock.lineup_orders import KeptOrder, OrderMove
 from ontheclock.lineups.chance_line import Line, Point
 from ontheclock.lineups.record import Advised, KeptWeek, Man
 from ontheclock.main import create_app
@@ -203,6 +204,8 @@ TRIED: dict[Route, Ask] = {
     ("POST", f"{API}/practice/{{draft_id}}/nominate"): Ask(body={"playerId": "4046", "maxBid": 1}),
     ("POST", f"{API}/practice/{{draft_id}}/bid"): Ask(body={"maxBid": 1}),
     ("POST", f"{API}/practice/{{draft_id}}/undo"): NOTHING,
+    ("GET", f"{API}/practice/{{draft_id}}/entry"): NOTHING,
+    ("POST", f"{API}/practice/{{draft_id}}/picks"): Ask(body={"playerIds": ["4046"], "pickNo": 1}),
     ("DELETE", f"{API}/practice/{{draft_id}}"): NOTHING,
     ("DELETE", f"{API}/practice/by-hand"): NOTHING,
     **{
@@ -333,6 +336,18 @@ TRIED: dict[Route, Ask] = {
         body={**_OFFER, "status": "refused"}
     ),
     ("DELETE", f"{API}/{{platform}}/leagues/{{league_id}}/trade-offers/{{idea}}"): NOTHING,
+    ("GET", f"{API}/espn/lineup-notice"): NOTHING,
+    ("PUT", f"{API}/espn/lineup-notice"): Ask(body={"version": "{notice}"}),
+    ("POST", f"{ESPN}/lineup/orders"): Ask(body={"week": 15, "undo": "{order_id}"}),
+    ("GET", f"{ESPN}/lineup/orders/{{order_id}}"): NOTHING,
+    ("POST", f"{ESPN}/lineup/orders/{{order_id}}/start"): NOTHING,
+    ("POST", f"{ESPN}/lineup/orders/{{order_id}}/result"): Ask(
+        body={"outcome": "refused", "reason": "changed"}
+    ),
+    ("GET", f"{API}/espn/lineup-computer"): NOTHING,
+    ("POST", f"{API}/espn/lineup-orders/next"): Ask(body={"leagues": [SHARED_LEAGUE]}),
+    ("POST", f"{ESPN}/lineup/orders/{{order_id}}/send"): NOTHING,
+    ("POST", f"{ESPN}/lineup/orders/{{order_id}}/cancel"): NOTHING,
     ("GET", f"{API}/yahoo/account"): NOTHING,
     ("DELETE", f"{API}/yahoo/account"): NOTHING,
 }
@@ -763,6 +778,36 @@ class World:
         )
         kept = self.send(who, "GET", f"{path}/trade-offers", team=str(who.team))
         who.ids["idea"] = kept["offers"][0]["id"]
+        self._lineup_change(who, league)
+
+    def agree(self, who: Person) -> None:
+        """To the words shown before a first lineup change: without it, a refusal to change
+        somebody else's would say nothing."""
+        version = self.send(who, "GET", "/espn/lineup-notice")["version"]
+        self.send(who, "PUT", "/espn/lineup-notice", {"version": version})
+        who.ids["notice"] = version
+        # The first look makes the computer ask more often, which the page then says.
+        self.send(who, "GET", "/espn/lineup-computer")
+
+    def _lineup_change(self, who: Person, league: str) -> None:
+        """An ESPN lineup change that waits for the extension."""
+        orders = self.app.state.lineup_orders
+        who.ids["order_id"] = orders.new_id()
+        orders.add(
+            f"account:{who.account}",
+            KeptOrder(
+                id=who.ids["order_id"],
+                league_id=league,
+                season=2026,
+                week=15,
+                team_id=who.team,
+                made_at=orders.now,
+                before={4046: 20},
+                moves=[
+                    OrderMove(player_id=4046, name=f"{who.marker} man", from_slot=20, to_slot=0)
+                ],
+            ),
+        )
 
     def _drafts(self, who: Person) -> None:
         room = espn_league()
@@ -958,7 +1003,9 @@ def two_people(tmp_path: Path) -> Iterator[World]:
             "profile_exclusions_file": exclusions,
             "yahoo_client_id": "client",
             "yahoo_client_secret": SecretStr("client-secret"),
-            "features": "yahoo_leagues=all,recap_link=all,grade_draft=all",
+            "features": "yahoo_leagues=all,recap_link=all,grade_draft=all,espn_lineup_write=all,"
+            "espn_lineup_phone=all",
+            "espn_lineup_notice": "Read this first.",
         }
     )
     kept = (
@@ -999,6 +1046,8 @@ def two_people(tmp_path: Path) -> Iterator[World]:
             app = create_app(settings)
             with TestClient(app) as api:
                 world = World(app, api, folder)
+                for who in (world.ann, world.bob):
+                    world.agree(who)
                 world.fill(world.ann)
                 world.before = app.state.account_data.counts(world.ann.account)
                 yield world

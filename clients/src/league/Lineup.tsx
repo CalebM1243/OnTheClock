@@ -3,7 +3,7 @@
  * the changes to make, a riskier or safer player when that really raises the chance,
  * close calls and the best lineup (docs/LINEUP.md). A guillotine league shows the chance to
  * survive the week instead, and every living team's risk. The odds are estimates from
- * projections, and nothing here ever changes a lineup on the platform.
+ * projections. Nothing here changes a lineup on the platform by itself (HandOff.tsx).
  */
 import { oldScores } from "./matchup-words";
 import { AgainButton } from "../site/AgainButton";
@@ -277,7 +277,7 @@ function LineupHand(props: {
   readonly hand: Hand;
   readonly check: () => Promise<unknown>;
 }): JSX.Element | null {
-  const { platform, leagueId, now } = props.of;
+  const { platform, leagueId, now, fetch, serverUrl, token } = props.of;
   const todo = useUnmarked(props.lineup).lineup;
   if (!props.hand.open) return null;
   return (
@@ -287,6 +287,7 @@ function LineupHand(props: {
           go={{ platform, leagueId }}
           lineup={props.lineup}
           todo={todo}
+          server={{ fetch, serverUrl, token }}
           check={props.check}
           onClose={props.hand.close}
           now={now}

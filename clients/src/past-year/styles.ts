@@ -50,6 +50,8 @@ export const PAST_YEAR_CSS = `
 .otpy-score b { font: 700 var(--ot-text-title)/1 var(--ot-font-head); font-variant-numeric: tabular-nums; margin-left: var(--ot-space-1); }
 .otpy-result { padding: 2px var(--ot-space-3); border-radius: var(--ot-radius-pill); background: var(--ot-raised); font-size: var(--ot-text-sm); font-weight: 700; }
 .otpy-score[data-result="Won"] .otpy-result { background: var(--ot-text); color: var(--ot-bg); }
+/* At large text the five columns are wider than a phone: the card scrolls, not the page. */
+.otpy-table { min-width: 0; overflow-x: auto; }
 .ots-frame .otpy-table table { display: table; }
 .otpy-table th[scope="row"] { font-weight: 600; white-space: normal; }
 .otpy-table tr[data-mine] > * { background: var(--ot-accent-bg); color: var(--ot-accent-text); font-weight: 700; }

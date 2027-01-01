@@ -54,6 +54,35 @@ async function walk(page, settings, shot) {
     return problems;
 }
 
+/** A name typed in the sheet: what it finds is a list of rows, as wide as the sheet. The
+ * search is another page's, whose styles this one has to bring. */
+async function finding(page, shot) {
+    await page.route("**/api/v1/keepers/players?**", (route) =>
+        route.fulfill({
+            contentType: "application/json",
+            body: JSON.stringify([
+                { playerId: "900", name: "Riley Brooks-Vandenberg", position: "RB", team: "KC" },
+            ]),
+        }),
+    );
+    await page.getByRole("button", { name: "My claims", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "My claims" });
+    await sheet.getByLabel("Find a player").fill("Riley");
+    const row = sheet.locator(".otk-found button");
+    await row.waitFor();
+    await row.scrollIntoViewIfNeeded();
+    await shot("found");
+    const look = await row.evaluate((button) => ({
+        bullets: globalThis.getComputedStyle(button.closest("ul")).listStyleType,
+        short: button.closest("ul").clientWidth - button.offsetWidth,
+    }));
+    await page.goBack();
+    await sheet.waitFor({ state: "detached" });
+    return look.bullets === "none" && look.short <= 1
+        ? []
+        : [`the names found are unstyled: ${look.bullets}, ${look.short}px short of the row`];
+}
+
 /** A free player's row, opened: its button puts him in the list. */
 async function fromFree(page, shot) {
     const add = page.getByRole("button", { name: /^Add to my claims/ });
@@ -92,6 +121,7 @@ async function run(browser, base, device, settings, scheme) {
         await rememberFirst(page);
         await page.goto(`${base}/app/league/#waivers`);
         problems.push(...(await walk(page, settings, shot)));
+        problems.push(...(await finding(page, shot)));
         problems.push(...(await fromFree(page, shot)));
     } catch (error) {
         problems.push(error.message.split("\n").slice(0, 4).join(" | "));

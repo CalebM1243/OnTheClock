@@ -75,6 +75,7 @@ import { forgetYahooDates, useYahooDates } from "./yahoo-dates";
 import type { TextStore } from "../dashboard/remembered";
 import { part } from "../site/later";
 import type { YourPlayersProps } from "./YourPlayers";
+import type { EspnSetAllProps } from "./EspnSetAll";
 import { keepDrafts } from "./draft-note";
 import { LEAGUES_LABEL, myUsername, PLAYERS_LABEL, rememberCount } from "./league-count";
 
@@ -111,6 +112,52 @@ export function forgetWeeks(): void {
   forgetFinishes();
   forgetYahooDates();
   yours.ifLoaded()?.forgetBoth();
+}
+
+/** Comes only where two ESPN lineups could be set at once, and its switch is on. */
+const setAll = part(
+  "espnsetall",
+  () => import("./EspnSetAll"),
+  (it) => it.SET_ALL_CSS,
+  <span />,
+);
+
+/** Brings that script: tests wait for it. */
+export const loadSetAll = setAll.load;
+
+function SetAllLater(props: {
+  readonly page: AllLeaguesProps;
+  readonly playing: readonly MyLeague[];
+  readonly reading: Reading;
+}): JSX.Element | null {
+  const probe = useKnownProbe();
+  const { page, reading } = props;
+  const leagues = props.playing.flatMap(({ platform, leagueId, name }, i) => {
+    const week = reading.weekOf(props.playing[i] as MyLeague);
+    // A move marked done by hand may not be in the read yet: that league is set on its own page.
+    if (platform !== "espn" || week?.kind !== "ok" || week.work.done.length > 0) return [];
+    const { mine } = week.work;
+    return mine !== null && mine.changes.length > 0 ? [{ leagueId, name, lineup: mine }] : [];
+  });
+  const came = useRef(false);
+  came.current ||= leagues.length > 1;
+  return probe?.espnLineup === true && came.current ? (
+    <SetAll
+      server={page}
+      phone={probe.espnPhone === true}
+      leagues={leagues}
+      onEnd={(leagueId) =>
+        props.playing
+          .filter((league) => league.platform === "espn" && league.leagueId === leagueId)
+          .forEach(reading.read)
+      }
+    />
+  ) : null;
+}
+
+function SetAll(props: EspnSetAllProps): JSX.Element {
+  const it = setAll.useIt("the button to set your lineups");
+  return it.here === null ? it.wait : <it.here.EspnSetAll {...props} />;
 }
 
 interface Reading {
@@ -904,6 +951,7 @@ function Cards(props: AllLeaguesProps & { readonly mine: MyLeagues }): JSX.Eleme
           {summary(playing, first, reading)}
         </p>
       )}
+      <SetAllLater page={props} playing={playing} reading={reading} />
       {playing.length > 1 && refused === undefined && props.onPlayers && (
         <button type="button" class="ot-btn ola-players" onClick={() => props.onPlayers?.(true)}>
           {PLAYERS_LABEL}

@@ -11,6 +11,7 @@ import type { ComponentChildren, JSX, RefObject } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { PicksSoFar, PlayerList, type Failure, type Sender } from "./Board";
+import { PastePicks } from "./PastePicks";
 import {
   endPractice,
   makePick,
@@ -396,6 +397,7 @@ export function HandBoard(props: {
               Someone not on this list
             </button>
           </div>
+          <PastePicks api={api} draft={draft} sender={sender} />
           <PlayerList
             players={entry.players}
             canPick={!sender.busy}

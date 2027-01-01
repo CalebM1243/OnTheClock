@@ -1,5 +1,6 @@
 // The screens people use, with made-up answers, for the checks that walk all of them
-// (every-screen.e2e.mjs, focus-sweep.e2e.mjs). A new page needs one line in SCREENS.
+// (every-screen.e2e.mjs, focus-sweep.e2e.mjs). A new page needs one line in SCREENS, or in
+// more-answers.mjs, whose pages more-screens.e2e.mjs walks the same way.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

@@ -101,7 +101,11 @@ export const ROADS: Readonly<Record<string, Road>> = {
         title: "Preseason",
         says: "Preseason games are on, and it is draft season.",
         dates: [{ day: null, when: "Early September", what: "Week 1" }],
-        links: [link("Practice a draft", "practice"), link("Cheat sheet", "cheatsheet")],
+        links: [
+          link("Practice a draft", "practice"),
+          link("Cheat sheet", "cheatsheet"),
+          link("What each round gives", "rounds"),
+        ],
       },
     ],
   },

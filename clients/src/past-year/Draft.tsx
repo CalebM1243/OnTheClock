@@ -75,7 +75,7 @@ function Now(props: DraftProps & { readonly mine: number; readonly over: boolean
         {year} · {SCORING_WORDS[board.scoring]} · {board.teams} teams · you pick from spot{" "}
         {board.seat}
       </p>
-      <h2 ref={props.title} aria-live="polite">
+      <h2 ref={props.title} tabIndex={-1} aria-live="polite">
         {over
           ? "Your team is drafted"
           : `Your pick, round ${Math.ceil(next / board.teams)} (${next} overall)`}
@@ -97,7 +97,15 @@ function Now(props: DraftProps & { readonly mine: number; readonly over: boolean
           </button>
         )}
         {props.mine > 0 && (
-          <button type="button" class="ot-btn" onClick={props.onUndo}>
+          <button
+            type="button"
+            class="ot-btn"
+            onClick={() => {
+              // With the last one taken back the button goes away: on from whose pick it is.
+              if (props.mine === 1) props.title.current?.focus();
+              props.onUndo();
+            }}
+          >
             Undo my last pick
           </button>
         )}
