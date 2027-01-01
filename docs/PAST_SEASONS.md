@@ -18,4 +18,4 @@ Draft a past year, Season leaders, Best seasons, What each round gives, By age, 
 Scoring and a player's page. The daily puzzle's order is not touched, so no day already
 played changes its answer.
 
-A test fails from 1 February while the pages still hold the season before last.
+Each 1 February `deploy/reminders.json` opens an issue as a reminder (docs/MONITORING.md).

@@ -5,7 +5,6 @@ from __future__ import annotations
 import csv
 import json
 import shutil
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -19,11 +18,12 @@ YEAR = 2026
 POSITIONS = ("QB", "RB", "WR", "TE")
 
 
-def test_the_pages_are_not_left_a_season_behind() -> None:
-    """From 1 February last season must be held: ``docs/PAST_SEASONS.md`` says how."""
-    today = datetime.now(UTC).date()
-    due = today.year - (1 if today.month >= 2 else 2)
-    assert due <= last.LAST_SEASON
+def test_there_is_a_yearly_reminder_to_turn_the_pages_over() -> None:
+    """A dated reminder rather than a failing test, which would hold up every deploy."""
+    held = json.loads((turn_over.REPO / "deploy/reminders.json").read_text(encoding="utf-8"))
+    (one,) = [r for r in held if r["id"] == "past-seasons"]
+    assert one["yearly"] and one["day"].endswith("-02-01")
+    assert "docs/PAST_SEASONS.md" in one["text"]
 
 
 def test_the_words_of_the_pages_name_the_season_held() -> None:
