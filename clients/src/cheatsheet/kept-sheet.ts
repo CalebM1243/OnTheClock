@@ -2,6 +2,7 @@
  * (#1985): no script, no picture, no outside address, its own short styles for a dark and a
  * light screen. Pure: the sheet on the screen goes in, HTML comes out, every name escaped. */
 import { bothPoints } from "../calls/calls";
+import { keptWord } from "./kept";
 import { entryFacts, unknownWords, type Listed } from "./my-list";
 import { priceText, type PositionTiers, type Row, type Window } from "./sheet";
 
@@ -59,6 +60,7 @@ function player(row: Row, sheet: KeptSheet, position = false): string {
   return (
     (mark === undefined ? "" : MARKS[mark]) +
     escaped(row.name) +
+    (row.kept === undefined ? "" : ` <em>${keptWord(row)}</em>`) +
     (about.length === 0 && injury === ""
       ? ""
       : ` <small>${escaped(about.join(" ") + injury)}</small>`) +

@@ -9,6 +9,7 @@ import type { BoardPlayer } from "../core/api.gen";
 import { listTag } from "../core/my-list";
 import { bareId } from "../core/player-id";
 import { tagOf, type PlayerTag } from "../core/tags";
+import { keptWord } from "./kept";
 import type { Row } from "./sheet";
 
 export interface ListEntry {
@@ -23,6 +24,8 @@ export interface ListEntry {
   readonly note: string;
   /** "184 (listed 241)": the person's own call counts in his numbers. */
   readonly called?: string;
+  /** "kept" or "your keeper", in a keeper league. */
+  readonly kept?: string;
 }
 
 export interface Listed {
@@ -101,6 +104,7 @@ export function listOf(
     bidUpTo: r.bidUpTo,
     note: short(tagOf(tags, r.id)?.note ?? ""),
     ...(r.call === undefined ? {} : { called: bothPoints(r) }),
+    ...(r.kept === undefined ? {} : { kept: keptWord(r) }),
   }));
   return { entries, unknown: ids.length - found.length };
 }
@@ -117,6 +121,7 @@ export function entryFacts(entry: ListEntry, auction: boolean, priced: string): 
     entry.team ?? "–",
     `bye ${entry.bye === null ? "–" : String(entry.bye)}`,
     cost,
+    ...(entry.kept === undefined ? [] : [entry.kept]),
     ...(entry.called === undefined ? [] : [`◆ ${entry.called}`]),
   ].join(" · ");
 }
