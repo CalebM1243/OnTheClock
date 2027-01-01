@@ -198,6 +198,24 @@ export const PRACTICE_CSS = `
 .otp-enter input:focus-visible, .otp-enter button:focus-visible, .otp-restart button:focus-visible, .otp-undo button:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-takes { grid-column: 1 / -1; margin: 0; min-height: 22px; font-size: var(--ot-text-base); color: var(--ot-text-2); }
 .otp-undo .otp-secondary:disabled { opacity: .55; cursor: default; }
+.otp-matches, .otp-teams, .otp-sales ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.otp-teams { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.otp-matches button, .otp-teams button, .otp-sold button, .otp-sales button { min-height: 44px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; cursor: pointer; padding: 6px 12px; }
+.otp-matches button { width: 100%; text-align: left; }
+.otp-teams button { width: 100%; height: 100%; display: flex; flex-direction: column; text-align: left; font-size: var(--ot-text-base); }
+.otp-teams button:disabled { cursor: default; }
+.otp-teams button[aria-pressed="true"] { border: 2px solid var(--ot-link); }
+.otp-team-name { font-weight: 700; overflow-wrap: anywhere; }
+.otp-sold { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 8px; }
+.otp-sold p, .otp-sold-buttons { grid-column: 1 / -1; margin: 0; }
+.otp-sold-said { font-weight: 700; }
+.otp-sold-buttons { display: flex; gap: 8px; }
+.otp-sold button[type="submit"] { flex: 1; border: 0; background: var(--ot-text); color: var(--ot-bg); font-weight: 700; }
+.otp-field { display: grid; gap: 4px; font-size: var(--ot-text-base); }
+.otp-field input { width: 100%; height: 52px; box-sizing: border-box; min-width: 0; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 0 14px; font: inherit; font-size: var(--ot-text-md); }
+.otp-sales h2 { font-size: var(--ot-text-md); margin: 0 0 6px; }
+.otp-sales li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.otp-matches button:focus-visible, .otp-teams button:focus-visible, .otp-sold button:focus-visible, .otp-sales button:focus-visible, .otp-field input:focus-visible { outline: 2px solid var(--ot-link); outline-offset: 2px; }
 .otp-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .otp-confirm span { flex: 1 1 100%; }
 .otp-confirm button, .otp-restart .otp-quiet { min-height: 44px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; padding: 0 14px; }
