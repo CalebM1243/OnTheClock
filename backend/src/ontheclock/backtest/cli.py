@@ -31,6 +31,7 @@ from ontheclock.backtest.auction import PAY_RULES
 from ontheclock.backtest.dynasty_cli import add_dynasty_parser, run_dynasty_command
 from ontheclock.backtest.in_season import cli as in_season_cli
 from ontheclock.backtest.pooled import format_pooled, pool
+from ontheclock.backtest.replay import ROOMS
 from ontheclock.backtest.run import (
     AUCTION_STRATEGIES,
     LINEUPS,
@@ -165,6 +166,15 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
         "player is taken to have been willing to go, as a flat share (0.25 = a quarter "
         "more; inf = no limit, so the advice never outbids anyone); default: the headroom "
         "measured for each price band in real rooms",
+    )
+    run.add_argument(
+        "--room",
+        choices=ROOMS,
+        default="gone",
+        help="snake drafts: what the other teams do when the seat drafts differently. "
+        "gone: they take their real players and the real manager's leave the board too; "
+        "line: one player a pick, each team taking the next one of its position in the "
+        "real room's order (use it to test waiting for a player)",
     )
     run.add_argument("--seats", type=_positive, default=2, help="seats replayed per draft")
     run.add_argument("--max-drafts", type=_positive, help="replay at most this many drafts")
@@ -322,6 +332,8 @@ def format_report(report: BacktestReport) -> str:
             " title over random schedules (6 playoff teams in leagues of 10+, else 4;"
             " the last 3 weeks are the playoffs)."
         )
+    if report.room == "line":
+        lines.append("Room rule: line (one player a pick, by position in the real room's order).")
     if report.auction is not None:
         lines.append(_auction_line(report.auction, report.auction_margin))
     if report.league_tables:
@@ -375,6 +387,7 @@ def _run(args: argparse.Namespace) -> int:
             time_budget_s=None if args.time_budget_min is None else args.time_budget_min * 60,
             part=args.part,
             open_seal=args.open_seal,
+            room=args.room,
             lineups=args.lineups,
             auction=args.auction,
             auction_margin=args.auction_margin,

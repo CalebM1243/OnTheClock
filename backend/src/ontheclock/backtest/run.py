@@ -38,8 +38,10 @@ from ontheclock.backtest.auction import (
 )
 from ontheclock.backtest.luck import DealtWeek, DealtWire, bootstrap_means, deal
 from ontheclock.backtest.replay import (
+    ROOMS,
     Drafter,
     Ranking,
+    Room,
     context_for,
     left_out,
     player_key,
@@ -177,7 +179,15 @@ class BacktestConfig:
     more; ``inf``: without limit, so the advice never outbids anyone). The advice must
     bid more than that to win him."""
 
+    room: Room = "gone"
+    """What the other teams do once the seat drafts differently, in a snake replay
+    (:func:`ontheclock.backtest.replay.replay`)."""
+
     def __post_init__(self) -> None:
+        if self.room not in ROOMS:
+            raise ValueError(f"room must be one of {', '.join(ROOMS)}")
+        if self.auction is not None and self.room != "gone":
+            raise ValueError("an auction replay has no room rule")
         if self.lineups not in LINEUPS:
             raise ValueError(f"lineups must be one of {', '.join(LINEUPS)}")
         if self.part not in (None, "tune", "test"):
@@ -362,6 +372,13 @@ class BacktestReport(ReportModel):
     auction_margin: float | None = None
     """Auctions: how far over the real price the real buyer is taken to have gone
     (``None``: the headroom measured for each price band)."""
+    room: Room = Field(
+        default="gone",
+        exclude_if=lambda value: value == "gone",
+        json_schema_extra={"x-omitted": True},
+    )
+    """The room rule of a snake replay (see :class:`BacktestConfig`); not written when it
+    is the usual one."""
     league_tables: int = 0
     """Replayed drafts scored by their league's own table of points per stat (the
     corpus keeps one since version 2); the rest by standard scoring with their points
@@ -1053,7 +1070,9 @@ def replay_draft(
             if drafter is None:
                 played[name] = _Played(real[seat], league.weeks[seat])
             else:
-                result = replay(draft, seat, drafter, players=players, ranking=ranking)
+                result = replay(
+                    draft, seat, drafter, players=players, ranking=ranking, room=config.room
+                )
                 roster = result.rosters[seat]
                 played[name] = _Played(
                     roster, score_weeks(roster), result.substitutions, len(result.gone)
@@ -1257,6 +1276,7 @@ def run_backtest(
         advice_fell_back=fell_back,
         planner_picks=_planner_picks(rows),
         seal_opened=config.open_seal,
+        room=config.room,
         auction=config.auction,
         auction_margin=None if config.auction is None else config.auction_margin,
         league_tables=len({row.draft for row in rows} & tabled),
