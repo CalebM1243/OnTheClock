@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi import APIRouter
 from fastapi.testclient import TestClient
 
 from ontheclock import api
 from ontheclock.main import create_app
 from tests.unit.test_route_auth import every_feature, every_route
+
+pytestmark = pytest.mark.rule
 
 
 def test_every_router_in_the_package_is_served(tmp_path: Path) -> None:

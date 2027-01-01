@@ -215,6 +215,7 @@ def test_a_feature_not_meant_for_strangers_is_never_on_for_one(level: Level) -> 
     assert features.names_for_strangers() == []
 
 
+@pytest.mark.rule
 def test_only_these_features_are_meant_for_strangers_and_start_off() -> None:
     meant = [n for n, f in FEATURES.items() if f.strangers]
     assert meant == [TRY_DRAFT, RECAP_LINK, GRADE_DRAFT]

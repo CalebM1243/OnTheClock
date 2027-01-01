@@ -128,6 +128,7 @@ def _refused(answers: dict[str, Any]) -> set[int]:
     return {s for path, (s, _) in answers.items() if not path.endswith("/season-preview")}
 
 
+@pytest.mark.rule
 def test_every_league_page_answers_the_same_after_a_restart(
     tmp_path: Path, accounts: dict[str, dict[str, str]]
 ) -> None:

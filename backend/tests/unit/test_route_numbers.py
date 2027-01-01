@@ -11,12 +11,15 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Literal, get_args, get_origin
 
+import pytest
 from fastapi import Depends, FastAPI, Header, Query
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 
 from ontheclock.main import create_app
 from tests.unit.test_route_auth import every_feature, every_route
+
+pytestmark = pytest.mark.rule
 
 
 def _numbers(annotation: object) -> bool:
