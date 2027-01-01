@@ -206,6 +206,7 @@ COMMANDS: dict[str, CommandSpec] = {
             "part": _choice("tune", "test"),
             "auction": _choice("max", "next"),
             "auction-margin": _float(0, 10),
+            "room": _choice("gone", "line"),
             "out": PATH_OUT,
         },
     ),
