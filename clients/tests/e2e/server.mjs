@@ -175,6 +175,12 @@ export function standInServer(recorded, options = {}) {
             response.end(JSON.stringify({ season: null, byes: {} }));
             return;
         }
+        if (path === "/api/v1/headlines") {
+            // The News button on the pick card (issue #3267): nothing written about anybody.
+            response.writeHead(200, { "content-type": "application/json" });
+            response.end(JSON.stringify({ headlines: [], lastRead: null, next: null }));
+            return;
+        }
         if (path.startsWith("/api/v1/plans/")) {
             // The person's draft plan (api/plan.py), read as a draft opens: they have none.
             response.writeHead(200, { "content-type": "application/json" });
