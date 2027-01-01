@@ -251,6 +251,28 @@ class WhatIsWrong(unittest.TestCase):
         self.assertEqual(sa.urgent_in([found]), {sa.LOST_SUNDAY})
         self.assertEqual(sa.problems_in({**HEALTHY, "liveDayFailing": {"day": 3}}), [])
 
+    def test_saving_that_stops_quietly_alerts(self) -> None:
+        def found(now: str, **said: object) -> list[str]:
+            return sa.problems_in({**HEALTHY, **said}, datetime.fromisoformat(now))
+
+        (stopped,) = found("2027-03-01T12:00:00+00:00", keepersStopped=["club changes"])
+        self.assertTrue(stopped.startswith("Daily saving stopped: "))
+        self.assertIn("club changes", stopped)
+        season = {"captures": "ok", "capturesNote": "2027 week 3"}
+        lines = {**season, "capturesLinesAt": "2027-09-20T00:00+00:00"}
+        self.assertEqual(found("2027-09-21T23:00:00+00:00", **lines), [])
+        (late,) = found("2027-09-22T00:00:00+00:00", **lines)
+        self.assertIn("betting lines", late)
+        off = {**lines, "capturesNote": "Sleeper says post"}
+        self.assertEqual(found("2027-10-22T00:00:00+00:00", **off), [])
+        for at in ("", "2027-08-06T00:00+00:00"):
+            (ranks,) = found("2027-08-10T00:00:00+00:00", capturesRankersAt=at)
+            self.assertIn("ranks", ranks)
+        fresh = "2027-08-09T00:00+00:00"
+        self.assertEqual(found("2027-08-10T00:00:00+00:00", capturesRankersAt=fresh), [])
+        self.assertEqual(found("2027-07-10T00:00:00+00:00", capturesRankersAt=""), [])
+        self.assertEqual(found("2027-08-10T00:00:00+00:00"), [])
+
     def test_an_older_server_without_alerts_is_fine(self) -> None:
         self.assertEqual(sa.problems_in({"status": "ok", "commit": "abc"}), [])
 

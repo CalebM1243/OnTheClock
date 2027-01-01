@@ -270,6 +270,7 @@ def problems_in(body: dict[str, Any] | None, now: datetime | None = None) -> lis
     found.extend(_signup_alerts(body))
     found.extend(_store_alerts(body))
     found.extend(_live_day_alerts(body))
+    found.extend(_keeping_alerts(body, now or datetime.now(UTC)))
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:
@@ -515,6 +516,48 @@ def _live_day_alerts(body: dict[str, Any]) -> list[str]:
                 )
             )
     return found
+
+
+LINES_STALE_HOURS = 48
+RANKS_STALE_HOURS = 72
+RANKS_DAYS = ((8, 5), (9, 5))
+"""When ESPN's analysts' ranks are surely owed: read daily from 1 August to the first
+kickoff (about 9 September)."""
+_IN_SEASON = re.compile(r"\d{4} week \d+")
+
+
+def _hours_old(text: object, now: datetime) -> float | None:
+    """How old a time on /healthz is; ``None`` if it is empty or unreadable."""
+    found = _when(text)
+    return None if found is None else (now - found).total_seconds() / 3600
+
+
+def _keeping_alerts(body: dict[str, Any], now: datetime) -> list[str]:
+    """Something saved day by day has stopped without failing any other check."""
+    lost: list[str] = []
+    stopped = body.get("keepersStopped")
+    if isinstance(stopped, list):
+        lost.extend(str(name)[:40] for name in stopped[:10])
+    note = body.get("capturesNote")
+    if body.get("captures") == "ok" and isinstance(note, str) and _IN_SEASON.fullmatch(note):
+        age = _hours_old(body.get("capturesLinesAt"), now)
+        if age is not None and age >= LINES_STALE_HOURS:
+            lost.append("player betting lines")
+    first, last = RANKS_DAYS
+    if "capturesRankersAt" in body and first <= (now.month, now.day) <= last:
+        age = _hours_old(body.get("capturesRankersAt"), now)
+        if age is None or age >= RANKS_STALE_HOURS:
+            lost.append("ESPN analysts' ranks")
+    if not lost:
+        return []
+    return [
+        trouble(
+            "Daily saving stopped",
+            f"Nobody notices, but these are not being saved and can't be fetched later: "
+            f"{', '.join(lost)}.",
+            "Start a Claude thread with this issue's link this week.",
+        )
+    ]
 
 
 def _signup_alerts(body: dict[str, Any]) -> list[str]:
