@@ -58,8 +58,13 @@ export const askFirstRounds = (client: Client, settings: PracticeSettings) =>
 /** Tells the server to stop playing them. */
 export const stopFirstRounds = (client: Client) => call<null>(client, "/first-rounds", "DELETE");
 
-/** How long to wait before asking again: longer each time, at most 15 seconds. */
-export const pauseAfter = (asks: number): number => Math.min(15_000, 2_000 * 1.4 ** asks);
+/** How long to wait before asking again. The drafts are mostly played within half a minute,
+ * so ask often for that long (an answer that only says how far it is costs nothing), then
+ * less and less, at most every 15 seconds. */
+export const pauseAfter = (asks: number): number =>
+  asks < QUICK_ASKS ? QUICK_MS : Math.min(15_000, QUICK_MS * 1.4 ** (asks - QUICK_ASKS + 1));
+export const QUICK_MS = 1_500;
+export const QUICK_ASKS = 20;
 /** The page stops asking after this long. */
 export const GIVE_UP_MS = 5 * 60_000;
 
