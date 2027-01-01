@@ -8,6 +8,7 @@ account forgets it."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import NamedTuple
 
 from ontheclock.config import MAX_ACCOUNTS_LIMIT
@@ -28,6 +29,9 @@ class _Kept(NamedTuple):
     styles: TeamStyles | None
     likely: dict[object, ScoutingReport]
     """The report with likely picks, by what it was made from (one kept)."""
+    managers: Mapping[str, tuple[int, str]]
+    """Each manager's keyed hash (as the shared drafts store them) to their team now:
+    number and name. In memory only, never in the saved copy."""
 
 
 class ReportStore(LeagueMemory[_Kept]):
@@ -42,9 +46,10 @@ class ReportStore(LeagueMemory[_Kept]):
         age: float = 0.0,
         keep: float = WEEK_SECONDS,
         styles: TeamStyles | None = None,
+        managers: Mapping[str, tuple[int, str]] | None = None,
     ) -> None:
         at = self._monotonic() - age
-        self._keep(caller, league_id, _Kept(at, report, keep, styles, {}))
+        self._keep(caller, league_id, _Kept(at, report, keep, styles, {}, managers or {}))
 
     def likely(self, caller: str, league_id: str, made_from: object) -> ScoutingReport | None:
         kept = self._entry(caller, league_id)
@@ -62,6 +67,11 @@ class ReportStore(LeagueMemory[_Kept]):
         """The league's teams' starting styles, kept beside its report."""
         kept = self._entry(caller, league_id)
         return None if kept is None else kept.styles
+
+    def managers(self, caller: str, league_id: str) -> Mapping[str, tuple[int, str]]:
+        """Who is who in the league now; empty until the extension sends it again."""
+        kept = self._entry(caller, league_id)
+        return {} if kept is None else kept.managers
 
     def get(self, caller: str, league_id: str) -> ScoutingReport | None:
         kept = self._entry(caller, league_id)

@@ -1,8 +1,9 @@
 /** Our drafts (issue #2715). */
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { PastDraft, PastDrafts, PastPick } from "../src/core/api.gen";
+import { PlayerOpener } from "../src/player/Tap";
 import { loadPastDrafts } from "../src/league/past-drafts-load";
 import { bestPick, lateFind, youByRound } from "../src/league/past-drafts";
 import { columnNames, PastDraftsView } from "../src/league/PastDraftsPage";
@@ -86,6 +87,23 @@ describe("the page", () => {
   });
 });
 
+describe("a player Sleeper doesn't know", () => {
+  it("is named and pictured but can't be opened", () => {
+    const [first, ...rest] = NEW.picks;
+    if (first === undefined) throw new Error("no pick");
+    const unknown = { ...first, playerId: "espn:123", name: "Nobody Known", unrated: true };
+    const draft = { ...NEW, picks: [unknown, ...rest] };
+    render(
+      <PlayerOpener platform="espn" serverUrl="" storage={localStorage} fetch={vi.fn()} token="t">
+        <PastDraftsView past={past([draft])} />
+      </PlayerOpener>,
+    );
+    expect(screen.getAllByText("Nobody Known").length).toBeGreaterThan(0);
+    expect(document.querySelector('button[data-player="espn:123"]')).toBeNull();
+    expect(document.querySelector("button[data-player]")).not.toBeNull();
+  });
+});
+
 describe("reading", () => {
   const answer = (status: number, body: unknown) => (url: string) => {
     expect(url).toContain("/api/v1/sleeper/leagues/9/past-drafts?user=me");
@@ -93,11 +111,22 @@ describe("reading", () => {
   };
 
   it("takes an answer and refuses a broken one", async () => {
-    const good = await loadPastDrafts(answer(200, past([NEW])), "", "t", "9", "me");
+    const good = await loadPastDrafts(answer(200, past([NEW])), "", "t", "sleeper", "9", "me");
     expect(good.kind).toBe("ok");
-    const bad = await loadPastDrafts(answer(200, {}), "", "t", "9", "me");
+    const bad = await loadPastDrafts(answer(200, {}), "", "t", "sleeper", "9", "me");
     expect(bad.kind).toBe("problem");
-    const gone = await loadPastDrafts(answer(404, {}), "", "t", "9", "me");
+    const gone = await loadPastDrafts(answer(404, {}), "", "t", "sleeper", "9", "me");
     expect(gone.kind).toBe("problem");
+  });
+
+  it("asks an ESPN league's own route, with no Sleeper name", async () => {
+    const asked: string[] = [];
+    const fetchFn = (url: string) => {
+      asked.push(url);
+      return Promise.resolve({ status: 200, json: () => Promise.resolve(past([NEW])) });
+    };
+    const got = await loadPastDrafts(fetchFn, "", "t", "espn", "42", "me");
+    expect(got.kind).toBe("ok");
+    expect(asked).toEqual(["/api/v1/espn/leagues/42/past-drafts"]);
   });
 });
