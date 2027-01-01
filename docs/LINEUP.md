@@ -116,9 +116,9 @@ or trades, and never touches injured reserve.
 4. After the yes the page tells the extension the number of the change and nothing else. The
    extension gets the change with its own sign-in, reads the team from ESPN, and stops when the
    week, any player or any spot is not as it was, when a named player's game has started, or
-   when a spot isn't one he may fill (`extension/lineup-write.ts`).
+   when a spot isn't one he may fill (`lineup-write.ts`, which comes with the extension part).
 5. It asks the server for leave, which is given once and not after ten minutes, and sends all
-   moves in one request (`extension/espn-write.ts`, the only file that may). It never sends
+   moves in one request (`espn-write.ts`, the only file that may). It never sends
    again by itself.
 6. It reads the team again, up to three times, and only a read that shows every move is
    "Done". Anything else is "Check your lineup on ESPN".
