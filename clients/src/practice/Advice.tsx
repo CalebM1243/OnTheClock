@@ -22,6 +22,9 @@ import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { LivePanel } from "../ui/LivePanel";
 import { NextPicksSlot } from "../ui/next-picks-slot";
+import { TurnNewsSlot } from "../ui/turn-news-slot";
+import { turnNews } from "../dashboard/TurnNews";
+import type { LeagueFetch } from "../league/load";
 import { planCard } from "../board/plan-now-later";
 import { useSiteTheme } from "../ui/useSiteTheme";
 import { AdvisedButton } from "./Advised";
@@ -147,27 +150,31 @@ function Advice(props: AdviceProps): JSX.Element {
     return () => made.stop();
   }, [serverUrl, createClient, draftId, slot, props.token, store]);
   useNotedPicks(store, draftId, slot, props.session.auto.mode !== null);
+  const fetch = props.props.fetch as unknown as LeagueFetch;
+  const news = turnNews({ serverUrl, token: props.token, fetch, store, slot });
   return (
-    <NextPicksSlot.Provider value={NextPicks}>
-      <WithFaces>
-        <LivePanel
-          waitCosts
-          {...(props.rolling ? {} : { turnSignal: {} })}
-          theme={useSiteTheme()}
-          store={store}
-          slot={slot}
-          tags={props.stars.tags}
-          stars={props.stars}
-          saveTag={props.save}
-          onChooseSlot={() => undefined}
-          onRetry={() => client?.retry()}
-          underAdvice={(view, state) =>
-            planCard({ serverUrl, token: props.token }, state, view, slot)
-          }
-          below={(view, state) => <Below a={props} view={view} state={state} />}
-        />
-      </WithFaces>
-    </NextPicksSlot.Provider>
+    <TurnNewsSlot.Provider value={news}>
+      <NextPicksSlot.Provider value={NextPicks}>
+        <WithFaces>
+          <LivePanel
+            waitCosts
+            {...(props.rolling ? {} : { turnSignal: {} })}
+            theme={useSiteTheme()}
+            store={store}
+            slot={slot}
+            tags={props.stars.tags}
+            stars={props.stars}
+            saveTag={props.save}
+            onChooseSlot={() => undefined}
+            onRetry={() => client?.retry()}
+            underAdvice={(view, state) =>
+              planCard({ serverUrl, token: props.token }, state, view, slot)
+            }
+            below={(view, state) => <Below a={props} view={view} state={state} />}
+          />
+        </WithFaces>
+      </NextPicksSlot.Provider>
+    </TurnNewsSlot.Provider>
   );
 }
 

@@ -81,6 +81,7 @@ import type {
 import { Empty, Logo, Notes, Waiting } from "./common";
 import { WithAdvice } from "./mate-said";
 import { NextPicksSlot } from "./next-picks-slot";
+import { TurnNewsSlot } from "./turn-news-slot";
 import { Pos } from "./words";
 import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
@@ -584,10 +585,12 @@ function PlanCard(props: {
 }) {
   const { advice, plan, finder } = props;
   const label = advice.oddsLabel ?? "There at your pick";
+  const news = useContext(TurnNewsSlot);
   return (
     <section class="otc-card otc-plan" data-mine="false" aria-label={advice.title}>
       <div class="otc-card-top">
         <span class="otc-label">{advice.title}</span>
+        {news?.(advice, false)}
         <span class="otc-card-end">
           <span class="otc-card-role">{plan.heading}</span>
           <FindToggle
@@ -1552,6 +1555,7 @@ function BestCard(props: {
   const was = useWas(advice.turn, best, settled, finder.board.takenIds);
   const nextWaits = useContext(NextPicksSlot) !== null && advice.next?.rows.length === 1;
   const fall = useFall(mine);
+  const news = useContext(TurnNewsSlot);
   return (
     <section
       class="otc-card otc-card-lead"
@@ -1567,6 +1571,7 @@ function BestCard(props: {
         <span class="otc-label">
           <CardTitle title={advice.title} working={working} />
         </span>
+        {news?.(advice, mine)}
         <span class="otc-card-end">
           <FindToggle
             expanded={finder.expanded}
