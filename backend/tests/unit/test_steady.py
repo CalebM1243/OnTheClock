@@ -359,7 +359,7 @@ class _Weekly:
                 {
                     "player_id": "a",
                     "week": week,
-                    "stats": {"pts_std": 10.0, "gms_active": 1, "gp": 1},
+                    "stats": {"pts_std": 10.0, "rush_yd": 100.0, "gms_active": 1, "gp": 1},
                     "player": {"position": "RB", "team": "KC"},
                 }
             )

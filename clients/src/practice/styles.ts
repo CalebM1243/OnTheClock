@@ -202,6 +202,14 @@ export const PRACTICE_CSS = `
 .otp-confirm span { flex: 1 1 100%; }
 .otp-confirm button, .otp-restart .otp-quiet { min-height: 44px; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-line-strong); background: var(--ot-surface); color: var(--ot-text); font: inherit; font-weight: 600; cursor: pointer; padding: 0 14px; }
 .otp-undo { display: flex; flex-wrap: wrap; gap: 8px; }
+.otp-paste summary { min-height: 44px; display: list-item; line-height: 44px; color: var(--ot-link); font-weight: 600; cursor: pointer; }
+.otp-paste > div { display: flex; flex-direction: column; gap: 8px; }
+.otp-paste textarea { min-height: 120px; box-sizing: border-box; width: 100%; resize: vertical; border-radius: var(--ot-radius-md); border: 1px solid var(--ot-field); background: var(--ot-inset); color: var(--ot-text); padding: 10px 14px; font: inherit; font-size: var(--ot-text-md); }
+.otp-paste ol { list-style: none; margin: 0; padding: 0; max-height: 50dvh; overflow-y: auto; border-radius: var(--ot-radius-lg); background: var(--ot-surface); }
+.otp-paste li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px var(--ot-space-4); border-top: 1px solid var(--ot-line); color: var(--ot-text); }
+.otp-paste li small { color: var(--ot-muted); } .otp-paste li q { flex: 1 1 100%; color: var(--ot-muted); overflow-wrap: anywhere; }
+.otp-paste button, .otp-paste label { min-height: 44px; } .otp-paste button:disabled { opacity: .55; cursor: default; } .otp-paste button[aria-pressed="true"] { border-color: var(--ot-accent); }
+.otp-paste label { display: flex; align-items: center; gap: 8px; color: var(--ot-text-2); }
 .otp-undo .otp-secondary { flex: 1 1 auto; width: auto; }
 
 /* A computer: the board is as high as the screen, and the list of players takes what is left. */

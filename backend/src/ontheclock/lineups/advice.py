@@ -411,7 +411,7 @@ def out_defenders(week: LineupWeek) -> list[tuple[str, str, str]]:
     return found
 
 
-_DEFENDER_GROUPS = {
+DEFENDER_GROUPS = {
     "DE": "DL",
     "DT": "DL",
     "NT": "DL",
@@ -443,7 +443,7 @@ def defender_gaps(week: LineupWeek) -> list[tuple[str, str, str, tuple[str, ...]
         ]
     started = week.locked if week.live is None else week.live.started
     free = [
-        (player_id, _DEFENDER_GROUPS.get(d.position or "", d.position))
+        (player_id, DEFENDER_GROUPS.get(d.position or "", d.position))
         for player_id in week.mine.active
         if (d := week.defenders.get(player_id)) is not None
         and player_id not in set_to

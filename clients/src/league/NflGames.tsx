@@ -13,6 +13,7 @@ import { Tap, TapName } from "../player/Tap";
 import { ClubLink } from "../site/ClubLink";
 import { Icon } from "../site/Icon";
 import { ProblemRow } from "../site/Problem";
+import { useHold } from "../ui/hold";
 import { logoUrl } from "../ui/PlayerPic";
 import { loadBoth, type LoadedBoth } from "./both-load";
 import { Freshness, useLiveRead } from "./keep-current";
@@ -31,9 +32,20 @@ import { PicturesFrom } from "./pics";
 import type { LeagueTab, TabProps } from "./types";
 import { useWeekLineup } from "./use-week-lineup";
 
+/** Whether whose players are where has come, or never will: nobody's while there is no
+ * league, or its lineup couldn't be read. `lineup`: it has answered; `matchup`: it has, or
+ * there is none to wait for. */
+function sidesSettled(chosen: unknown, lineup: boolean, matchup: boolean): boolean {
+  if (chosen === undefined) return false;
+  return typeof chosen !== "string" || (lineup && matchup);
+}
+
 /** Whose players are where. Nothing while no league is chosen or its answers aren't here:
  * the games stand without them. */
-function useSides(props: TabProps, week: number | null): { sides: Sides; leagueId: string } {
+function useSides(
+  props: TabProps,
+  week: number | null,
+): { sides: Sides; leagueId: string; settled: boolean } {
   const chosen = useChosenLeague(props);
   const leagueId = typeof chosen === "string" ? chosen : "";
   const { fetch, serverUrl, token, platform, storage, now } = props;
@@ -50,10 +62,11 @@ function useSides(props: TabProps, week: number | null): { sides: Sides; leagueI
     pace: () => (lineup === null ? null : livePaceMs(lineup, platform, now())),
     pull: false,
   });
+  const settled = sidesSettled(chosen, read.loaded !== null, !paired || both.loaded !== null);
   // Another week's players belong to other games.
-  if (lineup === null || lineup.week !== week) return { sides: NOBODY, leagueId };
+  if (lineup === null || lineup.week !== week) return { sides: NOBODY, leagueId, settled };
   const matchup = both.loaded?.kind === "ok" ? both.loaded.both : null;
-  return { sides: sidesOf(matchup, lineup), leagueId };
+  return { sides: sidesOf(matchup, lineup), leagueId, settled };
 }
 
 /** The game open over the list: the one an address asked for, else the one tapped. */
@@ -283,9 +296,11 @@ function Panel(props: TabProps): JSX.Element {
   });
   const answer = read.loaded;
   const shownWeek = answer?.kind === "ok" ? answer.games.week : null;
-  const { sides, leagueId } = useSides(props, shownWeek);
+  const { sides, leagueId, settled } = useSides(props, shownWeek);
   const game = useOpenGame();
-  if (answer === null) return <Loading>Reading this week's games…</Loading>;
+  // My players' games stand first: drawn without them, every card would then change places.
+  const hold = useHold(answer?.kind === "ok", settled);
+  if (answer === null || hold) return <Loading>Reading this week's games…</Loading>;
   if (answer.kind === "needs-key") return <NeedsKey wrongKey={answer.wrongKey} />;
   if (answer.kind !== "ok") {
     const message = "message" in answer ? answer.message : undefined;

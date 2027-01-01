@@ -79,6 +79,9 @@ A league whose draft order isn't set yet is refused (use Settings and your draft
 Kept players and traded picks are read from the league, and you can type kept players in above
 Start. The clock skips the picks kept players cost, so don't enter those.
 
+If the app never followed the draft (a new computer, another site, a draft in a sheet), press
+**Paste picks** under the name box, paste the picks so far, check them and add them in one go.
+
 The browser keeps your picks until you drop them (it asks first). If the server restarts or
 forgets the draft, the page offers **Start again from your N picks** at once, or after a reload. Starting a practice draft never ends a draft you are entering by hand.
 
@@ -114,3 +117,10 @@ is in the draft's **Report** tab on the website, for the account that followed i
 - No card: an auction, a dynasty or practice draft, a draft whose models changed on the way, or one
   followed without an account.
 - The totals over all drafts are on `/admin/usage`.
+
+## Away from the screen
+
+On the live draft page, the bell beside the clock has **Voice**. It says when you are two picks
+away, that you are on the clock (with the best pick) and that ten seconds are left. Choosing it
+says one sample sentence. Keep the screen on: a locked phone says nothing, and an iPhone needs
+one tap on the page after a reload before it will speak.

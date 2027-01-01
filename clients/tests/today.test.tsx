@@ -71,6 +71,14 @@ describe("whose news stands first", () => {
     expect(standing(ROWS[2]!, both)).toEqual({ rank: 0, yours: ["Office"], shown: true });
   });
 
+  it("puts an injury before playing time, and the larger swing first", () => {
+    const snaps = (playerId: string, before: string, after: string) =>
+      row({ playerId, facts: [{ kind: "snaps", before, after }] });
+    const rows = [snaps("small", "50", "40"), snaps("big", "20", "69"), row({ playerId: "hurt" })];
+    const order = shownLines(rows, FOLLOWED, all).map((l) => l.row.playerId);
+    expect(order).toEqual(["hurt", "big", "small"]);
+  });
+
   it("names the league he is yours in", () => {
     expect(standing(ROWS[2]!, FOLLOWED)).toEqual({ rank: 0, yours: ["Office"], shown: true });
   });
@@ -208,10 +216,21 @@ describe("the page", () => {
     expect(screen.queryByText("Now with the Cowboys, was with the Jets.")).toBeNull();
   });
 
+  it("keeps a long day short until the rest are asked for, yours all shown", async () => {
+    const many = Array.from({ length: 14 }, (_, n) => row({ playerId: `p${n}` }));
+    open({ today: "2027-01-04", days: 7, missing: [], rows: many });
+    const more = await screen.findByRole("button", { name: "Changes for 6 more players" });
+    expect(screen.queryByText("Player p13")).toBeNull();
+    fireEvent.click(more);
+    screen.getByText("Player p13");
+  });
+
   it("says when nothing is new", async () => {
     open({ today: "2027-01-05", days: 7, missing: [], rows: [] });
     await screen.findByRole("heading", { name: "No news this week" });
     screen.getByText(/^Nothing new since Tuesday\./);
+    // No filters over an empty list.
+    expect(screen.queryByRole("group", { name: "Kinds of news" })).toBeNull();
   });
 
   it("says when the news can't be read", async () => {

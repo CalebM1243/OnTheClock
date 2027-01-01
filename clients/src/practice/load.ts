@@ -11,6 +11,7 @@ import type {
   EspnPracticeLeague,
   PracticePlayer,
   PracticeState,
+  PracticeEntry,
   PracticeKept,
   PracticeTeam,
   RecentPickOut,
@@ -321,9 +322,29 @@ export function undoPick(
   client: Client,
   draftId: string,
   lastPickNo?: number,
+  count = 1,
 ): Promise<Answer<PracticeState>> {
   return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/undo`, "POST", {
     ...(lastPickNo === undefined ? {} : { lastPickNo }),
+    ...(count === 1 ? {} : { count }),
+  });
+}
+
+/** By hand: every player and the picks still open, to check a pasted list against. */
+export function handEntry(client: Client, draftId: string): Promise<Answer<PracticeEntry>> {
+  return call<PracticeEntry>(client, `/${encodeURIComponent(draftId)}/entry`);
+}
+
+/** By hand: several picks at once, all or none. `pickNo`: the one the page believes is next. */
+export function enterPicks(
+  client: Client,
+  draftId: string,
+  playerIds: readonly string[],
+  pickNo: number,
+): Promise<Answer<PracticeState>> {
+  return call<PracticeState>(client, `/${encodeURIComponent(draftId)}/picks`, "POST", {
+    playerIds,
+    pickNo,
   });
 }
 
