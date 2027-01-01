@@ -139,6 +139,46 @@ describe("an auction by hand", () => {
     expect(sent.find((s) => s.path === "/undo")?.body).toEqual({ lastPickNo: 1 });
   });
 
+  const putUp = async () => {
+    type("Player up for bids", "pass");
+    await vi.waitFor(() => expect(screen.getAllByText("Passer Two (QB, BUF)")).toHaveLength(2));
+    const name = screen.getByLabelText("Player up for bids");
+    fireEvent.submit(name.closest("form") as HTMLFormElement);
+    type("Who won him?", "rob");
+    type("Price in dollars", "12");
+  };
+  const value = (label: string) => screen.getByLabelText<HTMLInputElement>(label).value;
+  const upAgain = () => {
+    expect(screen.getByRole("form", { name: "Sold" }).textContent).toContain("Passer Two");
+    expect(value("Who won him?")).toBe("rob");
+    expect(value("Price in dollars")).toBe("12");
+  };
+
+  it("brings back the player who was up after fixing an earlier sale, or giving up", async () => {
+    const sent: Sent[] = [];
+    page(state([sale]), sent);
+    await putUp();
+    press("Fix sale 1, Back One");
+    press("Cancel");
+    upAgain();
+    press("Fix sale 1, Back One");
+    type("Price in dollars", "45");
+    press("Save the fix");
+    await vi.waitFor(() => expect(screen.queryByRole("form", { name: "Sold" })).not.toBeNull());
+    upAgain();
+    expect(sent.filter((s) => s.path === "/block").at(-1)?.body).toEqual({ playerId: "7" });
+  });
+
+  it("keeps the player up through an undo", async () => {
+    const sent: Sent[] = [];
+    page(state([sale]), sent);
+    await putUp();
+    press("Undo Back One");
+    await vi.waitFor(() => expect(sent.some((s) => s.path === "/undo")).toBe(true));
+    await Promise.resolve();
+    upAgain();
+  });
+
   it("says what is missing and sends nothing", () => {
     const sent: Sent[] = [];
     const sender = page(state(), sent);

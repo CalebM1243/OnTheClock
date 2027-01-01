@@ -189,6 +189,19 @@ async def test_the_player_up_is_told_to_the_panel_and_cleared_by_the_sale() -> N
         await hand.put_up(best.player_id)
 
 
+async def test_a_correction_that_sells_the_player_up_empties_the_block() -> None:
+    hand = await by_hand(drafts())
+    first, second = [p.player_id for p in await hand.available(limit=2)]
+    await hand.sell(first, 1, 5, 1)
+    await hand.put_up(second)
+    view = await hand.sell(first, 1, 6, 1)  # a fix of another player leaves him up
+    assert view.auction is not None
+    assert view.auction.block is not None
+    view = await hand.sell(second, 1, 6, 1)
+    assert view.auction is not None
+    assert view.auction.block is None
+
+
 async def test_a_restart_rebuilds_from_the_sales_or_not_at_all() -> None:
     held = drafts()
     first = await by_hand(held)

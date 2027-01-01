@@ -1213,7 +1213,9 @@ class HandAuction(HeldDraft):
         for pick in (made, *later):
             self.engine.apply(PickMade(pick=pick))
             self.source.add(pick, last=self.engine.is_complete() and pick is (later or [made])[-1])
-        if number == upcoming:
+        # A new sale empties the block; so does a correction that sells the player on it.
+        on_block = self._block is not None and self._block.player_key == player.player_key
+        if number == upcoming or on_block:
             self._show(None)
 
     def _check_price(self, winner: str, price: int, old: DraftPick | None) -> None:

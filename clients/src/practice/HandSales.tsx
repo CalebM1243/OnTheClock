@@ -104,16 +104,16 @@ function saleSends(
     readonly price: string;
     readonly saleNo: number;
   },
-  done: () => void,
+  done: { readonly sold: () => void; readonly undone: () => void },
 ): { readonly sell: () => void; readonly undo: () => void } {
   const { api, draft, sender } = props;
   const { up, team, price, saleNo } = filled;
   const fresh = (): Promise<PracticeState | null> =>
     practiceState(api, draft.draftId).then((a) => (a.ok ? a.value : null));
-  const send = (call: () => ReturnType<typeof recordSale>): void => {
+  const send = (call: () => ReturnType<typeof recordSale>, then: () => void): void => {
     sender.send(async () => {
       const answer = await call();
-      if (answer.ok) done();
+      if (answer.ok) then();
       return answer;
     }, fresh);
   };
@@ -124,10 +124,11 @@ function saleSends(
     else if (amount === null || amount < 1) sender.setProblem("Type the price in whole dollars.");
     else {
       const sale = { playerId: up.playerId, slot: team.slot, price: amount, saleNo };
-      send(() => recordSale(api, draft.draftId, sale));
+      send(() => recordSale(api, draft.draftId, sale), done.sold);
     }
   };
-  return { sell, undo: () => send(() => undoPick(api, draft.draftId, draft.picksMade)) };
+  const undo = (): void => send(() => undoPick(api, draft.draftId, draft.picksMade), done.undone);
+  return { sell, undo };
 }
 
 /** Focuses a box once it is on the page: the winner's and price's appear with the player. */
@@ -146,9 +147,41 @@ function useFocusNext(): { readonly next: (box: RefObject<HTMLInputElement | nul
   };
 }
 
-/** The sale being entered (or, with `fixing`, corrected), and what its buttons do. */
-function useSale(props: Props) {
-  const { api, draft, sender } = props;
+/** The player up, and what was typed for him, set aside while an earlier sale is fixed. */
+interface Aside {
+  readonly up: Up;
+  readonly winner: string;
+  readonly price: string;
+}
+
+/** Not through the sender: the next box is typed in while this is on its way, and a player
+ * the panel couldn't be told of can still be sold. */
+function tellPanel(props: Props, playerId: string | null): void {
+  void putUpForBids(props.api, props.draft.draftId, playerId).then((answer) => {
+    if (!answer.ok && answer.status === 404) props.onGone(404);
+  });
+}
+
+/** Holds the player who was up while a fix is open; `take` gives them back once. */
+function useAside() {
+  const held = useRef<Aside | null>(null);
+  return {
+    keep: (aside: Aside) => {
+      held.current = aside;
+    },
+    drop: () => {
+      held.current = null;
+    },
+    take: (): Aside | null => {
+      const was = held.current;
+      held.current = null;
+      return was;
+    },
+  };
+}
+
+/** What is in the boxes under the name, and the boxes themselves. */
+function useBoxes() {
   const [up, setUp] = useState<Up | null>(null);
   const [winner, setWinner] = useState("");
   const [price, setPrice] = useState("");
@@ -156,13 +189,73 @@ function useSale(props: Props) {
   const nameBox = useRef<HTMLInputElement>(null);
   const winnerBox = useRef<HTMLInputElement>(null);
   const priceBox = useRef<HTMLInputElement>(null);
-  const show = (playerId: string | null): void => {
-    // Not through the sender: the next box is typed in while this is on its way, and a
-    // player the panel couldn't be told of can still be sold.
-    void putUpForBids(api, draft.draftId, playerId).then((answer) => {
-      if (!answer.ok && answer.status === 404) props.onGone(404);
-    });
+  return {
+    up,
+    setUp,
+    winner,
+    setWinner,
+    price,
+    setPrice,
+    fixing,
+    setFixing,
+    nameBox,
+    winnerBox,
+    priceBox,
   };
+}
+
+/** Fixing an earlier sale, and giving that up; `back` returns the boxes to how they were,
+ * with the player who was up priced again. */
+function corrections(
+  props: Props,
+  on: {
+    readonly boxes: ReturnType<typeof useBoxes>;
+    readonly aside: ReturnType<typeof useAside>;
+    readonly focus: ReturnType<typeof useFocusNext>;
+    readonly clear: () => void;
+    readonly show: (playerId: string | null) => void;
+  },
+) {
+  const { boxes, aside, focus, clear, show } = on;
+  const { up, winner, price, fixing } = boxes;
+  const back = (): void => {
+    const was = aside.take();
+    clear();
+    if (was === null) return;
+    boxes.setUp(was.up);
+    boxes.setWinner(was.winner);
+    boxes.setPrice(was.price);
+    show(was.up.playerId === UNLISTED ? null : was.up.playerId);
+    focus.next(boxes.winnerBox);
+  };
+  const fix = (sale: SaleOut): void => {
+    props.sender.setProblem(null);
+    if (fixing === null && up !== null) aside.keep({ up, winner, price });
+    boxes.setUp({ playerId: sale.playerId, label: sale.name });
+    boxes.setWinner(String(sale.slot));
+    boxes.setPrice(String(sale.price));
+    boxes.setFixing(sale.number);
+    focus.next(boxes.priceBox);
+  };
+  const cancel = (): void => {
+    props.sender.setProblem(null);
+    if (fixing !== null) {
+      back();
+      return;
+    }
+    if (up !== null) show(null);
+    clear();
+  };
+  return { back, fix, cancel };
+}
+
+/** The sale being entered (or, with `fixing`, corrected), and what its buttons do. */
+function useSale(props: Props) {
+  const { draft, sender } = props;
+  const boxes = useBoxes();
+  const { up, setUp, winner, setWinner, price, setPrice, fixing, setFixing } = boxes;
+  const { nameBox, winnerBox, priceBox } = boxes;
+  const show = (playerId: string | null): void => tellPanel(props, playerId);
   const clear = (): void => {
     name.reset();
     setUp(null);
@@ -174,6 +267,9 @@ function useSale(props: Props) {
   const take = (playerId: string, label: string): void => {
     sender.setProblem(null);
     name.reset();
+    aside.drop(); // the next player up takes the place of one set aside
+    setWinner("");
+    setPrice("");
     setUp({ playerId, label });
     setFixing(null);
     show(playerId === UNLISTED ? null : playerId);
@@ -181,24 +277,23 @@ function useSale(props: Props) {
   };
   const name = useName(props, take);
   const focus = useFocusNext();
+  const aside = useAside();
   useEffect(() => nameBox.current?.focus(), [draft.draftId]);
 
   const team = teamMeant(winner, teamsOf(draft), draft.slot);
   const saleNo = fixing ?? draft.picksMade + 1;
-  const { sell, undo } = saleSends(props, { up, team, price, saleNo }, clear);
-  const fix = (sale: SaleOut): void => {
-    sender.setProblem(null);
-    setUp({ playerId: sale.playerId, label: sale.name });
-    setWinner(String(sale.slot));
-    setPrice(String(sale.price));
-    setFixing(sale.number);
-    focus.next(priceBox);
-  };
-  const cancel = (): void => {
-    if (up !== null && fixing === null) show(null);
-    sender.setProblem(null);
-    clear();
-  };
+  const { back, fix, cancel } = corrections(props, { boxes, aside, focus, clear, show });
+  const { sell, undo } = saleSends(
+    props,
+    { up, team, price, saleNo },
+    // An undo leaves the boxes as they are, unless a fix was open: its sale may be gone.
+    {
+      sold: fixing === null ? clear : back,
+      undone: () => {
+        if (fixing !== null) back();
+      },
+    },
+  );
   return {
     ...name,
     up,
