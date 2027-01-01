@@ -834,6 +834,22 @@ class PracticeDraft(HeldDraft):
         return int(chosen[0])
 
 
+@dataclass(frozen=True)
+class OpenPick:
+    pick_no: int
+    round: int
+    round_pick: int
+    team: str
+    is_you: bool
+
+
+@dataclass(frozen=True)
+class HandEntry:
+    players: tuple[tuple[PlayerRef, bool], ...]
+    """Each player of the list, best first, and whether he is taken."""
+    open: tuple[OpenPick, ...]
+
+
 class HandDraft(HeldDraft):
     """A draft the person enters by hand, every team's pick (the backup for a draft
     room the page can't read): no computer seats, and the panel on the page is the live
@@ -963,10 +979,31 @@ class HandDraft(HeldDraft):
                 self.source.add(pick, last=self.engine.is_complete() and index == len(chosen) - 1)
             return self._view()
 
-    async def undo(self, *, expected: int | None = None) -> PracticeView:
-        """Take the last pick entered back (and, one press after another, the one before);
-        kept players stay. ``expected``: how many picks the page believes are on the
-        board."""
+    async def entry(self) -> HandEntry:
+        """What checking a pasted list of picks needs: every player, taken ones marked, and
+        the picks still to be entered."""
+        async with self._lock:
+            self.last_used = self._monotonic()
+            taken = self.engine.taken_player_keys()
+            names = team_names(self.context)
+            return HandEntry(
+                players=tuple((player, player.player_key in taken) for player, _ in self._pool),
+                open=tuple(
+                    OpenPick(
+                        pick_no=u.pick_no,
+                        round=u.round,
+                        round_pick=u.round_pick,
+                        team=names.get(u.manager_id, u.manager_id),
+                        is_you=u.manager_id == self.me.platform_id,
+                    )
+                    for u in self.engine.remaining_picks()
+                ),
+            )
+
+    async def undo(self, *, expected: int | None = None, count: int = 1) -> PracticeView:
+        """Take the last ``count`` picks entered back (and, one press after another, the ones
+        before); kept players stay. ``expected``: how many picks the page believes are on
+        the board."""
         async with self._lock:
             self.last_used = self._monotonic()
             picks = self.engine.picks
@@ -981,12 +1018,14 @@ class HandDraft(HeldDraft):
                 raise NothingToUndoError(
                     "every pick is in and the draft is over; start a new draft to change one"
                 )
-            if self._undone >= MAX_UNDOS:
+            if count > len(mine):
+                raise NothingToUndoError(f"only {len(mine)} picks can be taken back, not {count}")
+            if self._undone + count > MAX_UNDOS:
                 raise NothingToUndoError(
                     "this draft has taken back too many picks; start a new draft to go on"
                 )
-            self._undone += 1
-            from_pick = mine[-1].pick_no
+            self._undone += count
+            from_pick = mine[-count].pick_no
             self.engine.apply(PicksInvalidated(from_pick_no=from_pick))
             self.source.invalidate(from_pick)
             self._put_kept(after=from_pick)
@@ -2133,10 +2172,12 @@ __all__ = [
     "PRACTICE_PREFIX",
     "DraftFullError",
     "HandDraft",
+    "HandEntry",
     "HeldDraft",
     "LeagueLineup",
     "NotYourTurnError",
     "NothingToUndoError",
+    "OpenPick",
     "PlayerUnavailableError",
     "PracticeAuction",
     "PracticeDraft",

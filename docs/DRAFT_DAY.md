@@ -79,6 +79,9 @@ A league whose draft order isn't set yet is refused (use Settings and your draft
 Kept players and traded picks are read from the league, and you can type kept players in above
 Start. The clock skips the picks kept players cost, so don't enter those.
 
+If the app never followed the draft (a new computer, another site, a draft in a sheet), press
+**Paste picks** under the name box, paste the picks so far, check them and add them in one go.
+
 The browser keeps your picks until you drop them (it asks first). If the server restarts or
 forgets the draft, the page offers **Start again from your N picks** at once, or after a reload. Starting a practice draft never ends a draft you are entering by hand.
 
