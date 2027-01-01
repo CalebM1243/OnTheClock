@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 
 import type { DraftPick } from "../core/api.gen";
 import { shortName } from "../core/format";
+import { draftName } from "../core/short-name";
 import { TapName, type TapPlayer } from "../player/Tap";
 import { SETTLE, useMove } from "./motion";
 import { headUrl, logoUrl } from "./PlayerPic";
@@ -163,7 +164,7 @@ function Cell(props: {
       ) : (
         <>
           <span class="otp-cell-name">
-            <TapName player={tapped(pick)}>{shortName(pick.player.name, position)}</TapName>
+            <TapName player={tapped(pick)}>{draftName(pick.player.name, position)}</TapName>
           </span>
           {to === undefined ? null : <span class="otp-cell-to">to {to}</span>}
           <span class="otp-cell-line">

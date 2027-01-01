@@ -18,6 +18,18 @@ const SHOTS = process.env.OTC_SHOTS ?? null;
 const recorded = JSON.parse(
     readFileSync(join(root, "tests/fixtures/channel-recorded.json"), "utf8"),
 );
+/** The recorded draft's report, with somebody left over ("Nobody took", #3245). */
+const finished = JSON.parse(JSON.stringify(recorded.find((one) => one.type === "report")));
+finished.report.left = [
+    {
+        playerId: "sleeper:4001",
+        name: "Left Behind",
+        position: "WR",
+        nflTeam: "KC",
+        points: 120,
+        injury: null,
+    },
+];
 const TEAMS = 12;
 const ROUNDS = 15;
 const MADE = 76;
@@ -489,8 +501,10 @@ async function tour(browser, base, device, settings, scheme) {
         tell(MADE, "drafting");
         problems.push(...(await scrollProblems(page, tell)));
         socket.send(JSON.stringify(live(TEAMS * ROUNDS, "complete")));
-        socket.send(JSON.stringify(recorded.find((one) => one.type === "report")));
-        await page.getByRole("tab", { name: "Report" }).waitFor();
+        socket.send(JSON.stringify(finished));
+        await page.getByRole("tab", { name: "Report" }).click();
+        await page.getByRole("heading", { name: "Nobody took" }).waitFor();
+        problems.push(...(await pageProblems(page, null, settings)));
         problems.push(...(await tabsCut(page)));
         await page.getByRole("tab", { name: "Board" }).click();
         await page.waitForTimeout(400);

@@ -9,6 +9,8 @@ import type { PicPlayer } from "./PlayerPic";
 const FIRST = 10;
 
 interface Props {
+  /** Its heading's level: under a card's own title it is an `h3`. */
+  readonly heading?: "h2" | "h3";
   readonly rows: readonly LeftRow[];
   readonly face: (player: PicPlayer) => JSX.Element;
   /** His name, as a way into his details where the page has one. */
@@ -19,6 +21,7 @@ interface Props {
 
 export function LeftOver(props: Props): JSX.Element | null {
   const [position, setPosition] = useState<string | null>(null);
+  const Heading = props.heading ?? "h2";
   const [all, setAll] = useState(false);
   if (props.rows.length === 0) return null;
   const positions = [...new Set(props.rows.map((row) => row.position))];
@@ -26,7 +29,7 @@ export function LeftOver(props: Props): JSX.Element | null {
   const shown = all ? found : found.slice(0, FIRST);
   return (
     <section class="otl-left" aria-label="Nobody took">
-      <h3>Nobody took</h3>
+      <Heading>Nobody took</Heading>
       {positions.length < 2 ? null : (
         <div class="otl-left-pos" role="group" aria-label="Position">
           {[null, ...positions].map((one) => (
