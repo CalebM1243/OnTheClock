@@ -9,8 +9,8 @@ import type { JSX } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { PlayerView } from "../core/api.gen";
-import { injuryView } from "../core/injury";
 import { teamBar } from "../ui/team-colors";
+import { nowOf, satOut } from "./now-words";
 
 export interface Week {
   readonly week: number;
@@ -25,31 +25,6 @@ export interface Week {
   readonly against?: string;
   /** What he did in a game behind us: "6 rec (8 tgt), 94 yds, 1 TD". */
   readonly line?: string;
-}
-
-export interface Now {
-  /** `null`: nobody has told us. */
-  readonly points: number | null;
-  /** `points` is his final score. */
-  readonly final: boolean;
-}
-
-/** What he has in this week's game, once it has started; before that, null. */
-export function nowOf(view: PlayerView): Now | null {
-  const game = view.matchup;
-  if (view.ahead === null || game === null || !game.started) return null;
-  const { week } = view.ahead;
-  if (game.scored !== null && game.scored !== undefined)
-    return { points: game.scored, final: game.over && game.scoredAt === null };
-  // A player nobody has: his points come with the week's own row, after the game.
-  const row = view.games.find((g) => g.week === week)?.points ?? null;
-  return { points: row, final: game.over && row !== null };
-}
-
-/** Ruled out before his game and nothing scored in it: the week stays empty. */
-export function satOut(view: PlayerView, now: Now | null): boolean {
-  const injury = injuryView(view.ahead?.player.injury);
-  return injury !== null && !injury.quiet && (now?.points ?? 0) === 0;
 }
 
 /** Every week known, oldest first: the ones played, then the ones ahead. */

@@ -12,6 +12,10 @@ import { LeagueBar } from "../site/LeagueBar";
 import { loadSetupWithLeague } from "../site/league-link";
 import type { LeagueSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
+import { useKept } from "../site/use-kept";
+import { loadSchedule, wholeSchedule } from "../schedule/load";
+import { mineByClub } from "../schedule/mine";
+import { weekLines } from "../schedule/week-lines";
 import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { SiteFooter } from "../ui/SiteNav";
@@ -20,7 +24,7 @@ import { FreeWork } from "./FreeWork";
 import { GivenUp, useAllowed } from "./GivenUp";
 import { loadTeam, type LoadedTeam } from "./load";
 import { ownersOf } from "./owners";
-import { TeamList } from "./TeamList";
+import { TeamList, type Yours } from "./TeamList";
 import { ClubHeader, TeamPage, type Rosters } from "./TeamPage";
 
 export interface Hash {
@@ -122,6 +126,38 @@ function rostersOf(
   };
 }
 
+/** The list of clubs: names at once, then this week's games and your players' clubs. */
+function Clubs(
+  props: TeamsAppProps & { readonly token: string; readonly setup: LeagueSetup },
+): JSX.Element {
+  const { fetch, serverUrl, storage, token, setup } = props;
+  const schedule = useKept({
+    storage,
+    token,
+    what: "schedule",
+    check: wholeSchedule,
+    read: async () => {
+      const got = await loadSchedule(fetch, serverUrl, token);
+      return got.kind === "ok" ? { kind: "ok" as const, value: got.schedule } : got;
+    },
+    again: [fetch, serverUrl, token],
+  });
+  const league = useLeague(props, token, setup);
+  const platform = setup.source.kind === "typed" ? null : setup.source.kind;
+  const mine = useMemo(() => (league?.kind === "ok" ? mineByClub(league.league) : null), [league]);
+  const lines = useMemo(
+    () => weekLines(schedule?.kind === "ok" ? schedule.value : null),
+    [schedule],
+  );
+  const yours: Yours =
+    league === null
+      ? "reading"
+      : mine === null
+        ? null
+        : { by: mine, source: platform ?? "sleeper" };
+  return <TeamList lines={lines} yours={yours} />;
+}
+
 function ClubView(
   props: TeamsAppProps & {
     readonly club: Club;
@@ -200,7 +236,7 @@ export function TeamsApp(props: TeamsAppProps): JSX.Element {
           // A club's own page has "All teams".
           back={club === null}
           heading="Depth charts"
-          line="Every NFL team: who is hurt, who is next up and who it plays."
+          line="This week's games. Tap a team for who is hurt and next up."
         />
         <LeagueBar
           chip
@@ -214,7 +250,11 @@ export function TeamsApp(props: TeamsAppProps): JSX.Element {
         {club === null ? (
           <>
             <Views free={free} />
-            {free ? <FreeWork {...props} token={token} onLock={setLocked} /> : <TeamList />}
+            {free ? (
+              <FreeWork {...props} token={token} onLock={setLocked} />
+            ) : (
+              <Clubs {...props} token={token} setup={setup} />
+            )}
           </>
         ) : (
           <ClubView {...props} club={club} token={token} setup={setup} onLock={setLocked} />

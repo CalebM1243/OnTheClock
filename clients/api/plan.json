@@ -113,6 +113,20 @@
      ],
      "title": "Base"
     },
+    "money": {
+     "anyOf": [
+      {
+       "maximum": 100000.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Money",
+     "x-omitted": true
+    },
     "rounds": {
      "items": {
       "$ref": "#/components/schemas/PlanRound"
@@ -133,6 +147,22 @@
       }
      ],
      "title": "Spot"
+    },
+    "spots": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/components/schemas/PlanSpot"
+       },
+       "maxItems": 80,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Spots",
+     "x-omitted": true
     }
    },
    "title": "PlanIn",
@@ -141,6 +171,20 @@
   "PlanOut": {
    "additionalProperties": false,
    "properties": {
+    "money": {
+     "anyOf": [
+      {
+       "maximum": 100000.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Money",
+     "x-omitted": true
+    },
     "replaced": {
      "default": false,
      "title": "Replaced",
@@ -166,6 +210,22 @@
       }
      ],
      "title": "Spot"
+    },
+    "spots": {
+     "anyOf": [
+      {
+       "items": {
+        "$ref": "#/components/schemas/PlanSpot"
+       },
+       "maxItems": 80,
+       "type": "array"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Spots",
+     "x-omitted": true
     },
     "updatedAt": {
      "anyOf": [
@@ -257,6 +317,37 @@
     "round"
    ],
    "title": "PlanRound",
+   "type": "object"
+  },
+  "PlanSpot": {
+   "additionalProperties": false,
+   "description": "A roster spot of an auction plan, named as the pages name it (``RB1``, ``FLEX1``).",
+   "properties": {
+    "dollars": {
+     "maximum": 100000.0,
+     "minimum": 0.0,
+     "title": "Dollars",
+     "type": "integer"
+    },
+    "id": {
+     "pattern": "^(QB|RB|WR|TE|WRRB_FLEX|REC_FLEX|FLEX|SUPER_FLEX|K|DEF|BN)[1-9][0-9]?$",
+     "title": "Id",
+     "type": "string"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/PlanPlayer"
+     },
+     "maxItems": 4,
+     "title": "Players",
+     "type": "array"
+    }
+   },
+   "required": [
+    "id",
+    "dollars"
+   ],
+   "title": "PlanSpot",
    "type": "object"
   }
  }

@@ -36,6 +36,8 @@ export interface LastAnswer<T> {
 interface Entry extends AnswerId {
   readonly savedAt: number;
   readonly body: unknown;
+  /** The league's name, where it was known: the No signal screen titles its card with it. */
+  readonly name?: string;
 }
 
 function entries(store: TextStore): Entry[] {
@@ -73,9 +75,15 @@ function newest(all: readonly Entry[]): Entry[] {
 
 /** Keeps a good answer (never an error or a "stale" one). One too long is not kept, and
  * the older one for the same league goes with it, so it can't pass for the newest. */
-export function keepAnswer(store: TextStore, id: AnswerId, body: unknown, now: number): void {
+export function keepAnswer(
+  store: TextStore,
+  id: AnswerId,
+  body: unknown,
+  now: number,
+  name?: string,
+): void {
   try {
-    const entry: Entry = { ...id, savedAt: now, body };
+    const entry: Entry = { ...id, savedAt: now, body, ...(name ? { name } : {}) };
     const rest = entries(store).filter((e) => !same(e, id));
     if (JSON.stringify(entry).length <= LARGEST_ENTRY) rest.push(entry);
     store.setItem(LAST_ANSWER_KEY, JSON.stringify(newest(rest)));

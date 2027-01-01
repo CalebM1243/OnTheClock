@@ -62,6 +62,11 @@ export interface PracticeSettings {
   readonly draftType: "snake" | "auction";
   /** In an auction: every team's money. */
   readonly budget: number;
+  /** The first round the person picks in (1 when not sent); the ones before are picked
+   * for them. */
+  readonly startRound?: 4 | 7 | 10;
+  /** With startRound: "My plan" picks before it; the advice when not sent. */
+  readonly early?: "plan";
   /** "byHand": no computer teams; the person enters every team's pick. */
   readonly mode?: "practice" | "byHand";
   /** With "byHand": players already picked, in order (to start again from). */
@@ -137,7 +142,7 @@ export interface Client {
 export async function call<T>(
   client: Client,
   path: string,
-  method: "GET" | "POST" | "DELETE" = "GET",
+  method: "GET" | "POST" | "PUT" | "DELETE" = "GET",
   body?: unknown,
 ): Promise<Answer<T>> {
   // Without a safe address nothing is sent at all.
@@ -176,6 +181,12 @@ export function startPractice(
   settings: PracticeSettings,
 ): Promise<Answer<PracticeState>> {
   return call<PracticeState>(client, "", "POST", settings);
+}
+
+/** The round being picked for the draft being started; null when none is, or unknown. */
+export async function fillingRound(client: Client): Promise<number | null> {
+  const answer = await call<{ round: number | null }>(client, "/filling");
+  return answer.ok ? (answer.value.round ?? null) : null;
 }
 
 /** Goes on by hand from a draft the server is following: the board it has, no pick typed
@@ -229,6 +240,8 @@ export async function leagueRead(
     readonly rounds: number;
     /** A keeper league: kept players can be typed in. */
     readonly keeperLeague: boolean;
+    /** The league's own time for a pick; null: not known, or no limit. */
+    readonly pickSeconds: number | null;
   }>
 > {
   const answer = await call<{
@@ -237,9 +250,10 @@ export async function leagueRead(
     kept?: KeptPlayer[];
     rounds?: number;
     keeperLeague?: boolean;
+    pickSeconds?: number | null;
   }>(client, `/leagues/${encodeURIComponent(leagueId)}`);
   if (!answer.ok) return answer;
-  const { teams, defenders, kept, rounds, keeperLeague } = answer.value;
+  const { teams, defenders, kept, rounds, keeperLeague, pickSeconds } = answer.value;
   return {
     ok: true,
     value: {
@@ -249,6 +263,7 @@ export async function leagueRead(
       kept: Array.isArray(kept) ? kept : [],
       rounds: typeof rounds === "number" ? rounds : 0,
       keeperLeague: keeperLeague === true,
+      pickSeconds: pickSeconds ?? null,
     },
   };
 }
@@ -262,8 +277,9 @@ export async function playersLeft(
   draftId: string,
   query: string,
   position: string | null,
+  limit = 80,
 ): Promise<Answer<readonly PracticePlayer[]> & { readonly picksFrom?: "ffc" }> {
-  const params = new URLSearchParams({ limit: "80" });
+  const params = new URLSearchParams({ limit: String(limit) });
   if (query.trim() !== "") params.set("q", query.trim().slice(0, 40));
   if (position !== null) params.set("position", position);
   const answer = await call<{ players: PracticePlayer[]; picksFrom?: string }>(
@@ -275,8 +291,8 @@ export async function playersLeft(
   return { ok: true, value: answer.value.players, ...theirs };
 }
 
-/** `pickNo`: by hand, the pick the page believes is next (the server changes nothing if the
- * board has moved on). `playerId` "unlisted": someone the list doesn't have. */
+/** `pickNo`: the pick the page believes is next (the server changes nothing if the board
+ * has moved on). `playerId` "unlisted": someone the list doesn't have. */
 export function makePick(
   client: Client,
   draftId: string,
@@ -354,4 +370,10 @@ export function dollars(text: string, most: number): number | null {
 /** The ESPN leagues the person's extension sent from league pages. */
 export function espnLeagues(client: Client): Promise<Answer<readonly EspnLeague[]>> {
   return call<EspnLeague[]>(client, "/espn-leagues");
+}
+
+/** Those whose newer read has run out, as their last season ended. A failed read is none. */
+export async function lastSeasonLeagues(client: Client): Promise<readonly EspnLeague[]> {
+  const answer = await call<EspnLeague[]>(client, "/last-season");
+  return answer.ok && Array.isArray(answer.value) ? answer.value : [];
 }

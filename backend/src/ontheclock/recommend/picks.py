@@ -258,6 +258,38 @@ class Option(DomainModel):
     research)."""
 
 
+class LaterPlayer(DomainModel):
+    """A player the whole-draft planner took at a later turn."""
+
+    player_id: str
+    name: str
+    nfl_team: str | None = None
+    times: int = Field(ge=1)
+    """In how many of the runs."""
+
+
+class LaterTurn(DomainModel):
+    """What the team took at one of its next turns, over the planner's runs."""
+
+    pick_no: int
+    runs: int = Field(ge=1)
+    """How often the rest of the draft was played out."""
+    position: Position
+    """The position taken most."""
+    times: int = Field(ge=1)
+    """In how many of the runs it was that position."""
+    players: tuple[LaterPlayer, ...]
+    """Its players taken most, the most first (two at most)."""
+
+
+class NextPicks(DomainModel):
+    """Whom the team would probably get next if it takes this option now."""
+
+    player_id: str
+    turns: tuple[LaterTurn, ...]
+    """The next two turns; fewer at the end of the draft."""
+
+
 class Advice(DomainModel):
     options: tuple[Option, ...]
     """Best first."""
@@ -276,6 +308,11 @@ class Advice(DomainModel):
     """Starting slots the team has no pick left to fill."""
     candidates: int = 0
     """How many players were weighed (``options`` holds the best of them)."""
+    next_picks: tuple[NextPicks, ...] = Field(
+        default=(), exclude_if=lambda v: not v, json_schema_extra={"x-omitted": True}
+    )
+    """For the planner's pick and each option level with it: whom the team would probably
+    get at its next two turns. Left out without a plan. Shown only: it orders nothing."""
 
 
 def _taken(

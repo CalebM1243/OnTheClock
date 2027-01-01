@@ -14,5 +14,10 @@
     "line": "Who played in August, and who got the ball?",
     "added": "2026-12-29"
   },
-  "description": "Who played with the starters in the NFL preseason games, and who got the ball."
+  "description": "Who played with the starters in the NFL preseason games, and who got the ball.",
+  "early": ["/api/v1/preseason"],
+  "more": {
+    "order": 8,
+    "when": ["august"]
+  }
 }

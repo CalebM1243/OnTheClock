@@ -135,3 +135,25 @@ def test_a_title_is_yours_only_where_it_is_known(
         store.put(caller, "77", Titled(2023, 2, "Me then", mine=True))
         (league,) = _career(api, jake)
     assert [s["champion"] for s in league["seasons"]] == [True, None, False, True]
+
+
+def test_the_list_holds_no_league_after_it_has_answered(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _send(api, jake, "77", _games(2025, WON, WON, WON))
+        _send(api, jake, "88", _games(2025, LOST, LOST, TIED))
+        said = api.post(
+            "/api/v1/espn/leagues/77/transactions",
+            json=_named_history("Sunday Club"),
+            headers=jake,
+        )
+        assert said.status_code == 200, said.text
+        before = _career(api, jake)
+    with server(tmp_path) as api:  # server limits: one league in memory at a time
+        state = api.app.state  # type: ignore[attr-defined]
+        assert _career(api, jake) == before
+        assert _career(api, jake) == before  # from what the list remembers
+        for store in (state.espn_rivalries, state.power_store, state.espn_transactions):
+            assert not any(store._by_caller.values())

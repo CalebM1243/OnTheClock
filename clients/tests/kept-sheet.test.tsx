@@ -78,7 +78,7 @@ describe("the page that is kept", { timeout: 5000 }, () => {
     expect(html).toContain("Sunday Crew, pick 3");
     expect(html).toContain("Made Saturday, August 28, 2027 at 6:10 PM");
     expect(html).toContain("1.03 <small>#3</small>");
-    expect(html).toContain('<b aria-label="target">★</b> Ann Runner');
+    expect(html).toContain('<b aria-label="on my list">★</b> Ann Runner');
     expect(html).toContain("<h3>Tier 1</h3>");
     expect(html).toContain("Hurt Back <small>DET (IR)</small>");
     expect(html).not.toContain("$");

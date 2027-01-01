@@ -3,153 +3,20 @@
  * spot (issue #2379). Nothing is asked for until "Play it out" is pressed.
  */
 import type { JSX } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 
-import type { FirstRoundsOut, TookOut } from "../core/api.gen";
+import { fromRows } from "../board/plan/fill";
+import type { FirstRoundsOut } from "../core/api.gen";
 import { Tap } from "../player/Tap";
 import { PlayerPic } from "../ui/PlayerPic";
 import type { Client } from "../practice/load";
-import {
-  askFirstRounds,
-  GIVE_UP_MS,
-  pauseAfter,
-  pressed,
-  rows,
-  settingsFor,
-  stopFirstRounds,
-  type Asked,
-  type Choice,
-  type Row,
-} from "./first-rounds";
-
-/** `played`: what there is to show, which before the end is the drafts that are in. */
-type Phase =
-  | { readonly kind: "idle"; readonly played?: FirstRoundsOut | undefined }
-  | {
-      readonly kind: "working";
-      readonly done: number;
-      readonly total: number;
-      readonly played?: FirstRoundsOut | undefined;
-    }
-  | { readonly kind: "done"; readonly played: FirstRoundsOut }
-  | {
-      readonly kind: "failed";
-      readonly message: string;
-      readonly played?: FirstRoundsOut | undefined;
-    };
-
-const TOO_LONG =
-  "This is taking longer than usual. The drafts are still being played: try again in a few minutes.";
-
-/** Asks until the drafts are played, with growing pauses, and stops after five minutes. */
-async function play(
-  client: Client,
-  asked: Asked,
-  tell: (phase: Phase) => void,
-  wait: (ms: number) => Promise<boolean>,
-  live: () => boolean,
-): Promise<void> {
-  const ready = await settingsFor(client, asked);
-  // Dropped while the league was read: nothing may be started.
-  if (!live()) return;
-  if (!ready.ok) return void tell({ kind: "failed", message: ready.message });
-  let waited = 0;
-  let played: FirstRoundsOut | undefined;
-  for (let asks = 0; waited <= GIVE_UP_MS; asks += 1) {
-    const answer = await askFirstRounds(client, ready.settings);
-    if (!answer.ok) return void tell({ kind: "failed", message: answer.message, played });
-    const { state, done, total, message } = answer.value;
-    if (state === "done") return void tell({ kind: "done", played: answer.value });
-    if (state === "failed") {
-      const why = message ?? "That didn't work. Try again.";
-      return void tell({ kind: "failed", message: why, played });
-    }
-    // The server sends none until a few are in.
-    if (answer.value.runs.length > 0) played = answer.value;
-    tell({ kind: "working", done, total, played });
-    const pause = pauseAfter(asks);
-    waited += pause;
-    if (!(await wait(pause))) return;
-  }
-  tell({ kind: "failed", message: TOO_LONG, played });
-}
-
-/** The work of one press, dropped when the card goes. A stop is told to the server only
- * once the ask in flight has ended, so that ask can't start the work again after it; and
- * the next press waits for the stop. */
-function usePlay(client: Client, asked: Asked) {
-  const [phase, setPhase] = useState<Phase>({ kind: "idle" });
-  const gone = useRef<(() => void) | null>(null);
-  const turn = useRef<Promise<unknown>>(Promise.resolve());
-  useEffect(() => () => gone.current?.(), []);
-  /** `keep`: go on showing the drafts that are in. */
-  const stop = (keep: boolean): void => {
-    if (gone.current === null) return;
-    gone.current();
-    gone.current = null;
-    setPhase((was) => ({ kind: "idle", played: keep ? was.played : undefined }));
-    turn.current = turn.current.then(() => stopFirstRounds(client));
-  };
-  const start = (): void => {
-    gone.current?.();
-    let live = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let woken: ((go: boolean) => void) | undefined;
-    gone.current = () => {
-      live = false;
-      clearTimeout(timer);
-      woken?.(false);
-    };
-    const wait = (ms: number): Promise<boolean> =>
-      new Promise((resolve) => {
-        if (!live) return void resolve(false);
-        woken = resolve;
-        timer = setTimeout(() => resolve(true), ms);
-      });
-    setPhase({ kind: "working", done: 0, total: 0 });
-    const tell = (next: Phase): void => {
-      if (live) setPhase(next);
-    };
-    turn.current = turn.current.then(() =>
-      live ? play(client, asked, tell, wait, () => live) : undefined,
-    );
-  };
-  return { phase, start, stop };
-}
-
-/** The spot to draft from, asked of the person while the league has set no order. */
-function Spot(props: {
-  readonly teams: number;
-  readonly spot: number;
-  readonly onPick: (spot: number) => void;
-}): JSX.Element {
-  return (
-    <label class="otl-first-spot">
-      Your draft spot
-      <select
-        value={String(props.spot)}
-        onChange={(event) => props.onPick(Number(event.currentTarget.value))}
-      >
-        <option value="0">Choose one</option>
-        {Array.from({ length: props.teams }, (_, i) => (
-          <option key={i} value={String(i + 1)}>
-            {i + 1}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-/** A man Sleeper's list holds, as the player view asks for him. */
-const tapped = (player: TookOut) => ({
-  playerId: player.playerId,
-  name: player.name,
-  position: player.position,
-  team: player.nflTeam,
-  injury: null,
-  bySleeperId: true,
-});
+import type { LeagueSetup } from "../site/league-setup";
+import { LeftOut, tapped, UsePlan, Waiting, when, type PlanFor } from "./first-parts";
+import { pressed, rows, type Asked, type Choice, type Row } from "./first-rounds";
+import { Spot } from "./SpotPick";
+import { comparable } from "./starts";
+import { usePlay, type Phase } from "./use-play";
+import { useStarts, WaysToStart } from "./WaysToStart";
 
 function RoundRow(props: {
   readonly row: Row;
@@ -187,15 +54,14 @@ function RoundRow(props: {
   );
 }
 
-const when = (played: string): string =>
-  new Date(played).toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-
-function Played({ played }: { readonly played: FirstRoundsOut }): JSX.Element {
+function Played({
+  played,
+  plan,
+}: {
+  readonly played: FirstRoundsOut;
+  /** `null` while more drafts are coming in. */
+  readonly plan: PlanFor | null;
+}): JSX.Element {
   const [chosen, setChosen] = useState<readonly Choice[]>([]);
   return (
     <>
@@ -215,69 +81,113 @@ function Played({ played }: { readonly played: FirstRoundsOut }): JSX.Element {
           />
         ))}
       </ol>
+      {plan === null ? null : (
+        <UsePlan
+          plan={plan}
+          found={() => fromRows(rows(played.runs, played.rounds, chosen), chosen)}
+        />
+      )}
       <p class="otl-note">
         {played.state === "done"
           ? `Played ${played.total} times${played.playedAt ? ` on ${when(played.playedAt)}` : ""}`
           : `From the first ${played.runs.length} of ${played.total} drafts`}{" "}
         against computer drafters. Your leaguemates will differ.
       </p>
-      {(played.leftOut ?? []).map((note) => (
-        <p key={note} class="otl-note">
-          {note}
-        </p>
-      ))}
+      <LeftOut notes={played.leftOut ?? []} />
     </>
   );
 }
 
+/** What we'd do ourselves, every time. */
+function OurWay(props: {
+  readonly phase: Phase;
+  readonly start: () => void;
+  readonly stop: (keep: boolean) => void;
+  readonly plan: PlanFor;
+}): JSX.Element {
+  const { phase, start, stop, plan } = props;
+  return (
+    <>
+      {phase.kind === "idle" && (
+        <p>We can draft them many times from your spot and show who you end up with.</p>
+      )}
+      {phase.kind === "working" && (
+        <Waiting
+          what="Playing it out"
+          done={phase.done}
+          total={phase.total}
+          note={
+            phase.played === undefined
+              ? "The first ones show soon, and it waits while a live draft is on."
+              : "The numbers change as more come in."
+          }
+          onStop={() => stop(true)}
+        />
+      )}
+      {phase.kind === "failed" && <p role="alert">{phase.message}</p>}
+      {phase.played !== undefined && (
+        <Played played={phase.played} plan={phase.kind === "working" ? null : plan} />
+      )}
+      {(phase.kind === "idle" || phase.kind === "failed") && (
+        <button type="button" class="ot-btn" disabled={plan.asked.spot === 0} onClick={start}>
+          {phase.kind === "failed" ? "Try again" : "Play it out"}
+        </button>
+      )}
+    </>
+  );
+}
+
+const VIEWS = ["What we'd do", "Compare ways to start"] as const;
+
 export function FirstRounds(props: {
   readonly client: Client;
   readonly asked: Asked;
+  /** The league's settings; without them, or for a league whose starts can't be compared,
+   * there is one way to look. */
+  readonly setup?: LeagueSetup;
 }): JSX.Element {
+  const { client, setup } = props;
   const [chosen, setChosen] = useState(0);
+  const [view, setView] = useState(0);
   const spot = props.asked.spot > 0 ? props.asked.spot : chosen;
-  const { phase, start, stop } = usePlay(props.client, { ...props.asked, spot });
+  const asked = { ...props.asked, spot };
+  const ours = usePlay(client, asked);
+  const ways = useStarts(client, asked);
+  const plan = { client, asked };
+  // One thing of a person's is played at a time: the one left is stopped.
+  const look = (next: number): void => {
+    if (next === view) return;
+    if (ours.phase.kind === "working") ours.stop(true);
+    if (ways.phase.kind === "working") ways.stop();
+    setView(next);
+  };
   return (
     <section class="ots-card otl-first" aria-labelledby="otl-first-title">
       <h2 id="otl-first-title">Your first six rounds</h2>
-      {phase.kind === "idle" && (
-        <p>We can draft them many times from your spot and show who you end up with.</p>
+      {setup === undefined || !comparable(setup) ? null : (
+        <div class="ot-seg otl-first-views" role="group" aria-label="Your first six rounds">
+          {VIEWS.map((words, i) => (
+            <button key={words} type="button" aria-pressed={view === i} onClick={() => look(i)}>
+              {words}
+            </button>
+          ))}
+        </div>
       )}
       {props.asked.spot > 0 ? null : (
         <Spot
           teams={props.asked.teams}
           spot={chosen}
           onPick={(next) => {
-            stop(false);
+            ours.stop(false);
+            ways.clear();
             setChosen(next);
           }}
         />
       )}
-      {phase.kind === "working" && (
-        <>
-          <p role="status">
-            Playing it out
-            {phase.total > 0 ? `: ${phase.done} of ${phase.total} drafts` : "…"}
-          </p>
-          {phase.total > 0 && (
-            <progress value={phase.done} max={phase.total} aria-label="Drafts played" />
-          )}
-          <p class="otl-note">
-            {phase.played === undefined
-              ? "The first ones show soon, and it waits while a live draft is on."
-              : "The numbers change as more come in."}
-          </p>
-          <button type="button" class="ot-btn" onClick={() => stop(true)}>
-            Stop
-          </button>
-        </>
-      )}
-      {phase.kind === "failed" && <p role="alert">{phase.message}</p>}
-      {phase.played !== undefined && <Played played={phase.played} />}
-      {(phase.kind === "idle" || phase.kind === "failed") && (
-        <button type="button" class="ot-btn" disabled={spot === 0} onClick={start}>
-          {phase.kind === "failed" ? "Try again" : "Play it out"}
-        </button>
+      {view === 0 || setup === undefined ? (
+        <OurWay phase={ours.phase} start={ours.start} stop={ours.stop} plan={plan} />
+      ) : (
+        <WaysToStart ways={ways} plan={plan} setup={setup} />
       )}
     </section>
   );

@@ -53,9 +53,10 @@ function Tile(props: {
   readonly fresh: boolean;
 }): JSX.Element {
   const { entry, actions, fresh } = props;
+  const about = `otl-about-${entry.id}`;
   const figure = entry.line ? splitLine(entry.line)?.figure : undefined;
-  return (
-    <button type="button" class="otl-tile" {...pressProps(entry, actions)}>
+  const inside = (
+    <>
       <span class="otl-tile-icon">
         <Icon name={actions.editing && actions.pinned(entry.id) ? "check" : entry.icon} size={20} />
       </span>
@@ -66,10 +67,23 @@ function Tile(props: {
             {figure}
           </span>
         )}
-        <span id={`otl-about-${entry.id}`} class="otl-sr">
+        <span id={about} class="otl-sr">
           {entry.line ?? entry.about}
         </span>
       </span>
+    </>
+  );
+  // A page beside League is a page of its own: a link, unless the tap would pin it.
+  if (entry.id.startsWith("/app/") && !actions.editing) {
+    return (
+      <a class="otl-tile" href={entry.id} aria-label={entry.label} aria-describedby={about}>
+        {inside}
+      </a>
+    );
+  }
+  return (
+    <button type="button" class="otl-tile" {...pressProps(entry, actions)}>
+      {inside}
     </button>
   );
 }

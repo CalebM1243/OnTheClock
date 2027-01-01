@@ -50,9 +50,12 @@ export function seasonsIn(data: HistoryOut): number {
 
 function LeagueHistory(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { loaded, retry } = useHistory(props, props.leagueId);
+  // "Opens after week 1": nothing was played in it yet, in this season or an earlier one.
+  const none = loaded?.kind === "stale" && loaded.waiting === true;
+  const seasons = none ? 0 : loaded?.kind === "ok" ? seasonsIn(loaded.history) : undefined;
   useMoreLines(
     props.leagueId,
-    loaded?.kind === "ok" ? { history: seasonsLine(seasonsIn(loaded.history)) } : undefined,
+    seasons === undefined ? undefined : { history: seasonsLine(seasons) },
   );
   if (loaded === null) return <Loading>Reading your league's games…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;

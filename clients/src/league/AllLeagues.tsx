@@ -63,7 +63,7 @@ import {
 import { neverAnswered } from "./linked";
 import { Loading } from "./Loading";
 import { LeagueChooser, type ChooserProps } from "./LeagueChooser";
-import { barChances, resultText, stageOf } from "./MatchupCard";
+import { barChances, resultText, stageOf } from "./matchup-words";
 import { ownName } from "./names";
 import { NeedsKey } from "./NeedsKey";
 import { Pic, PicturesFrom } from "./pics";
@@ -253,7 +253,7 @@ function useWeeks(props: AllLeaguesProps, leagues: readonly MyLeague[]): Reading
 /** Its answer is still to come. */
 const isWaiting = (week: LeagueWeek | null): boolean => week === null || week.kind === "busy";
 
-const NO_WEEK = "Week 1 isn't open on ESPN yet.";
+const NO_WEEK = "Waiting for week 1 on ESPN.";
 
 /** What a league with no week to read yet says in its place; `null` for one with a week. */
 function waitingWords(league: MyLeague, now: number): string | null {
@@ -676,7 +676,7 @@ function LeagueCard(props: {
     >
       <div class="ola-head">
         <h2>
-          <button type="button" class="ola-open" onClick={props.onOpen}>
+          <button type="button" class="ola-open ot-cover" onClick={props.onOpen}>
             {league.name}
           </button>
         </h2>
@@ -1015,7 +1015,7 @@ function LastUsed(
     <div class="ots-card ola-card ola-last">
       <div class="ola-head">
         <h2>
-          <button type="button" class="ola-open" onClick={() => props.onOpen(last)}>
+          <button type="button" class="ola-open ot-cover" onClick={() => props.onOpen(last)}>
             {last.name !== "" ? last.name : "Your last league"}
           </button>
         </h2>
@@ -1048,9 +1048,9 @@ function NoneListed(props: {
   );
 }
 
-/** Your players, drawn in the same place, has no help of its own yet. */
-function helpFor(players: boolean | undefined): string | undefined {
-  return players ? undefined : "league/leagues";
+/** Your players is drawn in the same place, with a help of its own. */
+function helpFor(players: boolean | undefined): string {
+  return players ? "league/your-players" : "league/leagues";
 }
 
 export function AllLeagues(props: AllLeaguesProps): JSX.Element {

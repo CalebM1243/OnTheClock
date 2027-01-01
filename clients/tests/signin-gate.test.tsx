@@ -36,6 +36,15 @@ const gate = (page: GatedPage) =>
   render(<SignInPage page={page} wrongKey={false} onKey={() => undefined} />);
 
 describe("the sign-in screen (#1304)", () => {
+  it("puts the League page's own box above the sample league (#3217)", async () => {
+    server(true, "open");
+    const look = <p>The box</p>;
+    render(<SignInPage page="league" wrongKey={false} onKey={() => undefined} look={look} />);
+    const sample = await screen.findByRole("link", { name: "See a sample league first" });
+    const box = screen.getByText("The box");
+    expect(box.compareDocumentPosition(sample)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it.each(PAGES)("says what signing in gets you on %s", async (page, heading, sentence) => {
     server(true, "open");
     const { container } = gate(page);

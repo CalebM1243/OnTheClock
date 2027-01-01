@@ -199,7 +199,7 @@ describe("the practice page", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Draft Ja'Marr Chase" }));
     await waitFor(() => expect(seen.some((s) => s.url.endsWith("/pick"))).toBe(true));
     const picked = seen.find((s) => s.url.endsWith("/pick"));
-    expect(JSON.parse(picked?.body ?? "{}")).toEqual({ playerId: "9509" });
+    expect(JSON.parse(picked?.body ?? "{}")).toEqual({ playerId: "9509", pickNo: 3 });
     await screen.findByRole("region", { name: "Your team" });
   });
 

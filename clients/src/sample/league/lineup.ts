@@ -876,6 +876,7 @@ export const preview = {
   week: 10,
   headline: "Sunday Scaries and Monday Miracles meet in week 10",
   sentences: [
+    "Sunday Scaries has a 52% chance to win.",
     "Sunday Scaries is expected to score 117.6 and Monday Miracles 114.8.",
     "Your biggest edge is at WR: 42.6 against 34.7.",
   ],
@@ -885,6 +886,7 @@ export const preview = {
     { position: "WR", mine: 42.6, theirs: 34.7 },
     { position: "TE", mine: 9.8, theirs: 8.6 },
   ],
+  chance: 0.52,
   me: "Sunday Scaries",
   them: "Monday Miracles",
   others: [],

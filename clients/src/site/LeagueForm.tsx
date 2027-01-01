@@ -7,7 +7,7 @@ import type { YahooLeagueListed } from "../core/api.gen";
 import { leagueIdFrom } from "../keepers/ask";
 import { loadYahooLeagues } from "../league/load";
 import { useAccountProbe } from "./account-probe";
-import { loadKnownRead, type EspnKnown } from "./espn-known";
+import { loadKnownRead, loadLastSeason, type EspnKnown } from "./espn-known";
 import {
   applyEspn,
   KEY_WORDS,
@@ -266,9 +266,14 @@ function EspnFill(
   const [note, setNote] = useState("");
   useEffect(() => {
     let live = true;
-    void loadKnownRead(props.fetch, props.serverUrl, props.token).then((got) => {
+    void loadKnownRead(props.fetch, props.serverUrl, props.token).then(async (got) => {
+      const old =
+        props.lastSeason === true && !got.needsKey
+          ? await loadLastSeason(props.fetch, props.serverUrl, props.token)
+          : [];
       if (!live) return;
-      setLeagues(got.leagues);
+      const newer = new Set(got.leagues.map((l) => l.leagueId));
+      setLeagues([...got.leagues, ...old.filter((l) => !newer.has(l.leagueId))]);
       // A key put in since the refusal: its note (and the Google button) go.
       setNote(got.needsKey ? KEY_WORDS : (was) => (was === KEY_WORDS ? "" : was));
     });
@@ -290,6 +295,7 @@ function EspnFill(
         >
           Use ESPN league {league.name ?? league.leagueId}
           {league.teams === null ? "" : ` (${league.teams} teams)`}
+          {league.lastSeason === true ? ", as last season ended" : ""}
         </button>
       ))}
       <Said message={said} />

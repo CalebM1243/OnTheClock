@@ -1,5 +1,5 @@
 {
-  "name": "Stats",
+  "name": "How it did",
   "href": "/app/stats/",
   "answers": "How the draft advice did in past drafts.",
   "read": "Each number compares the advised team with the real one in the same draft. Read the line under it for what was counted.",

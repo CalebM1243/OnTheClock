@@ -77,12 +77,19 @@ class DatasetConfig:
     1.0 counts every draft of the season alike (cumulative tables); 0.7 makes a draft
     from two weeks before count about half, so players whose ADP moves late are placed
     where rooms take them now. Undated drafts count as the latest week."""
+    adp_kept_drafts: int = 100
+    """Older weeks together are never weighed down to less than this many drafts' worth
+    (or than they were). Without it the one or two drafts of a week in December count for
+    nearly everything, and the table of a season of thousands is that one draft, as the
+    2026 tables were at a decay of 0.2. No effect at a decay of 1.0."""
 
     def __post_init__(self) -> None:
         if not 0 < self.adp_share < 1:
             raise ValueError("adp_share must be in (0, 1)")
         if not 0 < self.adp_week_decay <= 1:
             raise ValueError("adp_week_decay must be in (0, 1]")
+        if self.adp_kept_drafts < 0:
+            raise ValueError("adp_kept_drafts must be >= 0")
         if self.max_rounds is not None and self.max_rounds < 1:
             raise ValueError("max_rounds must be >= 1 (or None for no limit)")
 
@@ -247,8 +254,13 @@ class AdpBook:
             running = AdpAccumulator()
             last: str | None = None
             for week in sorted(w for w in by_week if w is not None):
-                if last is not None:
-                    running.decay(config.adp_week_decay ** weeks_between(last, week))
+                if last is not None and running.weight > 0:
+                    running.decay(
+                        max(
+                            config.adp_week_decay ** weeks_between(last, week),
+                            min(1.0, config.adp_kept_drafts / running.weight),
+                        )
+                    )
                 last = week
                 running.absorb(by_week[week])
                 if running.drafts >= config.min_adp_drafts:

@@ -103,6 +103,11 @@ class AdpAccumulator:
         """Real drafts seen, whatever their weight."""
         return self._drafts
 
+    @property
+    def weight(self) -> float:
+        """How many drafts the ones seen so far count for."""
+        return self._n
+
     def decay(self, factor: float) -> None:
         """Weigh every draft seen so far ``factor`` times as much as before (0 < factor
         <= 1), so drafts added after count more: fresher ADP where it moves late."""

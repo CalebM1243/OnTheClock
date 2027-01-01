@@ -98,13 +98,32 @@ describe("planning your picks", () => {
       ...input(),
       setup: { ...setup, auction },
       ...(planned === undefined ? {} : { planned }),
-    }).items.find((one) => /^Plan |who to take in each round/.test(one.text));
+    }).items.find((one) =>
+      /^Plan |who to take in each round|planned so far|on each roster spot|player so far/.test(
+        one.text,
+      ),
+    );
 
   it("is done from three rounds with a player, and never counted as left", () => {
     expect(item(2)).toMatchObject({ mark: "todo", optional: true, task: "Plan your picks" });
     expect(item(6)).toMatchObject({ mark: "done", text: "Plan for 6 rounds" });
     expect(leftOf(readyList({ ...input(), planned: 0 }).items)).toBe(
       leftOf(readyList(input()).items),
+    );
+  });
+
+  it("says what is missing from a plan that was started", () => {
+    expect(item(0)?.text).toBe("Optional: choose who to take in each round.");
+    expect(item(1)?.text).toBe("Optional: 1 round planned so far. Plan at least 3.");
+    expect(item(2)?.text).toBe("Optional: 2 rounds planned so far. Plan at least 3.");
+    expect(item(0, true)?.text).toBe(
+      "Optional: choose what to spend on each roster spot, and on whom.",
+    );
+    expect(item(1, true)?.text).toBe(
+      "Optional: 1 roster spot has a player so far. Choose for at least 3.",
+    );
+    expect(item(2, true)?.text).toBe(
+      "Optional: 2 roster spots have a player so far. Choose for at least 3.",
     );
   });
 
@@ -116,9 +135,13 @@ describe("planning your picks", () => {
     expect(viewAt("#my-list")).toBe("notes");
   });
 
-  it("is left out until the server has said, and for an auction", () => {
+  it("is left out until the server has said", () => {
     expect(item()).toBeUndefined();
-    expect(item(6, true)).toBeUndefined();
+  });
+
+  it("is about money and roster spots for an auction", () => {
+    expect(item(2, true)).toMatchObject({ mark: "todo", optional: true, task: "Plan your money" });
+    expect(item(6, true)).toMatchObject({ mark: "done", text: "Plan for 6 roster spots" });
   });
 
   it("reads the plan of the league asked about, counting rounds with a player", async () => {
@@ -136,7 +159,7 @@ describe("planning your picks", () => {
       "key",
       "espn:111",
     );
-    expect(got).toEqual({ planned: 1 });
+    expect(got).toEqual({ planned: 1, plannedSpots: 0 });
     expect(asked).toContain("/api/v1/plans/espn%3A111");
   });
 });
@@ -171,6 +194,16 @@ describe("the list on a page", () => {
     expect(links.some((words) => words.startsWith("Practice this draft"))).toBe(true);
   });
 
+  it("puts what is optional after what is counted, and says so", async () => {
+    shown(store(), 0);
+    await screen.findByRole("link", { name: /^Make your list/ });
+    const rows = [...document.querySelectorAll(".otd-rows li[data-mark=todo]")];
+    const optional = rows.map((row) => row.textContent?.includes("Optional:"));
+    expect(optional).toEqual([...optional].sort());
+    const count = Number.parseInt(screen.getByRole("heading").textContent ?? "", 10);
+    expect(optional.filter((one) => !one)).toHaveLength(count);
+  });
+
   it("keeps what is done behind its count", async () => {
     shown(store(), 24);
     const summary = await screen.findByText(/\d done/, { selector: "summary" });
@@ -181,7 +214,7 @@ describe("the list on a page", () => {
 });
 
 describe("the League page before the draft", () => {
-  it("has the same list, with what draft night takes under it", async () => {
+  it("keeps no list of its own: the Draft page has it (#3152)", async () => {
     const made = store();
     const answer = (status: number, body: unknown) =>
       Promise.resolve({ status, ok: status === 200, json: () => Promise.resolve(body) });
@@ -200,9 +233,8 @@ describe("the League page before the draft", () => {
         onOpenTab={() => undefined}
       />,
     );
-    expect(await screen.findByRole("link", { name: /^Make your list/ })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "The whole list" })).toBeTruthy();
-    expect(screen.getByText("On draft night")).toBeTruthy();
-    expect(screen.queryByText("Look over the players")).toBeNull();
+    await screen.findByRole("link", { name: "League rules" });
+    expect(screen.queryByRole("link", { name: /^Make your list/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: "The whole list" })).toBeNull();
   });
 });

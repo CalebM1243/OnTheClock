@@ -137,10 +137,10 @@ function Start(props: {
   if (noSeasons(seasons)) {
     return (
       <Empty
-        heading="No past season is ready to replay yet"
+        heading="Replays aren't ready yet"
         action={{ label: "Practice a draft", href: "/app/practice/" }}
       >
-        Your past draft replays here, pick by pick, once a season's results are in.
+        You can practice a draft meanwhile.
       </Empty>
     );
   }

@@ -14,5 +14,6 @@
     "group": "Players",
     "line": "How old have the best players been?"
   },
-  "description": "The ages of the best fantasy players at each position since 1999, with your own players marked."
+  "description": "The ages of the best fantasy players at each position since 1999, with your own players marked.",
+  "early": ["{league}/trade-league{user}", "/api/v1/ages?scoring=ppr"]
 }

@@ -138,6 +138,7 @@ const BARE_PICTURES: Readonly<Record<string, string>> = {
   "AllLeagues.tsx": "a Yahoo card: there is no player view to ask for",
   "CompareAny.tsx": "the tile picks him; a Tap is laid over the picture",
   "TradePicker.tsx": "the whole tile picks him for the trade; once chosen, his row opens him",
+  "WaysToStart.tsx": "a closed row's faces open the row; in it, each picture opens him",
 };
 
 it("no League page draws a player's picture that doesn't open him", () => {

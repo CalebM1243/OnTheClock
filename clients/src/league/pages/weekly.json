@@ -17,5 +17,7 @@
   "linked": true,
   "on": "all",
   "what": "the week by week race",
-  "before": "This page will play the season's table back, week by week."
+  "before": "This page will play the season's table back, week by week.",
+  "early": ["{league}/transactions{user}"],
+  "related": ["standings", "week-recap", "luck"]
 }

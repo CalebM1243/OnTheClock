@@ -9,15 +9,17 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import type { LeagueFetch } from "../league/load";
 import { Loading } from "../league/Loading";
 import { keyOf, type Yours } from "../milestones/yours-key";
-import { PlayerOpener } from "../player/Tap";
+import { PlayerOpener, TapName } from "../player/Tap";
 import { PageHeader } from "../site/PageHeader";
+import { focusHeading } from "../site/AgainButton";
 import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import { Chosen } from "./Chosen";
 import { loadSplits, loadTop, type Read, type SplitsPlace } from "./load";
-import { Bars, Who } from "./Rows";
+import { Bars, tapOf, Who } from "./Rows";
+import { useHold } from "../ui/hold";
 
 export const HEADING = "With and without";
 const LINE = "How a player does when a teammate is out.";
@@ -54,15 +56,16 @@ export function yoursFirst(rows: readonly TopSplit[], yours: Yours | null): read
   return [...rows.filter(mine), ...rows.filter((row) => !mine(row))];
 }
 
-function useYours(props: WithWithoutAppProps): Yours | null {
-  const [yours, setYours] = useState<Yours | null>(null);
+/** `undefined` while the league is read. */
+function useYours(props: WithWithoutAppProps): Yours | null | undefined {
+  const [yours, setYours] = useState<Yours | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
     void import("../milestones/yours")
       .then((module) => module.loadYours(props.storage, props.fetch, props.serverUrl))
       .then(
         (found) => live && setYours(found),
-        () => undefined,
+        () => live && setYours(null),
       );
     return () => {
       live = false;
@@ -169,10 +172,11 @@ function List(props: {
   const yours = useYours(props.props);
   const [typed, setTyped] = useState("");
   const rows = useMemo(
-    () => (top !== null && "found" in top ? yoursFirst(top.found.rows, yours) : []),
+    () => (top !== null && "found" in top ? yoursFirst(top.found.rows, yours ?? null) : []),
     [top, yours],
   );
-  if (top === null) return <Loading>Reading this season's games…</Loading>;
+  const hold = useHold(top !== null, yours !== undefined);
+  if (top === null || hold) return <Loading>Reading this season's games…</Loading>;
   if ("problem" in top) {
     return <Problem page what="the splits" message={top.problem} onRetry={props.onRetry} />;
   }
@@ -191,7 +195,9 @@ function List(props: {
         {found.map((row) => (
           <li key={row.player.playerId} class="otsp">
             <Who player={row.player} platform="sleeper" />
-            <p class="otww-mate">With and without {row.teammate.player.name}</p>
+            <p class="otww-mate">
+              With and without <TapName player={tapOf(row.teammate.player, "sleeper")} />
+            </p>
             <Bars split={row.teammate} />
             <button
               type="button"
@@ -203,6 +209,8 @@ function List(props: {
                   mate: row.teammate.player.playerId,
                 });
                 window.scrollTo?.({ top: 0 });
+                // His games open at the top, far from this button: the keyboard goes there too.
+                focusHeading();
               }}
             >
               Every game

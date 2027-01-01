@@ -20,6 +20,7 @@ import { loadRemembered } from "../dashboard/remembered";
 import { browserStore } from "../site/browser-store";
 import type { SheetProps } from "./PlayerSheet";
 import type { Standing } from "../board/standing";
+import type { BoardOut } from "../core/api.gen";
 
 /** A league of the person's; `username` is Sleeper's way of saying whose team. */
 export interface PlayerLeague {
@@ -45,6 +46,8 @@ export interface Fact {
   readonly name: string;
   readonly value: string;
   readonly under?: string | undefined;
+  /** The value where `under` isn't shown (the hover card), when it can't stand alone. */
+  readonly alone?: string | undefined;
 }
 
 /** A way on from the view: a page to open, or something to do once it is closed. */
@@ -60,10 +63,14 @@ export interface Facts {
   /** His earlier seasons follow the page's facts, asked without a league, and nothing
    * else is asked (a league that hasn't drafted has no numbers of its own). */
   readonly earlier?: boolean;
+  /** "Since last season" may be asked for under them (a prep page, not a live draft). */
+  readonly since?: boolean;
   /** A page's own part, under the tiles. */
   readonly extra?: ComponentChildren;
   /** Where he stands at his position; worked out only when his view opens. */
   readonly standing?: () => Standing;
+  /** The same facts by another reading of the list: it can change under the open view. */
+  readonly by?: (board: BoardOut) => Facts | null;
   /** The view's facts for one of the players around him. */
   readonly open?: (playerId: string) => TapPlayer | null;
 }
@@ -72,6 +79,7 @@ export interface Facts {
  * can't find it by itself to open beside it and to hand the focus back. */
 type Open = (player: TapPlayer, from: HTMLElement) => Promise<void>;
 const OpenPlayer = createContext<Open | null>(null);
+const AskingPlace = createContext<PeekPlace | null>(null);
 type Leave = (then?: () => void) => void;
 const LeavePlayer = createContext<Leave>(() => undefined);
 
@@ -144,6 +152,17 @@ function usePeek(off: boolean) {
 /** Closes the open view, if any (the draft: your turn has started), then runs `then`. */
 export function useLeavePlayer(): Leave {
   return useContext(LeavePlayer);
+}
+
+/** How this page asks for a player, for a row that shows some of his numbers in place; `null`
+ * where it can't. */
+export function usePlayerPlace(): PeekPlace | null {
+  return useContext(AskingPlace);
+}
+
+/** Opens his full view, as a tap on his picture does; `null` without an opener. */
+export function useOpenPlayer(): Open | null {
+  return useContext(OpenPlayer);
 }
 
 /** Whether `Tap` draws him as a button here (its label then says his name). */
@@ -401,32 +420,34 @@ export function PlayerOpener(
   }, []);
   return (
     <OpenPlayer.Provider value={open}>
-      <LeavePlayer.Provider value={leave}>
-        <Resting.Provider value={mouse}>{children}</Resting.Provider>
-        {shown !== null && (
-          <shown.Card
-            key={shown.player.playerId}
-            player={shown.player}
-            from={shown.from}
-            x={shown.x}
-            place={placeFor(place)}
-            onHold={mouse.hold}
-            onLeave={mouse.out}
-            onClose={mouse.close}
-            onOpen={() => void open(shown.player, shown.from)}
-          />
-        )}
-        {missing !== null && <Failed missing={missing} onClose={() => setMissing(null)} />}
-        {Sheet !== null && tapped !== null && (
-          <Sheet
-            {...place}
-            {...tapped}
-            leaving={leaving}
-            onLeft={left.current}
-            onClose={() => setTapped(null)}
-          />
-        )}
-      </LeavePlayer.Provider>
+      <AskingPlace.Provider value={placeFor(place)}>
+        <LeavePlayer.Provider value={leave}>
+          <Resting.Provider value={mouse}>{children}</Resting.Provider>
+          {shown !== null && (
+            <shown.Card
+              key={shown.player.playerId}
+              player={shown.player}
+              from={shown.from}
+              x={shown.x}
+              place={placeFor(place)}
+              onHold={mouse.hold}
+              onLeave={mouse.out}
+              onClose={mouse.close}
+              onOpen={() => void open(shown.player, shown.from)}
+            />
+          )}
+          {missing !== null && <Failed missing={missing} onClose={() => setMissing(null)} />}
+          {Sheet !== null && tapped !== null && (
+            <Sheet
+              {...place}
+              {...tapped}
+              leaving={leaving}
+              onLeft={left.current}
+              onClose={() => setTapped(null)}
+            />
+          )}
+        </LeavePlayer.Provider>
+      </AskingPlace.Provider>
     </OpenPlayer.Provider>
   );
 }
@@ -442,6 +463,10 @@ export const TAP_CSS = `
 :is(#app, .ots-frame) .otl-half-out .ot-tap { margin: -6px -8px; padding: 6px 8px; }
 .ot-tap::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); transition: background-color var(--ot-fast); }
 .ot-tap[data-alone="true"] { position: relative; z-index: 2; }
+/* In the draft panel the picture's button takes the name beside it too (#3150). */
+.otc-player:has(> .ot-tap), .otc-lead-who:has(> .ot-tap) { position: relative; min-height: var(--ot-control); }
+:is(#app, .ots-frame) :is(.otc-player, .otc-lead-who) > .ot-tap[data-alone="true"] { position: static; }
+:is(.otc-player, .otc-lead-who):has(> .ot-tap) :is(a, summary, button:not(.ot-tap)) { position: relative; z-index: 1; }
 :is(#app, .ots-frame) .ot-tap:focus-visible { outline: none; }
 .ot-tap:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
 .ot-tap:active::after { background: color-mix(in srgb, var(--ot-text) 9%, transparent); transition-duration: 0s; }

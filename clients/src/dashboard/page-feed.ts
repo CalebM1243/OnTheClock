@@ -10,6 +10,7 @@
 import { SLEEPER_API } from "../core/auction-block";
 import type { ChannelStatus } from "../core/channel";
 import { DRAFT_ID } from "../core/ids";
+import { onSightChange, panelInSight } from "../core/panel-window";
 import { SleeperFeeder, type FeedDeps, type FeedFetch } from "../core/sleeper-feed";
 
 /** The longest the live channel waits for the first hand-over. */
@@ -57,7 +58,7 @@ export function pageFeed(
 ): PageFeed | null {
   if (deps === undefined || !DRAFT_ID.test(draft.draftId)) return null;
   const feed: FeedDeps = { ...deps, baseUrl: draft.baseUrl, token: draft.token };
-  const hidden = (): boolean => document.visibilityState !== "visible";
+  const hidden = (): boolean => !panelInSight();
   const make = (): SleeperFeeder => new SleeperFeeder(feed, draft.draftId, undefined, { hidden });
   let feeder: SleeperFeeder | null = make();
   let channelStopped = false;
@@ -88,7 +89,7 @@ export function pageFeed(
     feeder?.stop();
   };
   window.addEventListener("online", back);
-  document.addEventListener("visibilitychange", back);
+  const unwatch = onSightChange(back);
   return {
     ready,
     follow(status) {
@@ -102,7 +103,7 @@ export function pageFeed(
     },
     stop() {
       window.removeEventListener("online", back);
-      document.removeEventListener("visibilitychange", back);
+      unwatch();
       end();
       feeder = null;
     },

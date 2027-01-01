@@ -6,14 +6,16 @@ import type { DraftPick, DraftSnapshot } from "../core/api.gen";
 import { teamChoices } from "../core/view";
 import { DraftGrid, type BoardTeam } from "../ui/DraftBoard";
 import { DRAFT_BOARD_CSS } from "../ui/draft-board.styles";
+import { LikelyPicks, type Guessing, type Guesses } from "./LikelyPicks";
+import { columnOf } from "./pick-order";
 
 /** The board fills the tab and scrolls inside it. A computer shows the whole draft: the
  * lists beside it step aside while the board is open. On a phone on its side the page scrolls,
  * so the board keeps a height of its own there, under the pinned clock. */
 const LIVE_CSS = `${DRAFT_BOARD_CSS}
 @media (min-width: 1280px) {
-  .otc[data-rails]:has(.otp-live) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "clock" "main"; }
-  .otc[data-rails]:has(.otp-live) > .otc-rail { display: none; }
+  .otc[data-rails]:not([data-board]):has(.otp-live) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "clock" "main"; }
+  .otc[data-rails]:not([data-board]):has(.otp-live) > .otc-rail { display: none; }
   .otp-live .otp-board-grid { --cell: 95px; }
   .otp-live .otp-board-grid td { padding: 4px; }
   .otp-live .otp-face { width: 28px; height: 28px; }
@@ -27,17 +29,6 @@ const LIVE_CSS = `${DRAFT_BOARD_CSS}
 @media (forced-colors: active) { .otp-live .otp-board-grid td[data-next], .otp-live .otp-board-grid td[data-now] { outline: 1px solid Highlight; } }
 .otp-grid-box .otp-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 `;
-
-/** The column of a pick in a draft with a pick order (a snake turns round each round,
- * from the reversal round on the other way). */
-export function columnOf(pickNo: number, settings: DraftSnapshot["context"]["settings"]): number {
-  const { teams, draftType, reversalRound } = settings;
-  const round = Math.ceil(pickNo / teams);
-  const inRound = pickNo - (round - 1) * teams;
-  let backwards = draftType === "snake" && round % 2 === 0;
-  if (draftType === "snake" && reversalRound > 0 && round >= reversalRound) backwards = !backwards;
-  return backwards ? teams + 1 - inRound : inRound;
-}
 
 /** The person's next pick on the board: null in an auction, or with none left. */
 function nextCell(
@@ -65,15 +56,27 @@ function opensAt({ status, picks, context }: DraftSnapshot): number {
 export function LiveGrid(props: {
   readonly snapshot: DraftSnapshot;
   readonly slot: number | null;
+  /** The person's own tab: what the open squares can say. The TV board leaves it out. */
+  readonly guessing?: Guessing | undefined;
 }): JSX.Element {
-  const { snapshot, slot } = props;
-  return useMemo(() => <Grid snapshot={snapshot} slot={slot} />, [snapshot, slot]);
+  const { snapshot, slot, guessing } = props;
+  const draw = () => {
+    if (guessing === undefined) return <Grid snapshot={snapshot} slot={slot} />;
+    return (
+      <LikelyPicks
+        snapshot={snapshot}
+        slot={slot}
+        {...guessing}
+        draw={(guesses) => <Grid snapshot={snapshot} slot={slot} {...guesses} />}
+      />
+    );
+  };
+  return useMemo(draw, [snapshot, slot, guessing?.report, guessing?.server.token]);
 }
 
-function Grid(props: {
-  readonly snapshot: DraftSnapshot;
-  readonly slot: number | null;
-}): JSX.Element {
+function Grid(
+  props: Guesses & { readonly snapshot: DraftSnapshot; readonly slot: number | null },
+): JSX.Element {
   const { snapshot, slot } = props;
   const { context } = snapshot;
   const auction = context.settings.draftType === "auction";
@@ -103,6 +106,8 @@ function Grid(props: {
         auction={auction}
         picks={snapshot.picks}
         traded={traded}
+        guess={props.guess}
+        onGuess={props.onGuess}
         live={{ next: nextCell(snapshot, slot), opensAt: opensAt(snapshot) }}
       />
     </>

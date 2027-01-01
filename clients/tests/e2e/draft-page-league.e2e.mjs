@@ -116,15 +116,16 @@ try {
             slots: {},
         }),
     });
-    await sleeper.page.locator(".ots-ready-line").waitFor({ timeout: WAIT });
+    await sleeper.page.locator(".otd-left").waitFor({ timeout: WAIT });
     const said = await form(sleeper.page);
     check(!/No date set/.test(said), "Sleeper, never read: no false 'no date'", said);
     check(!/things? left/.test(said), "Sleeper, never read: nothing is counted", said);
     check(
-        /Get ready for your draft/.test(said),
-        "Sleeper, never read: the line leads to the Board",
+        /Before draft night/.test(said) && /Read your league again/.test(said),
+        "Sleeper, never read: the list leads to reading the league",
+        said,
     );
-    // The feeds were asked and answered (the "Get ready" line comes after them): a person on
+    // The feeds were asked and answered (the list comes after them): a person on
     // Sleeper is told nothing about ESPN or its extension (#1832).
     await sleeper.page.waitForTimeout(300);
     check(
@@ -169,7 +170,7 @@ try {
     });
     await none.page.locator(".otd-espn").waitFor({ timeout: WAIT });
     check(/Get the extension/.test(await form(none.page)), "No league: the install link stays");
-    check(!(await none.page.locator(".ots-ready-line").count()), "No league: no Get ready line");
+    check(!(await none.page.locator(".otd-left").count()), "No league: no list of what is left");
     await none.context.close();
     // Saved key and one league: one amber button, the sign-in at the foot.
     const keyed = JSON.stringify({ token: "k".repeat(24), draftId: null, slots: {} });

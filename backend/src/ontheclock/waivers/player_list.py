@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from typing import Literal, get_args
+from typing import Literal, cast, get_args
 
 from ontheclock.waivers.addable import Add
 from ontheclock.waivers.stats import SeasonStats
@@ -33,9 +33,27 @@ UseSort = Literal[
     "pass_touchdowns",
     "interceptions",
 ]
-Sort = Literal["points", "per_game", "ahead", "name"] | UseSort
+Sort = (
+    Literal[
+        "points",
+        "per_game",
+        "ahead",
+        "name",
+        "games",
+        "last",
+        "owned",
+        "started",
+        "change",
+        "bye",
+        "opponent",
+    ]
+    | UseSort
+)
 USE_SORTS: frozenset[str] = frozenset(get_args(UseSort))
-Show = Literal["points", "use"]
+LEAST_FIRST: frozenset[str] = frozenset({"name", "bye", "opponent"})
+"""The columns that start from the smallest; every other starts from the most."""
+Show = Literal["points", "use", "all"]
+"""``all``: the points and what each was given to do, for a wide table."""
 Status = Literal["yours", "free", "taken"]
 
 
@@ -67,6 +85,13 @@ class Listed:
     bye: int | None
     stats_key: str | None
     """The id his games are kept under (Sleeper's); ``None``: none."""
+    opponent: str | None = None
+    """Whom his club plays this week."""
+    owned: int | None = None
+    """Percent of Sleeper leagues that have him."""
+    started: int | None = None
+    change: int | None = None
+    """Percent points of ``owned`` since the week before."""
 
 
 @dataclass(frozen=True)
@@ -78,6 +103,8 @@ class Row:
     """Both ``None``: he has no games in the weeks asked for."""
     use: Use | None = None
     """Only when asked for (:func:`with_use`)."""
+    last: float | None = None
+    """Points in the latest week counted; ``None``: he didn't play it."""
 
 
 def first_week(weeks: int, over: Over) -> int:
@@ -113,6 +140,16 @@ def rows(players: Iterable[Listed], totals: Mapping[str, Played]) -> list[Row]:
     return found
 
 
+def with_last(found: Iterable[Row], totals: Mapping[str, Played]) -> list[Row]:
+    """Each row with what he scored in the latest week, from that week's ``totals``."""
+    return [
+        replace(row, last=round(played.points, 1))
+        if (played := totals.get(row.player.stats_key or "")) is not None
+        else row
+        for row in found
+    ]
+
+
 def with_use(found: Iterable[Row], totals: Mapping[str, Use]) -> list[Row]:
     return [
         row if row.player.stats_key is None else replace(row, use=totals.get(row.player.stats_key))
@@ -128,25 +165,41 @@ def _wanted(row: Row, position: str | None, who: Who) -> bool:
     return row.player.status == {"free": "free", "taken": "taken", "mine": "yours"}[who]
 
 
-def _figure(row: Row, sort: Sort) -> float | None:
+def _figure(row: Row, sort: Sort) -> float | str | None:
     if sort in USE_SORTS:
         return None if row.use is None else getattr(row.use, sort)
-    if sort == "points":
-        return row.points
-    return row.per_game if sort == "per_game" else row.player.expected
+    player = row.player
+    return {
+        "points": row.points,
+        "per_game": row.per_game,
+        "ahead": player.expected,
+        "games": row.games or None,
+        "last": row.last,
+        "owned": player.owned,
+        "started": player.started,
+        "change": player.change,
+        "bye": player.bye,
+        "opponent": player.opponent,
+    }.get(sort)
 
 
-def _order(row: Row, sort: Sort) -> tuple[bool, float, str, str]:
-    """Most first, players without the number last, level ones by name (then by id, so
-    two of one name never swap between pages)."""
-    name = (row.player.name.casefold(), row.player.player_id)
+def chosen(
+    every: Sequence[Row], *, position: str | None, who: Who, sort: Sort, reverse: bool = False
+) -> list[Row]:
+    """The rows asked for, in order. ``reverse`` turns the column's usual direction round.
+    Players without the figure are last either way, and level ones go by name (then by id,
+    so two of one name never swap between pages)."""
+    found = sorted(
+        (row for row in every if _wanted(row, position, who)),
+        key=lambda row: (row.player.name.casefold(), row.player.player_id),
+    )
     if sort == "name":
-        return (False, 0.0, *name)
-    figure = _figure(row, sort)
-    return (figure is None, -(figure or 0.0), *name)
-
-
-def chosen(every: Sequence[Row], *, position: str | None, who: Who, sort: Sort) -> list[Row]:
-    """The rows asked for, in order."""
-    found = [row for row in every if _wanted(row, position, who)]
-    return sorted(found, key=lambda row: _order(row, sort))
+        return found[::-1] if reverse else found
+    figures = [(_figure(row, sort), row) for row in found]
+    # A column holds words or numbers, never both; a stable sort keeps level rows by name.
+    have = sorted(
+        ((figure, row) for figure, row in figures if figure is not None),
+        key=lambda pair: cast(float, pair[0]),
+        reverse=(sort not in LEAST_FIRST) != reverse,
+    )
+    return [row for _, row in have] + [row for figure, row in figures if figure is None]

@@ -38,6 +38,7 @@ from ontheclock.adapters.errors import (
 )
 from ontheclock.adapters.espn.mapping import defense_team
 from ontheclock.api.lineup import OMITTED
+from ontheclock.api.meets import MeetsOut, meets_field, meets_of, with_meets
 from ontheclock.api.ownership import owned_now
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.turns import turns_of
@@ -234,6 +235,8 @@ class FreePlayerOut(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """The percent of Sleeper leagues that start him this week."""
+    meets: MeetsOut | None = meets_field()
+    """Whom he plays this week."""
 
     @classmethod
     def of(cls, row: FreePlayer) -> FreePlayerOut:
@@ -251,6 +254,26 @@ class FreePlayerOut(DomainModel):
         )
 
 
+class SidePlayerOut(DomainModel):
+    """A player in the free list's numbers, to set yours beside the free ones."""
+
+    player: WaiverPlayer
+    ahead: float
+    """Expected points over the ``weeks`` of the answer."""
+    state: GameState
+    reserve: bool
+    """In one of your IR or taxi slots."""
+
+    @classmethod
+    def of(cls, row: FreePlayer) -> SidePlayerOut:
+        return cls(
+            player=waiver_player(row.player),
+            ahead=round(row.ahead, 1),
+            state=row.state,
+            reserve=row.reserve,
+        )
+
+
 class FreePlayersAnswer(DomainModel):
     week: int
     weeks: int
@@ -263,6 +286,14 @@ class FreePlayersAnswer(DomainModel):
     projections_at: datetime | None
     in_play: bool
     """Some of this week's games have kicked off and some have not."""
+    mine: list[SidePlayerOut] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """Your own players; empty when a position was asked for."""
+    best: list[SidePlayerOut] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """The best free players at your positions, by this week and by ``weeks``."""
 
     @classmethod
     def of(cls, answer: FreeList, read_at: datetime | None) -> FreePlayersAnswer:
@@ -274,6 +305,8 @@ class FreePlayersAnswer(DomainModel):
             positions=[_free_position(position) for position in answer.positions],
             projections_at=read_at,
             in_play=answer.in_play,
+            mine=[SidePlayerOut.of(row) for row in answer.mine],
+            best=[SidePlayerOut.of(row) for row in answer.best],
         )
 
 
@@ -344,9 +377,10 @@ async def _free_in_turn(
     a fifth of a second and more, which no other request should wait for (a 429 when the
     account has too many calculations waiting)."""
     games = None if season is None else await lines.week(season, context.view.week)
-    return await turns_of(request.app).run(
+    answer = await turns_of(request.app).run(
         _caller_key(request), _free_of, context, position, games, lines.now()
     )
+    return with_meets(answer, meets_of(games))
 
 
 def _drops_of(context: Context, add: LivePlayer) -> DropChoicesAnswer:

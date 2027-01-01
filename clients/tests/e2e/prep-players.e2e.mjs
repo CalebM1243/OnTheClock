@@ -148,7 +148,7 @@ const PAGES = [
         compare: true,
     },
     {
-        // Pasting your own rankings (#2069), from My notes: the text, then what was found.
+        // Pasting your own rankings (#2069), from My list: the text, then what was found.
         name: "paste",
         path: "board/",
         tap: ".otb-row .ot-tap",
@@ -228,9 +228,9 @@ async function compare(page, { device, settings, scheme, problems }) {
     if (!page.url().endsWith("/app/board/")) problems.push(`Escape left the page: ${page.url()}`);
 }
 
-/** Open the sheet from My notes, paste three lines, look over both steps and close it. */
+/** Open the sheet from My list, paste three lines, look over both steps and close it. */
 async function paste(page, { device, settings, scheme, problems }) {
-    await page.getByRole("button", { name: /My notes/ }).click();
+    await page.getByRole("button", { name: /^My list/ }).click();
     const open = page.getByRole("button", { name: "Paste your own rankings" });
     await open.click();
     const sheet = page.locator("dialog.otb-paste");

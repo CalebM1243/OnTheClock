@@ -5,6 +5,7 @@
  * to bid. Pure functions.
  */
 import type { DraftContext, Position, RosterSlot } from "../core/api.gen";
+import { bareId } from "../core/player-id";
 import type { Row } from "./sheet";
 
 export interface Spot {
@@ -61,10 +62,15 @@ export function fits(slot: RosterSlot, position: Position | null): boolean {
 }
 
 /** One entry a spot. A league whose lineup names no bench has the rounds left over. */
-export function spotsOf(context: DraftContext): readonly Spot[] {
-  const slots = context.roster.slots;
+export const spotsOf = (context: DraftContext): readonly Spot[] =>
+  spotsIn(context.roster.slots, context.settings.rounds);
+
+export function spotsIn(
+  slots: Readonly<Partial<Record<RosterSlot, number>>>,
+  rounds: number,
+): readonly Spot[] {
   const starters = ORDER.reduce((n, [slot]) => n + (slot === "BN" ? 0 : (slots[slot] ?? 0)), 0);
-  const bench = slots.BN ?? Math.max(0, context.settings.rounds - starters);
+  const bench = slots.BN ?? Math.max(0, rounds - starters);
   return ORDER.flatMap(([slot, name]) => {
     const count = slot === "BN" ? bench : (slots[slot] ?? 0);
     return Array.from({ length: count }, (_, i) => ({
@@ -244,6 +250,10 @@ export function bump(
   return { ...dollars, [id]: had + by };
 }
 
+/** Nobody plans a second kicker or defense, so none is named for the bench. */
+const worthNaming = (slot: RosterSlot, position: Position | null): boolean =>
+  fits(slot, position) && !(slot === "BN" && (position === "K" || position === "DEF"));
+
 /** Up to two players for each spot who cost about what it has, never more; nobody is named
  * twice. The dearest spots choose first, and every spot gets one name before any gets two. */
 export function examples(
@@ -258,7 +268,7 @@ export function examples(
     for (const spot of order) {
       const most = dollars[spot.id] ?? 1;
       const next = players.find(
-        (p) => p.price <= most && !named.has(p.id) && fits(spot.slot, p.position),
+        (p) => p.price <= most && !named.has(p.id) && worthNaming(spot.slot, p.position),
       );
       // A second name is only worth printing when it costs about the same.
       const first = out.get(spot.id)?.[0];
@@ -278,19 +288,32 @@ export interface Bought {
   readonly paid: number;
 }
 
-/** The players the person already has (keepers, and any bought), each on the first spot he
- * fits: his own position, then a flex, then the bench. Those spots are not planned. */
+/** What the plan says of each spot, for seating a player where he was meant to go. */
+export interface Meant {
+  readonly dollars: Dollars;
+  /** The bare ids of the players wanted for each spot. */
+  readonly wanted: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+/** The players the person already has (keepers, and any bought), each on a spot he fits: the
+ * one he was planned for, then his own position, then a flex, then the bench; of two alike,
+ * the one whose dollars are nearest what was paid. Those spots are not planned. */
 export function seatBought(
   spots: readonly Spot[],
   bought: readonly Bought[],
+  meant?: Meant,
 ): { readonly held: ReadonlyMap<string, Bought>; readonly open: readonly Spot[] } {
   const held = new Map<string, Bought>();
-  const rank = (s: Spot, p: Bought): number =>
-    s.slot === p.position ? 0 : s.slot === "BN" ? 2 : 1;
+  const rank = (s: Spot, p: Bought): number => {
+    if (meant?.wanted.get(s.id)?.has(bareId(p.id)) === true) return -1;
+    return s.slot === p.position ? 0 : s.slot === "BN" ? 2 : 1;
+  };
+  const off = (s: Spot, p: Bought): number =>
+    meant === undefined ? 0 : Math.abs((meant.dollars[s.id] ?? 1) - p.paid);
   for (const player of bought) {
     const spot = spots
       .filter((s) => !held.has(s.id) && fits(s.slot, player.position))
-      .sort((a, b) => rank(a, player) - rank(b, player))[0];
+      .sort((a, b) => rank(a, player) - rank(b, player) || off(a, player) - off(b, player))[0];
     if (spot !== undefined) held.set(spot.id, player);
   }
   return { held, open: spots.filter((s) => !held.has(s.id)) };

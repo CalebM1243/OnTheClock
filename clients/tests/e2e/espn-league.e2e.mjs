@@ -306,7 +306,6 @@ const MORE_ON = {
         const boxes = page.locator(".otl-trade-players input[type=checkbox]");
         await boxes.first().check();
         await boxes.last().check();
-        await page.getByRole("button", { name: "Analyze trade" }).click();
         await page
             .getByText(/^(Better|Worse|About even) for you$/)
             .first()

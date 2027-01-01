@@ -9,6 +9,7 @@ import {
   changeText,
   gaps,
   isBargain,
+  isOverpriced,
   gapText,
   hurtTargets,
   hurtTargetsText,
@@ -140,6 +141,18 @@ describe("board model", () => {
     const good = player(2, { label: "sleeper", adpGap: 20, value: 5 });
     expect(gaps([worthless, nothing, good]).sleepers).toEqual([good]);
     expect([worthless, nothing, good].map(isBargain)).toEqual([false, false, true]);
+  });
+
+  it("lists as overpriced only who goes inside the draft, the earliest first", () => {
+    const late = (rank: number, adp: number | null) =>
+      player(rank, { label: "overvalued", adp, adpGap: -rank });
+    const all = [late(1, 201), late(2, 160), late(3, 19), late(4, 161), late(5, null)];
+    // 10 teams, 16 rounds; 8 teams, 10 rounds; 14 teams, 20 rounds.
+    expect(gaps(all, 160).overvalued.map((p) => p.valueRank)).toEqual([3, 2]);
+    expect(gaps(all, 80).overvalued.map((p) => p.valueRank)).toEqual([3]);
+    expect(gaps(all, 280).overvalued.map((p) => p.valueRank)).toEqual([3, 2, 4, 1]);
+    expect(isOverpriced(late(1, 160), 160)).toBe(true);
+    expect(isOverpriced(late(1, 161), 160)).toBe(false);
   });
 
   it("says gaps, moves and draft slots in words", () => {
@@ -298,8 +311,9 @@ describe("the board's rows", () => {
   });
   it("keeps a value bar between 2 and 100 percent of the top player's", () => {
     expect(barPercent(50, 100)).toBe(50);
-    expect(barPercent(0, 100)).toBe(2);
-    expect(barPercent(-5, 100)).toBe(2);
+    expect(barPercent(0, 100)).toBe(0);
+    expect(barPercent(-5, 100)).toBe(0);
+    expect(barPercent(0.5, 100)).toBe(2);
     expect(barPercent(150, 100)).toBe(100);
   });
 });
@@ -313,7 +327,7 @@ describe("BoardApp", () => {
     expect(screen.getByText(/4 players in \d+ tiers?/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Add note on Player 1" }));
-    fireEvent.click(screen.getByLabelText("Target"));
+    fireEvent.click(screen.getByLabelText("On my list"));
     fireEvent.input(screen.getByLabelText("Note (only you see it)"), {
       target: { value: "my guy" },
     });
@@ -324,13 +338,16 @@ describe("BoardApp", () => {
     fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
     const sleepers = screen.getByRole("region", { name: /Bargains/ });
     expect(within(sleepers).getByText("Player 2")).toBeTruthy();
+    // The line is written from the answer's own `adp`, which the server fills from the list
+    // this account may see (test_shown_picks.py).
+    expect(sleepers.textContent).toMatch(/Usually \d+\.\d\d, we'd take him \d+\.\d\d/);
     fireEvent.click(screen.getByRole("button", { name: "Movers" }));
     expect(
       within(screen.getByRole("region", { name: /Rising/ })).getByText("Player 2"),
     ).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "My notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "My list" }));
     // The view's script comes on the first open.
-    const mine = await screen.findByRole("region", { name: "My notes" });
+    const mine = await screen.findByRole("region", { name: "My list" });
     expect(within(mine).getByText("Player 1")).toBeTruthy();
   });
 
@@ -394,7 +411,7 @@ describe("BoardApp", () => {
     // Said beside the count, not only in the fold under the list; the other views say it too.
     expect(screen.getByText("· 2026 projections, until 2027's are out")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Movers" }));
-    expect(screen.getByText(/These are 2026 season projections/)).toBeTruthy();
+    expect(screen.getByText("2026 projections: 2027's aren't out yet.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tiers" }));
     expect(screen.getByText("IR, 2026")).toBeTruthy();
     expect(screen.getByTitle(/Hurt Star was listed IR last season: still ranked/)).toBeTruthy();
@@ -407,9 +424,7 @@ describe("BoardApp", () => {
     render(<BoardApp serverUrl="https://otc.example" storage={new Memory()} fetch={fetch} />);
     await screen.findByText("Overall tiers");
     expect(
-      screen.getByText(
-        "Average picks are from early 2027 drafts. Points are 2026's until the new ones are out.",
-      ),
+      screen.getByText("Average picks are from early 2027 drafts, points from 2026."),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Bargains" }));
     expect(screen.getByText("Bargains show once the 2027 projections are out.")).toBeTruthy();
@@ -564,7 +579,7 @@ describe("a hurt target", () => {
     const result = hurtTargets(players, notes);
     expect(result.targets).toBe(4); // one is off the board
     expect(result.out.map((p) => p.playerId)).toEqual(["sleeper:5"]);
-    expect(hurtTargetsText(result)).toBe("1 of your 4 targets is out: Hurt 5 (IR).");
+    expect(hurtTargetsText(result)).toBe("1 of the 4 players on your list is out: Hurt 5 (IR).");
   });
 
   it("says nothing with no targets, or none hurt", () => {
@@ -584,20 +599,24 @@ describe("a hurt target", () => {
     expect(screen.queryByText(/of your .* target/)).toBeNull();
   });
 
-  it("shows one line above the tiers and on My notes, with a way to My notes", async () => {
+  it("shows one line above the tiers and on My list, with a way to My list", async () => {
     await open(withHurt(hurt(5)), [note(1, "target"), note(5, "target"), note(2, "target")]);
-    expect(screen.getByText(/1 of your 3 targets is out: Hurt 5 \(IR\)\./)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "See my notes" }));
-    const mine = screen.getByRole("region", { name: "My notes" });
-    expect(within(mine).getByText(/1 of your 3 targets is out: Hurt 5 \(IR\)\./)).toBeTruthy();
-    expect(within(mine).queryByRole("button", { name: "See my notes" })).toBeNull();
+    expect(
+      screen.getByText(/1 of the 3 players on your list is out: Hurt 5 \(IR\)\./),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "See My list" }));
+    const mine = screen.getByRole("region", { name: "My list" });
+    expect(
+      within(mine).getByText(/1 of the 3 players on your list is out: Hurt 5 \(IR\)\./),
+    ).toBeTruthy();
+    expect(within(mine).queryByRole("button", { name: "See My list" })).toBeNull();
   });
 
   it("keeps the notice's class apart from the injury badge's", async () => {
     await open(withHurt(hurt(5), player(6, { name: "Maybe Back", injury: "Questionable" })), [
       note(5, "target"),
     ]);
-    const notice = screen.getByText(/1 of your 1 target is out/);
+    const notice = screen.getByText(/1 of the 1 player on your list is out/);
     expect(notice.className).toBe("otb-hurt-notice");
     const badge = document.querySelector(".op-injury[data-quiet='true']");
     expect(badge).not.toBeNull();
@@ -613,7 +632,7 @@ describe("a hurt target", () => {
     ]);
     expect(
       screen.getByText(
-        /3 of your 4 targets are out: Hurt 5 \(IR\), Hurt 6 \(PUP\), Hurt 8 \(OUT\)\./,
+        /3 of the 4 players on your list are out: Hurt 5 \(IR\), Hurt 6 \(PUP\), Hurt 8 \(OUT\)\./,
       ),
     ).toBeTruthy();
   });
@@ -672,7 +691,7 @@ describe("the star on the Board page", () => {
     fireEvent.click(star());
     expect(pressed()).toBe("true");
     await sent(puts, 1);
-    expect(screen.queryByText("Target")).toBeNull();
+    expect(screen.queryByText("On my list")).toBeNull();
     fireEvent.click(star());
     expect(pressed()).toBe("false");
     await sent(puts, 2);
@@ -758,10 +777,10 @@ describe("the star on the Board page", () => {
     expect(star().title).toBe("Add to my list");
   });
 
-  it("keeps a row in My notes until its removal is saved", async () => {
+  it("keeps a row in My list until its removal is saved", async () => {
     const { fetch, answer } = held([note("target")]);
     await open(fetch);
-    fireEvent.click(screen.getByRole("button", { name: "My notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "My list" }));
     await screen.findByRole("button", { name: "Player 1 on my list" });
     fireEvent.click(star());
     expect(pressed()).toBe("false");
@@ -799,14 +818,14 @@ describe("the star and the pencil's form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Player 1 on my list" }));
     await waitFor(() => expect(puts).toHaveLength(1), { timeout: 3000 });
     fireEvent.click(screen.getByRole("button", { name: "Edit note on Player 1" }));
-    expect(screen.getByLabelText<HTMLInputElement>("Target").checked).toBe(true);
+    expect(screen.getByLabelText<HTMLInputElement>("On my list").checked).toBe(true);
     fireEvent.input(screen.getByLabelText("Note (only you see it)"), {
       target: { value: "my guy" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText("“my guy”");
     expect(puts.at(-1)).toEqual({ tag: "target", note: "my guy" });
-    expect(screen.getByText("Target", { selector: ".otb-badge" })).toBeTruthy();
+    expect(screen.getByText("On my list", { selector: ".otb-badge" })).toBeTruthy();
   });
 });
 
@@ -859,7 +878,16 @@ describe("the board in draft order", () => {
     expect(screen.getByText("Where players usually go. It is not our ranking.")).toBeTruthy();
     expect(screen.queryByText(/Set your draft spot/)).toBeNull();
     expect(screen.queryByText("Tier 1")).toBeNull();
-    expect(document.querySelector(".otb-rank")?.textContent).toBe("5");
+    // The big number counts the draft order; our rank moves to the second line.
+    expect([...document.querySelectorAll(".otb-rank")].map((n) => n.textContent)).toEqual([
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6",
+    ]);
+    expect(document.querySelector(".otb-ours")?.textContent).toBe("our 5th");
   });
 
   it("remembers the choice on this device", async () => {
@@ -947,5 +975,63 @@ describe("where a player stands at his position, in his view (#1967)", { timeout
     expect(within(sheet).getByText("2 more in his tier after him.")).toBeTruthy();
     fireEvent.click(within(sheet).getByRole("button", { name: "Write a note" }));
     await waitFor(() => expect(document.activeElement?.id).toBe("otb-note-sleeper3"));
+  });
+});
+
+describe("one name for My list, and a star in the view (#3155)", { timeout: 15_000 }, () => {
+  async function open(board: BoardOut = BOARD, storage = new Memory(), hash = "") {
+    history.replaceState(null, "", `/app/board/${hash}`);
+    const { fetch, puts } = server(board);
+    render(<BoardApp serverUrl="https://otc.example" storage={storage} fetch={fetch} />);
+    await screen.findByRole("button", { name: "Tiers" });
+    return { puts, storage };
+  }
+  afterEach(() => history.replaceState(null, "", "/"));
+
+  it("has a star by his name that agrees with the row's, both ways", async () => {
+    const { puts } = await open();
+    await screen.findByText(/4 players in \d+ tiers?/, {}, { timeout: 3000 });
+    const row = (): HTMLElement =>
+      screen.getByRole("button", { name: "Player 1 on my list", hidden: true });
+    fireEvent.click(screen.getByRole("button", { name: "Player 1, player details" }));
+    const sheet = await screen.findByRole("dialog", { name: "Player 1" });
+    const star = (): HTMLElement =>
+      within(sheet).getByRole("button", { name: "On my list", hidden: true });
+    expect(star().getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(star());
+    await waitFor(() => expect(row().getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.click(row());
+    await waitFor(() => expect(star().getAttribute("aria-pressed")).toBe("false"));
+    await waitFor(() => expect(puts).toHaveLength(2), { timeout: 3000 });
+    expect(within(sheet).queryByRole("button", { name: /Follow/ })).toBeNull();
+  });
+
+  it.each(["#my-list", "#my-notes"])("opens My list at %s", async (hash) => {
+    await open(BOARD, new Memory(), hash);
+    expect(await screen.findByRole("heading", { name: "My list" })).toBeTruthy();
+    const tab = screen.getByRole("button", { name: "My list" });
+    expect(tab.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  const none: BoardOut = { ...BOARD, adpDays: null, picksFrom: "ffc" };
+  const tab = (): HTMLElement | null => screen.queryByRole("button", { name: "Movers" });
+
+  it("leaves Movers out from the visit after it had nothing to show", async () => {
+    const { storage } = await open(none);
+    await screen.findByText(/4 players in \d+ tiers?/, {}, { timeout: 3000 });
+    expect(tab()).not.toBeNull(); // the row does not move under a thumb
+    await waitFor(() => expect(storage.getItem("ontheclock.board.movers.v1")).toBe("none"));
+    cleanup();
+    await open(none, storage, "#movers");
+    expect(tab()).toBeNull();
+    expect(await screen.findByText("Moves aren't shown for these average picks.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tiers" }).getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("still opens an old link to Movers once there are moves", async () => {
+    const storage = new Memory();
+    storage.setItem("ontheclock.board.movers.v1", "none");
+    await open(BOARD, storage, "#movers");
+    expect(await screen.findByRole("heading", { name: /Rising/ })).toBeTruthy();
   });
 });

@@ -91,7 +91,7 @@ describe("where a visit is", () => {
     const { state, fetch } = server();
     state.broken = broken;
     open(fetch);
-    await screen.findByText("That didn't load.");
+    await screen.findByText("We couldn't load the quick draft");
     state.broken = "";
     press(/Try again/);
     await screen.findByText("Your team is in");

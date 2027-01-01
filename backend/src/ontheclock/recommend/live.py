@@ -23,7 +23,7 @@ from ontheclock.engine import DraftEngine
 from ontheclock.engine.state import TeamState
 from ontheclock.prediction.live import AvailabilityReport, PlayerOdds
 from ontheclock.recommend.auction import AuctionAdvice, AuctionUnavailableError, advise_auction
-from ontheclock.recommend.limits import room_left
+from ontheclock.recommend.limits import has_a_use, room_left
 from ontheclock.recommend.picks import (
     LATER_WEIGHT,
     MAX_FINDING_LINKS,
@@ -40,6 +40,7 @@ from ontheclock.recommend.picks import (
 )
 from ontheclock.recommend.taken import found_by_name, gone_keys
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
+from ontheclock.recommend.waiting import LAST_PICKS, PositionWait, position_waits
 from ontheclock.valuation.combine import CombineSettings, Effect
 from ontheclock.valuation.findings import SEASON_GAMES, Finding
 from ontheclock.valuation.replacement import Demand, ReplacementLevels, replacement_levels
@@ -86,6 +87,9 @@ class DraftAdvice(DomainModel):
     auction: AuctionAdvice | None = None
     """In an auction draft: what each player still unsold is worth to the team, what
     the room is likely to pay and the most to bid (``None`` in any other draft)."""
+    waiting: tuple[PositionWait, ...] | None = None
+    """What waiting costs at each position (see :mod:`.waiting`). ``None`` without
+    pick predictions, in an auction and after the last turn. Shown only."""
 
 
 def _asset(player_id: str, one: Adjusted, fallback: Position | None = None) -> Asset:
@@ -170,6 +174,59 @@ def _later(chance: PlayerOdds, paired: bool) -> float | None:
     """The chance that counts as "still there at the following pick": at the first of
     two back-to-back picks, the chance for the pick after the pair."""
     return chance.p_after if paired else chance.p_following
+
+
+def _waiting_costs(
+    me: TeamState,
+    roster: RosterRequirements,
+    available: Mapping[str, Adjusted],
+    odds: Mapping[str, PlayerOdds],
+    paired: bool,
+    on_the_clock: bool,
+    picks_left: int,
+) -> tuple[PositionWait, ...]:
+    """The table of :mod:`.waiting` for this team. Kickers and defenses hardly move, so
+    they have a row only in its last picks."""
+    starts = {
+        position
+        for position in (
+            Position.QB,
+            Position.RB,
+            Position.WR,
+            Position.TE,
+            Position.K,
+            Position.DEF,
+        )
+        if any(
+            slot.is_starter and count > 0 and position in slot.eligible
+            for slot, count in roster.slots.items()
+        )
+    }
+    if picks_left > LAST_PICKS:
+        starts -= {Position.K, Position.DEF}
+
+    def players() -> Iterable[tuple[Position | None, float, float, float]]:
+        for key, one in available.items():
+            chance = odds.get(key)
+            # A player without odds is taken to be there, as everywhere else here.
+            sooner = 1.0 if chance is None or on_the_clock else chance.p_next
+            later = None if chance is None else _later(chance, paired)
+            yield one.baseline.position, one.points, sooner, 1.0 if later is None else later
+
+    return tuple(
+        PositionWait(
+            position=position,
+            now=round(now, 1),
+            later=round(later, 1),
+            have=me.position_counts.get(position, 0),
+            spots=roster.count(RosterSlot(position.value)),
+            full=not any(
+                count > 0 and slot.is_starter and position in slot.eligible
+                for slot, count in me.open_slots.items()
+            ),
+        )
+        for position, now, later in position_waits(players(), starts)
+    )
 
 
 def _within_reach(
@@ -362,6 +419,8 @@ def advise_draft(
     candidates: list[Candidate] = []
     for key, one in available.items():
         asset = _asset(key, one)
+        if not has_a_use(asset.position, context.roster.slots):
+            continue
         chance = odds.get(key)
         over = asset.points - levels.of(asset.position)
         candidates.append(
@@ -394,6 +453,11 @@ def advise_draft(
             )
         }
     )
+    waits = None
+    if report is not None and len(my_picks) > 1:
+        waits = _waiting_costs(
+            me, context.roster, available, odds, paired, on_the_clock, len(my_picks)
+        )
     return DraftAdvice(
         draft_id=context.draft_id,
         engine_version=engine.version,
@@ -408,4 +472,5 @@ def advise_draft(
         roster_without_projection=tuple(unknown),
         findings_without_a_player=stray,
         advice=advice,
+        waiting=waits,
     )

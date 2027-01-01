@@ -5,12 +5,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PlayoffOdds, TransactionCard } from "../src/core/api.gen";
 import type { TextStore } from "../src/dashboard/remembered";
 import { keepEspnLeagues } from "../src/site/espn-names";
+import { FIRST as FIRST_YEAR } from "../src/past-year/choices";
 import { nextKickoff, toKickoff } from "../src/league/kickoff";
 import { KIND_KEY, NO_MOVES_KEY } from "../src/league/kind";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { ESPN_CHOICE_KEY, saveChoice, savePlatform, type LeagueFetch } from "../src/league/load";
 import { ClosedTab } from "../src/league/ClosedTab";
-import { looksBack } from "../src/league/OffSeason";
+import { looksBack, looksLeft } from "../src/league/OffSeason";
 import { championOf, mySeason } from "../src/league/off-season-facts";
 import { startOn } from "./more-tabs";
 
@@ -183,8 +184,13 @@ const counted =
     return fetch(url, init);
   };
 
-function open(ask: Server, now: string, tab = "week", seen: string[] = []): Store {
-  const store = new Store();
+function open(
+  ask: Server,
+  now: string,
+  tab = "week",
+  seen: string[] = [],
+  store = new Store(),
+): Store {
   saveChoice(store, { leagueId: OLD, username: "me", name: "Office" });
   store.setItem("ontheclock.dashboard.v1", JSON.stringify({ token: TOKEN }));
   render(
@@ -214,7 +220,46 @@ describe("a league whose season is over", () => {
     expect(screen.getByRole("link", { name: /Player tiers/ }).getAttribute("href")).toBe(
       "/app/board/",
     );
+    const past = screen.getByRole("link", { name: /Draft a past year/ });
+    expect(past.getAttribute("href")).toBe("/app/past-year/");
+    expect(past.textContent).toContain(`Any season since ${FIRST_YEAR}`);
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("tells the season once: with the minute's card, the list is the league's own", async () => {
+    const team = (id: number, started: number) => ({
+      team: id,
+      started,
+      could: { drafted: started - 100, added: 150, traded: 50 },
+      best: {},
+    });
+    const card = { ...CARD, season: 2026, gap: [team(3, 1300), team(10, 1480)] };
+    const store = open({ format: over, odds: ODDS, card: card }, "2027-01-20");
+    const list = await screen.findByRole("region", { name: "Your league" });
+    expect([...list.querySelectorAll("strong:first-child")].map((s) => s.textContent)).toEqual([
+      "Luck", // The champion scored more, so the card above has no word on the schedule.
+      "Rivalries",
+      "League history",
+      "Record book",
+      "How teams were built",
+    ]);
+    expect(screen.queryByRole("heading", { name: "Your season in numbers" })).toBeNull();
+    // The next visit has History as a tab: no row says it again (issue #3217).
+    cleanup();
+    open({ format: over, odds: ODDS, card: card }, "2027-01-20", "week", [], store);
+    const next = await screen.findByRole("region", { name: "Your league" });
+    screen.getByRole("button", { name: "History" });
+    expect(next.textContent).toContain("Record book");
+    expect(next.textContent).not.toContain("League history");
+    fireEvent.click(screen.getByRole("button", { name: /^Lineups/ }));
+    await waitFor(() => expect(screen.queryByText("Missed the playoffs")).toBeNull());
+  });
+
+  it("leaves Luck to the card when it speaks of the schedule", () => {
+    const ids = (said: boolean) =>
+      looksLeft(looksBack(mySeason(ODDS, CARD), true), said).map((look) => look.id);
+    expect(ids(true)).toEqual(["rivalries", "history", "records", "built"]);
+    expect(ids(false)[0]).toBe("luck");
   });
 
   it("says you won when you did, once", async () => {

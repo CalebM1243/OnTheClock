@@ -293,6 +293,12 @@ describe("the player view", () => {
     expect(sheet.isConnected).toBe(false);
   });
 
+  it("is closed by Back off the League page too, which stays on the page", async () => {
+    await open();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
   it("offers the ways on that fit who has him and where you are", async () => {
     const buttons = async (view: PlayerView, tab: string): Promise<string[]> => {
       const { sheet } = await open({ fetch: answers(view), view: tab });

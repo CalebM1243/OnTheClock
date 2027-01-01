@@ -31,7 +31,12 @@ export type Roster =
   | { readonly kind: "ok"; readonly players: readonly string[] }
   | { readonly kind: "needs-key" }
   /** `yet`: the league has no players yet (not drafted, or not begun). */
-  | { readonly kind: "none"; readonly message: string; readonly yet?: true };
+  | {
+      readonly kind: "none";
+      readonly message: string;
+      readonly yet?: true;
+      readonly failed?: true;
+    };
 
 export const NO_TEAM = "We couldn't tell which team is yours in this league.";
 export const NO_PLAYERS = "Your team has no players yet.";
@@ -50,7 +55,8 @@ export async function loadRoster(reading: Reading, chosen: Chosen): Promise<Rost
   if (read.kind === "needs-key") return { kind: "needs-key" };
   if (read.kind !== "ok") {
     if (read.kind !== "problem" || read.waiting !== true) {
-      return { kind: "none", message: read.message };
+      const failed = read.kind === "problem" ? ({ failed: true } as const) : {};
+      return { kind: "none", message: read.message, ...failed };
     }
     const message = saysClosed(read.message) ? PLAYERS_LATER : read.message;
     return { kind: "none", message, yet: true };

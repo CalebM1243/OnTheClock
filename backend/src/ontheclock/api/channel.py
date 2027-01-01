@@ -115,11 +115,13 @@ from ontheclock.api.security import (
     request_address,
     websocket_session,
 )
+from ontheclock.api.shown_picks import odds_for_others
 from ontheclock.api.sleeper import AuctionBlockNow, LiveDraft, feed_state
+from ontheclock.board.shown_picks import ShownPicks
 from ontheclock.domain.enums import DraftStatus, DraftType
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
-from ontheclock.features import EXPERT_MIX
+from ontheclock.features import EXPERT_MIX, SITE_AVERAGE_PICKS
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.research.live import NewsFlag
@@ -369,6 +371,10 @@ def _reason(text: str) -> str:
     return text.encode()[:120].decode(errors="ignore")
 
 
+def _no_list(_url: str) -> tuple[int, bytes]:
+    return 404, b""
+
+
 class LiveChannels:
     """Every open live channel of this process."""
 
@@ -386,6 +392,7 @@ class LiveChannels:
         may_read: Callable[[Caller, str], bool] | None = None,
         moved_to: MovedTo | None = None,
         is_owner: Callable[[Caller], bool] | None = None,
+        picks_for: Callable[[Caller], ShownPicks | None] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
         clocks: DraftClocks | None = None,
     ) -> None:
@@ -400,9 +407,12 @@ class LiveChannels:
         ``moved_to``: the id that took over a draft, if the caller may be told of one.
         ``is_owner``: whether a caller is the server's operator, which decides who gets
         the expert-rank mix (``ONTHECLOCK_ADVICE_CONSENSUS=owner``); without it, only a
-        caller with no account (the shared token, or a local server with no keys)."""
+        caller with no account (the shared token, or a local server with no keys).
+        ``picks_for``: the average picks to show a caller in place of Sleeper's (``None``:
+        the caller may see those, #2918); without it, an account is shown none."""
         self._may_read = may_read
         self._is_owner = is_owner
+        self._picks_for = picks_for
         self._moved_to = moved_to
         self.limits = limits or ChannelLimits()
         self.hub = hub
@@ -436,6 +446,11 @@ class LiveChannels:
         if self._is_owner is not None:
             return self._is_owner(caller)
         return caller.account is None
+
+    def picks_for(self, caller: Caller) -> ShownPicks | None:
+        if self._picks_for is not None:
+            return self._picks_for(caller)
+        return None if caller.account is None else ShownPicks(None, _no_list)
 
     def __len__(self) -> int:
         return sum(self._by_client.values())
@@ -1040,7 +1055,8 @@ class _Connection:
         deadline = now() + limits.report_seconds
         while now() < deadline:
             asking = asyncio.create_task(
-                reports.report(session, owner=self.owner), name=f"channel-report-{self.draft_id}"
+                reports.report(session, owner=self.owner, others=channels.picks_for(self.caller)),
+                name=f"channel-report-{self.draft_id}",
             )
             try:
                 while not asking.done():
@@ -1133,9 +1149,13 @@ class _Connection:
                 same_board = before is not None and (before.engine_version == report.engine_version)
                 if same_board:
                     self.replaced += 1
-                if len(report.players) > self.top:
-                    report = report.model_copy(update={"players": report.players[: self.top]})
-                message = AvailabilityMessage(report=report)
+                shown = await odds_for_others(
+                    report,
+                    self.session.engine,
+                    self.channels.picks_for(self.caller),
+                    self.top,
+                )
+                message = AvailabilityMessage(report=shown)
                 await self.send(message.model_dump_json())
                 used = None if self.sent_advice is None else self.sent_advice.advice
                 if used is not None and (
@@ -1283,6 +1303,7 @@ def channels_for(
     gate: Gate,
     limits: ChannelLimits | None = None,
     *,
+    picks: Callable[[], ShownPicks | None],
     advice: AdviceService | None = None,
     reports: ReportService | None = None,
     drafts: DraftAllowance | None = None,
@@ -1290,7 +1311,14 @@ def channels_for(
     moved_to: MovedTo | None = None,
     clocks: DraftClocks | None = None,
 ) -> LiveChannels:
-    """The channels of an app with this gate (its keys are the channel's)."""
+    """The channels of an app with this gate (its keys are the channel's). ``picks``: the
+    app's average picks for people who may not see Sleeper's."""
+
+    def picks_for(caller: Caller) -> ShownPicks | None:
+        if gate.features.on_for_caller(caller, SITE_AVERAGE_PICKS):
+            return None
+        return picks() or ShownPicks(None, _no_list)
+
     return LiveChannels(
         hub,
         predictions,
@@ -1303,5 +1331,6 @@ def channels_for(
         may_read=may_read,
         moved_to=moved_to,
         is_owner=lambda caller: gate.features.on_for_caller(caller, EXPERT_MIX),
+        picks_for=picks_for,
         clocks=clocks,
     )

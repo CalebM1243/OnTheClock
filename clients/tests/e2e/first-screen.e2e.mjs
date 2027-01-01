@@ -73,7 +73,10 @@ function look() {
         );
         if (one === undefined) return null;
         const { x, y, width, height } = one.getBoundingClientRect();
-        const text = one.textContent.trim();
+        // The first screen holds the season's tabs and the winter's: only those shown count.
+        const shown = [...one.children].filter((part) => part.getClientRects().length > 0);
+        const words = selector === ".otl-tabs" ? shown : [one];
+        const text = words.map((part) => part.textContent.trim()).join(" ");
         // A title the header already says is there only to be heard: it has no place to keep.
         return width <= 1 ? { text } : { text, x, y, width, height };
     };
@@ -95,7 +98,16 @@ const SHAPES = ["league", "shapes"];
 /** Pages looked at a second time, as someone in several leagues: their list, and a tab of one. */
 const SEVERAL = ["/league/", "/league/#lineup"];
 
-async function open(browser, base, path, settings, held, several) {
+/** What this device keeps of a league whose season is over: its row of tabs is the winter's. */
+const WINTER = {
+    "ontheclock.league.over.v1": JSON.stringify(["sleeper:1190000000000000101:"]),
+    "ontheclock.league.row.v1": "recap standings league-history",
+    "ontheclock.league.rows.v1": JSON.stringify({
+        "sleeper:1190000000000000101:": "recap standings league-history",
+    }),
+};
+
+async function open(browser, base, path, settings, held, { several, kept = {} }) {
     const page = await browser.newPage(settings);
     page.setDefaultTimeout(WAIT / 3);
     // A summer's day: while a season is on, the prep pages add a line about this week
@@ -107,7 +119,9 @@ async function open(browser, base, path, settings, held, several) {
         if (/Content Security Policy/i.test(line.text())) wrong.push(line.text());
     });
     await page.addInitScript(
-        ([league, setup, ready, count]) => {
+        ([league, setup, ready, count, more]) => {
+            for (const [name, value] of Object.entries(more))
+                globalThis.localStorage.setItem(name, value);
             const key = { token: "e2e-token-0123456789", draftId: null, slots: {} };
             globalThis.localStorage.setItem("ontheclock.dashboard.v1", JSON.stringify(key));
             globalThis.localStorage.setItem("ontheclock.league.v1", league);
@@ -119,7 +133,7 @@ async function open(browser, base, path, settings, held, several) {
                     JSON.stringify({ n: count, at: Date.parse("2027-07-20T11:00:00Z") }),
                 );
         },
-        [LEAGUE, SETUP, READY, several ? 3 : 1],
+        [LEAGUE, SETUP, READY, several ? 3 : 1, kept],
     );
     if (held) await page.route("**/assets/*.js", () => undefined);
     await page.route("**/auth/me", (route) =>
@@ -137,10 +151,10 @@ async function open(browser, base, path, settings, held, several) {
     return { found, wrong };
 }
 
-async function problemsOf(browser, base, path, [device, settings], several = false) {
+async function problemsOf(browser, base, path, [device, settings], as = {}) {
     const [first, app] = await Promise.all([
-        open(browser, base, path, settings, true, several),
-        open(browser, base, path, settings, false, several),
+        open(browser, base, path, settings, true, as),
+        open(browser, base, path, settings, false, as),
     ]);
     const problems = [...first.wrong, ...app.wrong];
     if (first.found.header === null) problems.push("no header before the code arrives");
@@ -162,7 +176,7 @@ async function problemsOf(browser, base, path, [device, settings], several = fal
                     `${part} moves: ${side} ${was[side].toFixed(1)} then ${is[side].toFixed(1)}`,
                 );
     }
-    const who = several ? `${device}, several leagues` : device;
+    const who = `${device}${as.several ? ", several leagues" : ""}${as.kept ? ", winter" : ""}`;
     return problems.map((problem) => `${path} (${who}): ${problem}`);
 }
 
@@ -175,12 +189,13 @@ try {
         ["phone", PHONE],
         ["desktop", DESKTOP],
     ])
-        for (const [path, several] of [
-            ...PAGES.map((page) => [page, false]),
-            ...SEVERAL.map((page) => [page, true]),
+        for (const [path, as] of [
+            ...PAGES.map((page) => [page, {}]),
+            ...SEVERAL.map((page) => [page, { several: true }]),
+            ["/league/", { kept: WINTER }],
         ])
             problems.push(
-                ...(await problemsOf(browser, base, path, device, several).catch((error) => [
+                ...(await problemsOf(browser, base, path, device, as).catch((error) => [
                     `${path} (${device[0]}): ${error.message.split("\n")[0]}`,
                 ])),
             );

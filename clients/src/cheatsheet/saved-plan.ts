@@ -1,5 +1,5 @@
-/** The auction money plan kept on this phone for each league (#2119): read here, so the
- * end of a practice draft can read it without the cheat sheet's page. */
+/** The auction money plans this browser kept before the account did (#2119). Each is taken
+ * over once (board/plan/use-money.ts, #3002); nothing writes a new one. */
 import type { TextStore } from "../dashboard/remembered";
 import type { Dollars } from "./money-plan";
 
@@ -28,4 +28,14 @@ export function loadPlan(storage: TextStore | undefined, key: string): Saved | n
     (e): e is [string, number] => typeof e[1] === "number" && Number.isFinite(e[1]),
   );
   return { money: found.money, dollars: Object.fromEntries(dollars) };
+}
+
+/** Drop this league's plan here: the account has it. */
+export function forgetPlan(storage: TextStore | undefined, key: string): void {
+  try {
+    const { [key]: _gone, ...others } = readAll(storage);
+    storage?.setItem(MONEY_PLAN_KEY, JSON.stringify(others));
+  } catch {
+    // It stays, and is passed over: the account's plan comes first.
+  }
 }

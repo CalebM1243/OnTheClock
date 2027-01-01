@@ -4,9 +4,11 @@
  * sum anyone can check: the expected points of every starter in the game, yours and
  * theirs, once for each league he starts in. No browser globals here.
  */
+import { owned } from "../league/swap-words";
 import type { LineupOut, LineupPlayerOut, MatchupOut, NflGameOut } from "../core/api.gen";
 import { leagueKey, type MyLeague } from "../league/all-leagues";
-import { byMan, type Held, type Seen } from "../league/all-players";
+import { byMan, type Seen, type Who } from "../league/same-man";
+import { resultText } from "../league/matchup-words";
 
 /** What one league adds. */
 export interface Week {
@@ -17,6 +19,8 @@ export interface Week {
   readonly against: readonly LineupPlayerOut[];
   /** Starting spots with nobody in them, where the site says who you start. */
   readonly empty: readonly string[];
+  /** "You won by 5.8.", once nobody on either side is left to play. */
+  readonly result?: string | null;
 }
 
 const found = (players: readonly (LineupPlayerOut | null)[]): LineupPlayerOut[] =>
@@ -31,9 +35,11 @@ export function weekOf(league: MyLeague, lineup: LineupOut, both: MatchupOut | n
       starts: found(both.seats.map((seat) => seat.mine)),
       against: found(both.seats.map((seat) => seat.theirs)),
       empty,
+      result: resultText(lineup),
     };
   }
-  return { league, starts: found((set ?? lineup.best).map((s) => s.player)), against: [], empty };
+  const starts = found((set ?? lineup.best).map((s) => s.player));
+  return { league, starts, against: [], empty, result: resultText(lineup) };
 }
 
 /** The statuses that mean he won't play. */
@@ -53,13 +59,19 @@ const kicked = (game: NflGameOut | undefined, now: number): boolean =>
 const clubGame = (games: readonly NflGameOut[], team: string | null): NflGameOut | undefined =>
   games.find((game) => game.away === team || game.home === team);
 
-/** Why a starter of yours should come out, `null` when nothing says so or it is too late. */
-function fault(player: LineupPlayerOut, games: readonly NflGameOut[], now: number): string | null {
+/** Why a starter of yours should come out, `null` when nothing says so or it is too late.
+ * `open`: a game is still to start, so somebody could take a bye's place. */
+function fault(
+  player: LineupPlayerOut,
+  games: readonly NflGameOut[],
+  now: number,
+  open: boolean,
+): string | null {
   const game = clubGame(games, player.team);
   if (kicked(game, now)) return null;
-  if (player.team !== null && game === undefined) return `${player.name} is on a bye`;
+  if (player.team !== null && game === undefined) return open ? `${player.name} is on a bye` : null;
   if (game?.state === "postponed" || game?.state === "canceled") {
-    return `${player.name}'s game is ${game.state}`;
+    return `${owned(player.name)} game is ${game.state}`;
   }
   return ruledOut(player.injury) ? `${player.name} is ruled out` : null;
 }
@@ -70,11 +82,11 @@ export function todos(
   games: readonly NflGameOut[],
   now: number,
 ): readonly ToDo[] {
-  const started = games.length > 0 && games.every((game) => kicked(game, now));
+  const open = !(games.length > 0 && games.every((game) => kicked(game, now)));
   return weeks.flatMap(({ league, starts, empty }) => [
-    ...(started ? [] : empty.map((slot) => ({ league, what: `Your ${slot} spot is empty` }))),
+    ...(!open ? [] : empty.map((slot) => ({ league, what: `Your ${slot} spot is empty` }))),
     ...starts.flatMap((player) => {
-      const what = fault(player, games, now);
+      const what = fault(player, games, now, open);
       return what === null ? [] : [{ league, what }];
     }),
   ]);
@@ -85,7 +97,8 @@ export type Side = "for" | "against" | "both";
 export interface Man {
   readonly key: string;
   readonly player: LineupPlayerOut;
-  readonly platform: MyLeague["platform"];
+  /** The league his id is from, where his view asks about him. */
+  readonly league: MyLeague;
   readonly side: Side;
   readonly mine: readonly MyLeague[];
   readonly theirs: readonly MyLeague[];
@@ -97,7 +110,7 @@ export interface Man {
 
 interface Sighting extends Seen {
   readonly part: "starts" | "against";
-  readonly player: Held & { readonly full: LineupPlayerOut };
+  readonly player: Who & { readonly full: LineupPlayerOut };
 }
 
 const sighting =
@@ -111,7 +124,6 @@ const sighting =
       position: full.position,
       team: full.team,
       injury: full.injury,
-      points: full.scored ?? full.counted ?? full.projected,
       full,
     },
   });
@@ -130,7 +142,7 @@ function manOf(key: string, seen: readonly Sighting[]): Man | null {
   return {
     key,
     player: first.player.full,
-    platform: first.league.platform,
+    league: first.league,
     side,
     mine,
     theirs,
@@ -168,6 +180,12 @@ export function gameRows(games: readonly NflGameOut[], all: readonly Man[]): rea
     return here.length === 0 ? [] : [{ game, men: here, expected }];
   });
 }
+
+/** Where a game stands for the page's order: a canceled one is done with. */
+export type Phase = "on" | "coming" | "over";
+
+export const phaseOf = ({ state }: NflGameOut): Phase =>
+  state === "on" ? "on" : state === "over" || state === "canceled" ? "over" : "coming";
 
 export interface Slot {
   /** "Sunday 12:00 PM", in the reader's own time zone. */

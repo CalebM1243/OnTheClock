@@ -44,13 +44,17 @@ const watchdog = setTimeout(() => {
     process.exit(2);
 }, 120_000);
 
+/** The last step that passed: says when an error in the page came. */
+let passed = "the start";
+
 function check(ok, what) {
     if (!ok) throw new Error(`e2e: ${what}`);
+    passed = what;
     console.log(`ok: ${what}`);
 }
 
 /** A stranger (nothing saved) opens on the front page: this gives it a key, which takes
- * the person to the draft page. */
+ * the person to the League page, and then opens the draft page. */
 async function giveKey(page) {
     // The front page opens the key box by itself once the server says it has no Google sign-in.
     await page.getByRole("heading", { level: 1 }).waitFor();
@@ -59,7 +63,16 @@ async function giveKey(page) {
         await page.getByText("I have an access key").tap();
     }
     await page.getByLabel("Access key").fill(TOKEN);
+    // Where the key leads: a page this check has no answers for.
+    await page.route("**/league/", (route) =>
+        route.fulfill({
+            contentType: "text/html",
+            body: "<meta name=viewport content=width=device-width><title>League</title><style>@view-transition { navigation: auto }</style>",
+        }),
+    );
     await page.getByRole("button", { name: "Use this key" }).tap();
+    await page.waitForURL(/\/league\/$/);
+    await page.goto(new URL("../", page.url()).href);
     await page.getByRole("button", { name: "Follow the draft" }).waitFor();
 }
 
@@ -136,6 +149,34 @@ async function main() {
         const wakeLocks = () => page.evaluate(() => globalThis.__wakeLocks.size);
         const problems = [];
         page.on("pageerror", (error) => problems.push(String(error)));
+        // The draft's plan is read some way into a draft, later in WebKit. A page replaced
+        // (or a phone taken offline) with that read still on its way makes WebKit log an
+        // error, so those steps first let it land.
+        const planReads = new Set();
+        let planMoved = Date.now();
+        const planRead = (request, going) => {
+            if (!request.url().includes("/api/v1/plans/")) return;
+            planMoved = Date.now();
+            if (going) planReads.add(request);
+            else planReads.delete(request);
+        };
+        page.on("request", (request) => planRead(request, true));
+        page.on("requestfinished", (request) => planRead(request, false));
+        page.on("requestfailed", (request) => planRead(request, false));
+        const planLanded = async () => {
+            const from = Date.now();
+            while (planReads.size > 0 || Date.now() - planMoved < 500) {
+                if (Date.now() - from > WAIT) throw new Error("e2e: a plan read never ended");
+                await page.waitForTimeout(50);
+            }
+        };
+        // A page that follows a draft reads the plan once the clock is up, so "none on its
+        // way" can come before that read has begun: such a page is asked for its own read.
+        const nextPlanRead = () =>
+            page.waitForEvent("requestfinished", {
+                predicate: (request) => request.url().includes("/api/v1/plans/"),
+                timeout: WAIT,
+            });
         let wentOffline = false;
         let offline = false;
         page.on("console", (message) => {
@@ -145,7 +186,7 @@ async function main() {
             if (offline && message.text().startsWith("Failed to load resource")) return;
             // A failed load's words don't say what failed: the address does.
             if (message.type() === "error") {
-                problems.push(`${message.text()} ${message.location().url}`);
+                problems.push(`${message.text()} ${message.location().url} after "${passed}"`);
             }
         });
         // The pictures' two servers answer with an empty drawing: nothing leaves the test.
@@ -207,6 +248,7 @@ async function main() {
         await page.evaluate(() => globalThis.localStorage.clear());
 
         // The form, and what it says about a draft that is not one.
+        await planLanded();
         await page.goto(`${serverUrl}/`);
         await giveKey(page);
         const go = page.getByRole("button", { name: "Follow the draft" });
@@ -344,6 +386,8 @@ async function main() {
 
         // Following put the draft in the address: opened again, the draft comes back by
         // itself, as the same team, and the key is still not in the address.
+        await planLanded();
+        const reloaded = nextPlanRead();
         await page.reload();
         await page.getByTestId("otc-panel").getByText("You're on the clock").waitFor();
         check(
@@ -354,7 +398,9 @@ async function main() {
                 !page.url().includes(TOKEN),
             "opened again, the draft is followed again as the same team",
         );
+        await reloaded;
         // Back leaves the draft for the form, filled in, and connects to nothing.
+        await planLanded();
         await page.goBack();
         await go.waitFor();
         check(
@@ -366,12 +412,15 @@ async function main() {
         );
 
         // A link that names the draft goes straight to it, for the remembered team.
+        await planLanded();
+        const linked = nextPlanRead();
         await page.goto(`${serverUrl}/?draft=123`);
         await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
         check(
             hellos.length === 4 && hellos[3].hello.slot === 2 && hellos[3].hello.token === TOKEN,
             "a link that names the draft follows it at once, as the remembered team",
         );
+        await linked;
 
         // The phone loses its network on the clock: the panel says so within 2 s, not
         // after the 15 s of silence, and says it again as "now" once it is back. The
@@ -390,6 +439,7 @@ async function main() {
         answers.refuseChannel = true;
         wentOffline = true;
         offline = true;
+        await planLanded();
         await context.setOffline(true);
         const lost = Date.now();
         // The notice and the card read together, until both are right: read one after the
@@ -429,6 +479,7 @@ async function main() {
         check(true, "back online it reconnects at once and the advice is current again");
 
         // The stats page, with the key the dashboard remembered, fits a phone.
+        await planLanded();
         await page.goto(`${serverUrl}/stats/index.html`);
         await page.getByText("By season, with and without pick odds").waitFor();
         check(
@@ -436,6 +487,7 @@ async function main() {
             "the stats page uses the remembered key, draws its charts and fits a phone",
         );
         // The strategies page too: one card per strategy and its chart.
+        await planLanded();
         await page.goto(`${serverUrl}/strategies/index.html`);
         await page.getByText("Which draft strategies work?", { exact: true }).waitFor();
         // The chart (in a closed fold) comes with the numbers: later in WebKit than the title.
@@ -454,6 +506,7 @@ async function main() {
             `the strategies page uses the remembered key, shows every strategy, fits a phone and is short: ${JSON.stringify(seen)}`,
         );
         // The "How we tested" link opens at its section, which is drawn after the numbers.
+        await planLanded();
         await page.goto(`${serverUrl}/stats/index.html#how-we-tested`);
         await page.locator("#how-we-tested").waitFor();
         await page.waitForFunction(() => {
@@ -464,8 +517,11 @@ async function main() {
             await page.evaluate(() => document.activeElement?.id === "how-we-tested"),
             "the How we tested link scrolls to its section and moves focus there",
         );
+        await planLanded();
+        const last = nextPlanRead();
         await page.goto(`${serverUrl}/?draft=123`);
         await page.locator(".otc-clock-head", { hasText: "You're on the clock" }).waitFor();
+        await last;
 
         // The settings button goes back to the form.
         await page.getByRole("button", { name: "Your drafts" }).tap();
@@ -485,6 +541,7 @@ async function main() {
             strange.length === 0,
             `it asked nothing of any other site but Sleeper and player pictures (${strange.join(", ") || "none"})`,
         );
+        await planLanded();
         check(problems.length === 0, `no errors in the page (${problems.join("; ") || "none"})`);
     } finally {
         await browser.close();

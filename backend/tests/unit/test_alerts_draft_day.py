@@ -557,6 +557,41 @@ async def test_the_pick_is_still_told_when_only_a_league_has_the_username(
     assert [m["body"] for m in fakes.sent] == ["Alpha. You pick 4th."]
 
 
+@pytest.mark.parametrize(
+    ("status", "last_picked", "start", "moved"),
+    [
+        ("drafting", 1_800_000_900_000, 1_800_000_000_000, 1_800_000_900.0),
+        ("paused", 1_800_000_900_000, 1_800_000_000_000, 1_800_000_900.0),
+        ("drafting", None, 1_800_000_000_000, 1_800_000_000.0),  # nobody has picked yet
+        ("drafting", None, None, 5.0),  # started by hand, never given a time
+        ("complete", 1_800_000_900_000, 1_800_000_000_000, 0.0),
+    ],
+)
+async def test_the_finder_says_when_a_draft_under_way_last_moved(
+    status: str, last_picked: int | None, start: int | None, moved: float
+) -> None:
+    class Running(Sleeper):
+        async def get_draft(self, draft_id: str, *, fresh: bool = False) -> SimpleNamespace:
+            return SimpleNamespace(
+                status=status,
+                type="snake",
+                start_time=start,
+                last_picked=last_picked,
+                draft_order={"7": 3},
+                settings=SimpleNamespace(pick_timer=28_800),
+            )
+
+    async def pages(account: int) -> list[tuple[KeptLeague, float]]:
+        return []
+
+    finder = AppDraftFinder(SimpleNamespace(client=Running()), pages, lambda: 5.0)  # type: ignore[arg-type]
+    found = await finder.sleeper("jo")
+    assert found is not None
+    # No start: the reminders before a draft have nothing left to say.
+    timer = 28_800 if moved else 0
+    assert [(d.start, d.moved, d.slot, d.timer) for d in found] == [(0.0, moved, 3, timer)]
+
+
 async def test_a_reminder_that_arrives_is_noted_as_use(store: PushStore) -> None:
     zone = "America/Chicago"
     on(store, zone)

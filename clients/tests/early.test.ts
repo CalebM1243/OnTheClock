@@ -2,7 +2,7 @@
  * site/early-start.ts). */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { askEarly, EARLY_MS, fetchEarly, forgetEarly } from "../src/core/early";
+import { askEarly, askGuess, EARLY_MS, fetchEarly, forgetEarly } from "../src/core/early";
 import { files, nextPages } from "../scripts/early-start-plugin.mjs";
 import {
   fetchNext,
@@ -46,6 +46,13 @@ describe("an answer asked for early", () => {
     expect(asked()).toHaveLength(2);
   });
 
+  it("is not asked for when the page's own code was here first", async () => {
+    await fetchEarly(`${HERE}/api/v1/stats`, withKey());
+    askEarly(HERE, KEY, "/api/v1/stats");
+    askGuess(HERE, KEY, "/api/v1/stats?scoring=ppr", localStorage);
+    expect(asked()).toHaveLength(1);
+  });
+
   it("is never given to another key, or to a request that changes something", async () => {
     askEarly(HERE, KEY, "/api/v1/account");
     await fetchEarly(`${HERE}/api/v1/account`, withKey("another-key-0123456789"));
@@ -67,6 +74,7 @@ describe("an answer asked for early", () => {
     askEarly(HERE, KEY, "/api/v1/stats");
     expect((await fetchEarly(`${HERE}/api/v1/stats`, withKey())).ok).toBe(true);
     expect(asked()).toHaveLength(2);
+    forgetEarly(); // the next page
     vi.useFakeTimers({ toFake: ["performance"] });
     askEarly(HERE, KEY, "/api/v1/stats");
     vi.advanceTimersByTime(EARLY_MS + 1);
@@ -169,8 +177,8 @@ describe("the part of a page a visit opens on", () => {
   const league = (hash: string, tab: string | null) => openingPart("/app/league/", "", hash, tab);
 
   it("is the open tab's, the link's before the one kept", () => {
-    expect(league("", null)).toBeNull();
-    expect(league("", "week")).toBeNull();
+    expect(league("", null)).toBe("ThisWeek");
+    expect(league("", "week")).toBe("ThisWeek");
     expect(league("", "lineup")).toBe("Lineup");
     expect(league("", "trade")).toBe("TradeAnalyzer");
     expect(league("", "leagues")).toBe("AllLeagues");
@@ -327,6 +335,8 @@ describe("the next page's code", () => {
         chunk("stats", ["assets/chart-1.js"]),
         chunk("account"),
         chunk("guide"),
+        chunk("Jump", ["assets/find-1.js"]),
+        chunk("find"),
         ...["shared", "Lineup", "sheets", "live-part", "FrontPage", "compare", "chart"].map(
           (name) => chunk(name),
         ),
@@ -334,7 +344,10 @@ describe("the next page's code", () => {
     );
     const pages = nextPages(bundle);
     expect(Object.keys(pages)).toEqual(NEXT.map(([, name]) => name));
+    // The search box's come first: any page can open it.
     expect(pages.league).toEqual([
+      "assets/Jump-1.js",
+      "assets/find-1.js",
       "assets/league-1.js",
       "assets/shared-1.js",
       "assets/Lineup-1.js",

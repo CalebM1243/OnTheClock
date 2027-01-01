@@ -10,6 +10,7 @@ import type { SeasonLeaders, SeasonRow } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
 import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { Skeleton } from "../site/Skeleton";
 import { SiteFooter } from "../ui/SiteNav";
@@ -141,12 +142,7 @@ function Seasons(
       <Controls choices={choices} league={league} answer={answer} onChange={change} />
       {read === null && <Skeleton shape="rows" />}
       {read?.kind === "problem" && (
-        <section class="ots-card">
-          <p role="alert">{read.message}</p>
-          <button type="button" class="ot-btn" onClick={again}>
-            Try again
-          </button>
-        </section>
+        <Problem page what="the best seasons" message={read.message} onRetry={again} />
       )}
       {answer !== null && held !== null && (
         <Result answer={answer} choices={held.choices} busy={stale} onChange={change} />

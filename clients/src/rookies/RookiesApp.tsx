@@ -12,6 +12,7 @@ import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/rem
 import type { BoardFetch } from "../board/load";
 import { Loading } from "../league/Loading";
 import { PlayerOpener } from "../player/Tap";
+import { oneOf, record, useKept, yesNo } from "../site/keep-choice";
 import { LeagueBar } from "../site/LeagueBar";
 import { boardFormat, type LeagueSetup } from "../site/league-setup";
 import { loadSetupWithLeague } from "../site/league-link";
@@ -56,6 +57,15 @@ function Seg<T extends string>(props: {
 }
 
 const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF"] as const;
+const AT_POSITION = oneOf<string>("all", ...POSITIONS);
+const FIRST_SORTING: Sorting = { order: "rank", reversed: false };
+const ORDERS = oneOf(...(Object.keys(SHORT_WORDS) as Order[]));
+
+function keptSorting(value: unknown): Sorting | undefined {
+  const order = ORDERS(record(value)?.order);
+  const reversed = yesNo(record(value)?.reversed);
+  return order === undefined || reversed === undefined ? undefined : { order, reversed };
+}
 
 function Filters(props: {
   readonly present: readonly string[];
@@ -113,8 +123,8 @@ function Notes(props: { readonly list: RookiesOut }): JSX.Element {
 /** The list, filtered and in the chosen order. */
 function Listed(props: { readonly list: RookiesOut; readonly notes: NotesState }): JSX.Element {
   const { list, notes } = props;
-  const [position, setPosition] = useState("all");
-  const [sorting, setSorting] = useState<Sorting>({ order: "rank", reversed: false });
+  const [position, setPosition] = useKept<string>("rookies.position", AT_POSITION, "all");
+  const [sorting, setSorting] = useKept("rookies.sorting", keptSorting, FIRST_SORTING);
   const wide = useWide();
   const all = [...list.players, ...list.unnumbered];
   const present = POSITIONS.filter((p) => all.some((r) => r.position === p));

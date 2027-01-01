@@ -109,6 +109,16 @@ function fake(answers: Record<string, { status: number; body: unknown }>, seen: 
   return fetchFn;
 }
 
+/** The round of each player on the list: what a folded line says, else what its box holds. */
+function listed(): string[] {
+  return [...document.querySelectorAll(".otk-list li")].map(
+    (line) =>
+      line.querySelector("input")?.value ??
+      /^Round (\d+)/.exec(line.querySelector(".otk-line")?.textContent ?? "")?.[1] ??
+      "",
+  );
+}
+
 describe("the request", () => {
   it("parses costs by draft type", () => {
     expect(parseCost("8", "snake")).toBe(8);
@@ -332,7 +342,7 @@ describe("the page", () => {
     fireEvent.input(cost, { target: { value: "8" } });
     fireEvent.click(screen.getByRole("button", { name: "Compare my keepers" }));
     fireEvent.input(cost, { target: { value: "1" } });
-    const again = await screen.findByRole("button", { name: "Compare my keepers" });
+    const again = await screen.findByRole("button", { name: "Work it out again" });
     expect((again as HTMLButtonElement).disabled).toBe(false);
     waiting[0]?.();
     await new Promise((r) => setTimeout(r, 50));
@@ -570,10 +580,7 @@ describe("reading a Sleeper league", () => {
     expect(loadExtras(s)).toEqual({ maxKeepers: 2, reversalRound: 3, linear: false });
     // And it is the League page's league too.
     expect(loadChoice(s)).toEqual({ leagueId: "1180000000000000001", username: "me" });
-    expect(screen.getAllByLabelText<HTMLInputElement>("Costs round").map((i) => i.value)).toEqual([
-      "5",
-      "",
-    ]);
+    expect(listed()).toEqual(["5", ""]);
     expect(s.getItem("ontheclock.keepers.sleeperUser.v1")).toBe("me");
   });
 
@@ -591,6 +598,10 @@ describe("reading a Sleeper league", () => {
   });
 });
 
+/** Requests that read Sleeper: the bar's read of the league's ticks (#2979) is our own. */
+const sleeperReads = (seen: Seen[]) =>
+  seen.filter((r) => r.url.includes("sleeper") && !r.url.includes("/prep-done/"));
+
 describe("filling the list in one tap", () => {
   const LEAGUE = "1180000000000000001";
 
@@ -606,15 +617,14 @@ describe("filling the list in one tap", () => {
   }
 
   const FILL = { name: "Fill in my players" };
-  const costs = () =>
-    screen.queryAllByLabelText<HTMLInputElement>("Costs round").map((i) => i.value);
+  const costs = listed;
   const ok = { "/keepers/sleeper/": { status: 200, body: READ } };
 
   it("reads nothing until the tap, then lists the players", async () => {
     const seen: Seen[] = [];
     open(known(), fake(ok, seen));
     expect(document.querySelector(".otk-fill-from")?.textContent).toBe("From Porch on Sleeper");
-    expect(seen.filter((r) => r.url.includes("sleeper"))).toEqual([]);
+    expect(sleeperReads(seen)).toEqual([]);
     expect(screen.getByText("Use another league or username")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", FILL));
     const note = await screen.findByText(/Costs are the 2026 draft's/);
@@ -658,7 +668,7 @@ describe("filling the list in one tap", () => {
       expect(screen.getByLabelText("Add a player (type a name)")).toBeTruthy();
       cleanup();
     }
-    expect(seen.filter((r) => r.url.includes("sleeper"))).toEqual([]);
+    expect(sleeperReads(seen)).toEqual([]);
   });
 
   it("says in one sentence what went wrong, and typing still works", async () => {
@@ -764,7 +774,7 @@ describe("filling the list in one tap", () => {
     fireEvent.click(screen.getByRole("button", { name: "Read my league" }));
     await waitFor(() => expect(screen.getAllByText(/Costs are the 2026 draft's/)).toHaveLength(1));
     // The person gives a cost: now the list is theirs.
-    fireEvent.input(screen.getAllByLabelText("Costs round")[1] as HTMLElement, {
+    fireEvent.input(screen.getByLabelText("Costs round"), {
       target: { value: "9" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Read my league" }));
@@ -847,7 +857,7 @@ describe("keepers named by the panel's link", () => {
       <KeepersApp serverUrl={SERVER} storage={store()} fetch={fetchFn} search="?k=7|Bo%20Tight" />,
     );
     await waitFor(() => expect(screen.getByText("Bo Tight")).toBeTruthy());
-    expect(screen.getByLabelText<HTMLInputElement>("Costs round").value).toBe("7");
+    expect(listed()).toEqual(["7"]);
   });
 });
 
@@ -985,5 +995,99 @@ describe("why Compare is off", () => {
     fireEvent.input(screen.getByLabelText("Costs round"), { target: { value: "8" } });
     expect(screen.queryByText(/still needs/)).toBeNull();
     expect(screen.getByLabelText("Costs round").getAttribute("aria-invalid")).toBe("false");
+  });
+});
+
+describe("the answer first (#3198)", () => {
+  const asked: string[] = [];
+  const answering = (read: unknown) => {
+    asked.length = 0;
+    const inner = fake({
+      "/keepers/sleeper/": { status: 200, body: read },
+      "/api/v1/keepers": { status: 200, body: PLAN },
+    });
+    return ((url: string, init?: { method?: string }) => {
+      if (init?.method === "POST") asked.push(url);
+      return inner(url, init as never);
+    }) as typeof inner;
+  };
+  const full = {
+    ...READ,
+    players: READ.players.map((p) => ({ ...p, round: p.round ?? 9 })),
+  };
+  const fill = () => fireEvent.click(screen.getByRole("button", { name: "Fill in my players" }));
+  const start = (read: unknown) => {
+    const s = store();
+    saveSetup(s, {
+      ...DEFAULT_SETUP,
+      source: { kind: "sleeper", id: "1180000000000000001", name: "Sunday Crew" },
+    });
+    s.setItem("ontheclock.keepers.sleeperUser.v1", "me");
+    render(<KeepersApp serverUrl={SERVER} storage={s} fetch={answering(read)} />);
+  };
+
+  it("works it out once after a fill, over a folded list, and not again on a change", async () => {
+    start(full);
+    fill();
+    expect(await screen.findByText(/worth about/)).toBeTruthy();
+    expect(asked).toHaveLength(1);
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings.indexOf("Which to keep")).toBeLessThan(
+      headings.indexOf("Players you may keep"),
+    );
+    expect(screen.queryByLabelText("Costs round")).toBeNull();
+    const pencil = screen.getAllByRole("button", { name: /^Edit / })[0] as HTMLElement;
+    fireEvent.click(pencil);
+    const box = screen.getByLabelText("Costs round");
+    await waitFor(() => expect(document.activeElement).toBe(box));
+    expect(pencil.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.input(box, { target: { value: "2" } });
+    expect(await screen.findByText("Changed.")).toBeTruthy();
+    expect(screen.queryByText(/worth about/)).toBeNull();
+    expect(asked).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Work it out again" }));
+    expect(await screen.findByText(/worth about/)).toBeTruthy();
+    expect(asked).toHaveLength(2);
+  });
+
+  it("asks nothing while a player has no cost, and opens his line", async () => {
+    start(READ);
+    fill();
+    expect(await screen.findByText(/1 player still needs a round/)).toBeTruthy();
+    expect(asked).toHaveLength(0);
+    expect(screen.getAllByLabelText("Costs round")).toHaveLength(1);
+  });
+
+  it("keeps the button with the list once two players are typed by hand", async () => {
+    const found = [
+      { playerId: "1", name: "Ann Back", position: "RB", team: "KC" },
+      { playerId: "2", name: "Bo Tight", position: "TE", team: "KC" },
+    ];
+    render(
+      <KeepersApp
+        serverUrl={SERVER}
+        storage={store()}
+        fetch={fake({
+          "/keepers/players": { status: 200, body: found },
+          "/api/v1/keepers": { status: 200, body: PLAN },
+        })}
+      />,
+    );
+    for (const player of found) {
+      fireEvent.input(screen.getByLabelText("Add a player (type a name)"), {
+        target: { value: player.name },
+      });
+      fireEvent.click(await screen.findByRole("button", { name: new RegExp(player.name) }));
+    }
+    const compare = () => screen.getByRole("button", { name: "Compare my keepers" });
+    expect(compare().closest(".otk-stick")).not.toBeNull();
+    for (const box of screen.getAllByLabelText("Costs round")) {
+      fireEvent.input(box, { target: { value: "8" } });
+    }
+    fireEvent.click(compare());
+    expect(await screen.findByText(/worth about/)).toBeTruthy();
+    expect(document.querySelector(".otk-stick")).toBeNull();
+    // Boxes typed into stay open.
+    expect(screen.getAllByLabelText("Costs round")).toHaveLength(2);
   });
 });

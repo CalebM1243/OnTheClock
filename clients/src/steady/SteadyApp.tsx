@@ -24,6 +24,7 @@ import {
   type SteadyFetch,
 } from "./load";
 import { SteadyList } from "./SteadyPage";
+import { Loading } from "../league/Loading";
 
 export const HEADING = "Steady or up and down";
 
@@ -88,12 +89,7 @@ function Body(props: {
   onSeason: (season: number) => void;
 }): JSX.Element {
   const { loaded } = props;
-  if (loaded === null)
-    return (
-      <p class="ots-card" role="status">
-        Counting games…
-      </p>
-    );
+  if (loaded === null) return <Loading shape="rows">Counting games…</Loading>;
   if (loaded.kind === "needs-key")
     return <KeyForm wrongKey={loaded.wrongKey} onKey={props.onKey} />;
   if (loaded.kind === "problem")

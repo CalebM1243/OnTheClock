@@ -22,6 +22,7 @@ import { BOTH_CSS } from "./both.styles";
 import { shownPoints } from "./counted";
 import { Loading } from "./Loading";
 import { MatchupCard } from "./MatchupCard";
+import { meetsOf } from "./Meets";
 import { GainsOf, useGain } from "./gain";
 import { driveOf, NEAR_WORDS } from "./goal-line";
 import { BEAT, useMove } from "../ui/motion";
@@ -181,8 +182,8 @@ function Guess(props: {
 }): JSX.Element {
   return (
     <>
-      <span>{onHisBye(props.player) ? "bye" : "proj"}</span>
-      <span class={`otvs-club${props.dotOnPhone ? "" : " otvs-more"}`} aria-hidden="true">
+      <span class="otvs-guess">{onHisBye(props.player) ? "bye" : "proj"}</span>
+      <span class={`otvs-club otvs-dot${props.dotOnPhone ? "" : " otvs-more"}`} aria-hidden="true">
         {" · "}
       </span>
     </>
@@ -229,6 +230,13 @@ function Now(props: {
   if (expected(player, stage)) return <span>proj {player.projected.toFixed(1)}</span>;
   if (when === "") return null;
   return <span class={stage === "before" ? "otvs-more" : undefined}>{when}</span>;
+}
+
+/** His club where there is room; before his game, whom he plays in its place, on a phone too. */
+function Club({ player }: { readonly player: LineupPlayerOut }): JSX.Element | null {
+  const meets = seatStage(player) === "before" ? meetsOf(player) : undefined;
+  if (meets !== undefined) return <span class="otvs-club">{meets} </span>;
+  return player.team ? <span class="otvs-more otvs-club">{player.team} </span> : null;
 }
 
 /** One player: his picture at the outer edge, his name, his points and his game. */
@@ -299,8 +307,8 @@ function Man(props: {
               {position}
             </span>
           )}{" "}
-          <Guessed player={player} dotOnPhone={stage !== "before"} />
-          {player.team && <span class="otvs-more otvs-club">{player.team} </span>}
+          <Guessed player={player} dotOnPhone={stage !== "before" || player.meets !== undefined} />
+          <Club player={player} />
           <Now player={player} when={when} near={starter && drive === "near"} />
         </span>
       </span>
@@ -553,7 +561,7 @@ function Body(props: BodyProps): JSX.Element {
       return (
         <Problem what="both lineups" message={read.why ?? NO_CONNECTION} onRetry={read.refresh} />
       );
-    return <Loading>Reading both lineups…</Loading>;
+    return <Loading shape="rows">Reading both lineups…</Loading>;
   }
   return (
     <>

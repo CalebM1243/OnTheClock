@@ -483,7 +483,7 @@ async def test_the_draft_report_works_with_someone_not_on_the_list_on_the_person
                 order[pick.pick_no - 1] = "unlisted"
         await draft.enter(order)
         assert (await draft.view()).complete
-        served = await reports.report(cast(DraftSession, draft))
+        served = await reports.report(cast(DraftSession, draft), others=None)
         mine = next(t for t in served.report.teams if t.manager_id == draft.me.platform_id)
         assert mine is not None
         assert {t.manager_id for t in served.report.teams} == {

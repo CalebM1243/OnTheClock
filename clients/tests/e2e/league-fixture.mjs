@@ -617,8 +617,10 @@ export function freePlayers(position = null) {
             averaged: false,
             statusChanged: false,
         },
+        meets: { opponent: "DAL", home: i % 2 === 0 },
         thisWeek: tenth(7 + i),
-        ahead: tenth(3 * (7 + i)),
+        // Another order than this week's: whoever is best now isn't best over three weeks.
+        ahead: tenth(3 * (7 + i) - (i % 3) * 14),
         addable: i === 0 ? "claim" : "now",
         gain: null,
         drop: null,
@@ -720,6 +722,7 @@ export function keeperLeague() {
             draftType: "snake",
             reversalRound: 0,
             slot: 4,
+            passTd: 4,
             budget: 200,
             maxKeepers: 2,
         },
@@ -1160,10 +1163,39 @@ export function rivalries(extremes = false) {
 }
 
 /** Champions, all-time records and the best and worst of them, with the same names. */
+/** The dates card: the draft past, the deadline this week, the rest to come. */
+function seasonDates(extremes) {
+    const days = (n) => new Date(Date.now() + n * 864e5).toISOString();
+    const date = (key, label, more) => ({
+        ...{ key, label, at: null, firstWeek: null, lastWeek: null, weekEnds: null, note: null },
+        ...more,
+    });
+    const week = (key, label, lastWeek, n) => date(key, label, { lastWeek, weekEnds: days(n) });
+    return {
+        season: 2026,
+        leagueName: extremes
+            ? "The Longest League Name Anyone Would Ever Type Here"
+            : "Sunday Club",
+        dates: [
+            date("draft", "Draft", { at: days(-70) }),
+            date("pickups", "Pickups are decided", { note: "Wednesdays, early in the morning" }),
+            week("deadline", "Trade deadline", 11, 6),
+            week("regular_end", "Regular season ends", 14, 27),
+            date("playoffs-1", "Playoffs, round 1", {
+                firstWeek: 15,
+                lastWeek: 16,
+                weekEnds: days(41),
+            }),
+            week("final", "Championship", 17, 48),
+        ],
+    };
+}
+
 export function leagueRules(extremes = false) {
     const row = (label, value) => ({ label, value });
     const long = extremes ? "bonus_punt_return_yd_50p" : "punt_yd_avg_50p";
     return {
+        ...seasonDates(extremes),
         different: [
             "Tight ends get 0.5 points extra for a catch.",
             "Two quarterbacks can start.",
@@ -1669,6 +1701,7 @@ export function bothLineups(extremes = false) {
         projected: 9 + i,
         injury: i % 2 === 1 ? "Questionable" : player.injury,
         kickoff: "2026-12-20T18:00:00Z",
+        meets: { opponent: "PHI", home: true },
     });
     const men = best.flatMap(({ player }) => (player === null ? [] : [player]));
     const side = (name, teamId, bench) => ({
@@ -1740,6 +1773,7 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
         team: "KC",
         injury,
         projected,
+        meets: { opponent: "DAL", home: false },
         low: Math.round(projected * 3) / 10,
         high: Math.round(projected * 18) / 10,
     });
@@ -1768,6 +1802,12 @@ export function lineupAdvice(extremes = false, guillotine = false, fine = false)
             asOf: "2026-11-08T19:00:00Z",
         },
         week: 9,
+        bench: [
+            player("Spare Receiver", "WR", 8.4),
+            player("Spare Back", "RB", 6.1, "Questionable"),
+            { ...player("Idle Passer", "QB", 0), meets: undefined },
+        ],
+        reserve: [player("Hurt Kicker", "K", 0, "IR")],
         team: "Your team",
         opponent: extremes ? "The Extraordinarily Long Team Name Of The Century" : "Gridiron Gurus",
         teamId: "1",
@@ -1937,9 +1977,25 @@ export function usualPicks() {
         team: ["DET", "KC", "ATL"][i % 3],
         adp: i + 1.4,
         value: 100 - i,
-        rank: i + 1,
+        points: 300 - i,
+        valueRank: i + 1,
+        overallTier: 1,
+        positionTier: 1,
+        adpGap: 0,
+        adpChange: null,
+        label: null,
+        injury: null,
+        bye: null,
     }));
-    return { historyDays: 3, players, replacement: {}, season: "2027", teams: 12, ppr: 1 };
+    return {
+        adpDays: 8,
+        historyDays: 3,
+        players,
+        replacement: {},
+        season: "2027",
+        teams: 12,
+        ppr: 1,
+    };
 }
 
 /** One player as his view shows him: a bye, a missed week and two weeks ahead. */
@@ -2213,6 +2269,7 @@ export function playerList(page = 1) {
             name: at === 1 ? "Marquez Valdes-Scantling" : `Player Number ${at}`,
             position: ["QB", "RB", "WR", "TE", "K", "DEF"][at % 6],
             team: at === 4 ? null : "KC",
+            ...(at === 4 ? {} : { meets: { opponent: "DAL", home: at % 2 === 0 } }),
             status,
             owner: status === "taken" ? "The Longest Team Name In The League" : null,
             addable: status === "free" ? "claim" : null,
@@ -2222,6 +2279,7 @@ export function playerList(page = 1) {
             games: 4,
             expected: at === 5 ? null : 14.2,
             bye: at === 4 ? null : 9,
+            ...(at === 5 ? {} : { last: 21.4, owned: 100 - (at % 90), started: 62, change: -12 }),
             // Big figures, as a whole season has, so a narrow phone is tried with them.
             use:
                 at % 6 >= 4
@@ -2307,10 +2365,18 @@ export function weekPreview() {
         sentences: [
             "Ferret Legion have a 66% chance to win.",
             "You have won 3 of your 5 games with them.",
+            "Ferret Legion's quarterback is expected to score 4 more.",
+            "Player One leads Ferret Legion at 21.4 expected points.",
+            "Ferret Legion are at 62% to make the playoffs.",
         ],
+        chance: 0.66,
         positions: [
             { position: "QB", mine: 21.4, theirs: 17.2 },
             { position: "RB", mine: 24.1, theirs: 28.9 },
+            { position: "WR", mine: 31.8, theirs: 27.5 },
+            { position: "TE", mine: 8.2, theirs: 11.4 },
+            { position: "K", mine: 8.5, theirs: 8.1 },
+            { position: "DEF", mine: 7.0, theirs: 6.2 },
         ],
         others: ["Night Newts are favored by 2 over Quiet Otters."],
         first: { away: "KC", home: "BUF", kickoff: "2026-11-06T01:15:00Z" },

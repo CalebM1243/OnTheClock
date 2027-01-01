@@ -78,6 +78,16 @@ export function recapDraft(report: SeasonDraftReport): DraftPickResult[] {
       player: p.name,
       round: p.round,
       surplus: p.over,
+      ...(p.playerId === undefined
+        ? {}
+        : {
+            man: {
+              name: p.name,
+              playerId: p.playerId,
+              position: p.position,
+              team: p.club ?? null,
+            },
+          }),
     }));
 }
 

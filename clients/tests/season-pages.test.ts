@@ -34,6 +34,15 @@ describe("the season check's pages", () => {
     ).toEqual(["More has no row for Luck"]);
     expect(rowFaults([...ROWS, "Who's left"], "season")[0]).toMatch(/^More lists Who's left/);
   });
+
+  it("asks for no row where the page is a tab, and names one that is both", () => {
+    const after = ["Off-season", "Recap", "Standings", "More"];
+    const rows = ROWS.filter((r) => r !== "Season recap" && r !== "Standings");
+    expect(rowFaults(rows, "season", false, after)).toEqual([]);
+    expect(rowFaults([...rows, "Standings"], "season", false, after)).toEqual([
+      "Standings is a tab and a row of More",
+    ]);
+  });
 });
 
 describe("what a page may not say", () => {

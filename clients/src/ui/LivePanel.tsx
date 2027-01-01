@@ -75,9 +75,15 @@ export interface LivePanelProps {
   /** The website's live draft (not the panel in a draft room, nor practice): the header
    * and tab title name the league, and the way out is an arrow called "Your drafts". */
   readonly ownPage?: boolean;
+  /** Passed to the panel: what waiting costs at each position. */
+  readonly waitCosts?: boolean;
+  /** Drawn in the panel's header (the website's "Keep on top"). */
+  readonly headExtra?: ComponentChildren;
   /** Drawn right under the panel, from the view it shows (the practice page's button
    * that takes the advised player). */
   readonly below?: (view: PanelView, state: DraftState) => ComponentChildren;
+  /** What stands inside the panel, under the advice (the person's own plan). */
+  readonly underAdvice?: (view: PanelView, state: DraftState) => ComponentChildren;
   /** The tab title says when it is the person's turn, with a buzz and sound if they ask.
    * Left out (the extension, on the draft room's own page): nothing of the kind. */
   readonly turnSignal?: TurnSignalOptions;
@@ -190,18 +196,21 @@ export function LivePanel(props: LivePanelProps): JSX.Element {
               onChooseSlot={props.onChooseSlot}
               findingTeam={Boolean(props.findingTeam)}
               wholePage={Boolean(props.wholePage)}
+              waitCosts={Boolean(props.waitCosts)}
               onRetry={props.onRetry}
               {...(props.onCopyDiagnostics ? { onCopyDiagnostics: props.onCopyDiagnostics } : {})}
               {...(props.onSayPresence ? { onSayPresence: props.onSayPresence } : {})}
               {...(fold ? { onCollapse: fold } : {})}
               {...(props.onOpenSettings ? { onOpenSettings: props.onOpenSettings } : {})}
               clockExtra={tellMe}
+              headExtra={props.headExtra}
               {...ownPageProps(props, league, time)}
               {...(props.onGoByHand ? { onGoByHand: props.onGoByHand } : {})}
               {...boardProps(props, state, usual)}
               {...(props.initialTab ? { initialTab: props.initialTab } : {})}
               {...(props.initialFinder ? { initialFinder: props.initialFinder } : {})}
               {...linkProps(props)}
+              underAdvice={props.underAdvice?.(view, state)}
             />
             {props.below?.(view, state)}
           </>

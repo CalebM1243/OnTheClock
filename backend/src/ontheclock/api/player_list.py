@@ -15,7 +15,7 @@ import logging
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -26,6 +26,8 @@ from ontheclock.adapters.espn.mapping import defense_team
 from ontheclock.adapters.espn.players import SleeperPlayer
 from ontheclock.api.espn_finished import EspnFinished, espn_finished
 from ontheclock.api.listed import DEFENDER, UNKNOWN_PLAYER, listed_players, read_players
+from ontheclock.api.meets import MeetsOut, meets_field, meets_of
+from ontheclock.api.ownership import owned_now
 from ontheclock.api.player import _sleeper_stats
 from ontheclock.api.security import limit_client, require_token
 from ontheclock.api.swap import (
@@ -73,6 +75,7 @@ from ontheclock.waivers.player_list import (
     first_week,
     played_totals,
     rows,
+    with_last,
     with_use,
 )
 from ontheclock.waivers.service import WaiverService
@@ -132,9 +135,26 @@ class PlayerRowOut(DomainModel):
     expected: float | None
     """Points expected this week, as the Waivers page shows them."""
     bye: int | None
+    last: float | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Points in the latest week counted."""
+    owned: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Percent of all Sleeper leagues that have him; ``started`` and ``change`` likewise."""
+    started: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    change: int | None = Field(
+        default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
+    )
+    """Percent points of ``owned`` since the week before."""
     use: PlayerUseOut | None = None
-    """Only with ``show=use``; ``None`` then too for a kicker, a defense, a position that
+    """Only with ``show=use`` or ``all``; ``None`` then too for a kicker, a defense, a position that
     isn't rated and anyone with no game on offense."""
+    meets: MeetsOut | None = meets_field()
+    """Whom he plays this week; a finished season has no week ahead."""
 
 
 class PlayerListOut(DomainModel):
@@ -173,6 +193,8 @@ class League:
     sums: dict[int, dict[str, Use]] = field(default_factory=dict, compare=False)
     """By first week, what :meth:`use` has added up."""
     over: str | None = None
+    meets: Mapping[str, MeetsOut] = field(default_factory=dict)
+    """This week's game by club."""
 
     def use(self, first: int) -> dict[str, Use]:
         found = self.sums.get(first)
@@ -468,14 +490,16 @@ class Question:
     sort: Sort = "points"
     page: Annotated[int, Query(ge=1, le=1000)] = 1
     show: Show = "points"
+    reverse: bool = False
+    """The column's usual direction turned round."""
 
 
 Asked = Annotated[Question, Depends()]
 
 
-def _row(row: Row, show: Show) -> PlayerRowOut:
+def _row(row: Row, show: Show, meets: Mapping[str, MeetsOut]) -> PlayerRowOut:
     use = None
-    if show == "use" and row.use is not None:
+    if show != "points" and row.use is not None:
         use = PlayerUseOut(**asdict(row.use))
     return PlayerRowOut(
         player_id=row.player.player_id,
@@ -491,7 +515,12 @@ def _row(row: Row, show: Show) -> PlayerRowOut:
         per_game=row.per_game,
         expected=row.player.expected,
         bye=row.player.bye,
+        last=row.last,
+        owned=row.player.owned,
+        started=row.player.started,
+        change=row.player.change,
         use=use,
+        meets=meets.get(row.player.team or ""),
     )
 
 
@@ -513,9 +542,13 @@ def _answer(league: League, asked: Question) -> PlayerListOut:
     weeks = 0 if stats is None else stats.weeks
     first = first_week(weeks, "season" if league.over else asked.over)
     every = rows(league.players, {} if stats is None else played_totals(stats, first))
-    if asked.show == "use" or asked.sort in USE_SORTS:
+    if stats is not None and stats.weeks:
+        every = with_last(every, played_totals(stats, stats.weeks))
+    if asked.show != "points" or asked.sort in USE_SORTS:
         every = with_use(every, {} if stats is None else league.use(first))
-    found = chosen(every, position=asked.position, who=asked.who, sort=asked.sort)
+    found = chosen(
+        every, position=asked.position, who=asked.who, sort=asked.sort, reverse=asked.reverse
+    )
     page = asked.page
     start = (page - 1) * PAGE_SIZE
     return PlayerListOut(
@@ -527,7 +560,7 @@ def _answer(league: League, asked: Question) -> PlayerListOut:
         total=len(found),
         more=start + PAGE_SIZE < len(found),
         hidden=league.hidden,
-        players=[_row(row, asked.show) for row in found[start : start + PAGE_SIZE]],
+        players=[_row(row, asked.show, league.meets) for row in found[start : start + PAGE_SIZE]],
         over=league.over,
     )
 
@@ -555,9 +588,36 @@ async def _sleeper_now(
     used: Sequence[Sequence[StatRow]] = ()
     if season is not None and stats is not None:
         used = service.held_rows(str(season), stats.weeks + 1)
-    return await turns_of(request.app).run(
+    league = await turns_of(request.app).run(
         _caller_key(request), _sleeper_league, context, stats, listed, shown, used
     )
+    if context.season is None:
+        return league
+    games = await lines.week(context.season, context.view.week)
+    return await _beside(request, service, league, meets_of(games))
+
+
+async def _beside(
+    request: Request, service: WaiverService, league: League, meets: Mapping[str, MeetsOut]
+) -> League:
+    """``league`` with this week's opponent, and how many Sleeper leagues have and start
+    each, on every player who has them."""
+    keys = [p.stats_key for p in league.players if p.stats_key is not None]
+    owned = await owned_now(request.app, service, keys, change=True)
+    players = []
+    for player in league.players:
+        game = meets.get(player.team or "")
+        share = owned.get(player.stats_key or "")
+        players.append(
+            replace(
+                player,
+                opponent=None if game is None else game.opponent,
+                owned=None if share is None else share.owned,
+                started=None if share is None else share.started,
+                change=None if share is None else share.change,
+            )
+        )
+    return replace(league, players=tuple(players), meets=meets)
 
 
 @router.get(
@@ -630,6 +690,7 @@ async def espn_player_list(
         caller = _caller_key(request)
         context = await turns.run(caller, kept_context, kept, games, lines.now(), byes, settled)
         league = await turns.run(caller, _espn_league, context, read)
+        league = await _beside(request, service, league, meets_of(games))
         if league.scored:  # a failed read is tried again at the next question
             leagues.put(key, league)
     return await _answered(request, league, asked)

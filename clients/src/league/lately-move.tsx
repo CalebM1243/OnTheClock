@@ -120,7 +120,7 @@ function Trade({ move, names, fresh }: MoveProps): JSX.Element {
 
 function Pickup({ move, names, fresh }: MoveProps): JSX.Element {
   return (
-    <div class="otl-pickup">
+    <div class="otl-mv-pickup">
       {move.sides.map((side, i) => (
         <div key={side.team}>
           <Team team={side.team} names={names} fresh={fresh && i === 0} />

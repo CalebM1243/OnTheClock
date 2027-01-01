@@ -455,11 +455,9 @@ describe("the bar on a page", () => {
       server(() => ({ kept: [kept("1")], practice: [practice("1", { draftSlot: null })] })),
     );
     await waitFor(() => expect(loadSetup(store).source.kind).toBe("espn"));
-    expect(
-      screen.getByText(
-        /Your league hasn't set the draft order yet\. Set your spot once ESPN has the order/,
-      ),
-    ).toBeTruthy();
+    // The list on the Draft page says so (left-to-do); here the row leads there.
+    await screen.findByRole("link", { name: /to do$|All set/ });
+    expect(screen.queryByText(/pick 0|spot 0/)).toBeNull();
     cleanup();
     const auction = new Memory();
     bar(

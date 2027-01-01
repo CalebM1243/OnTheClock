@@ -988,9 +988,11 @@ class AdviceService:
         *,
         client: str | None = None,
         owner: bool = False,
+        plan: bool = True,
     ) -> ServedAdvice:
         """Advice for ``manager_id`` in the session's draft as it stands now.
         ``owner``: the caller is the server's operator (only then are the expert ranks mixed in).
+        ``plan``: False never starts the whole-draft check (a message to a phone).
 
         Raises :class:`AdviceUnavailableError` (no advice for this draft, with the
         reason; :class:`AdviceNotSetUpError` when it is the server that has none),
@@ -1043,6 +1045,8 @@ class AdviceService:
             )
 
         def planned(served: ServedAdvice) -> ServedAdvice:
+            if not plan:
+                return served
             return self._planned(
                 session, manager_id, served, payload, researched, report, stamp, client, words
             )

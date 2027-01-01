@@ -121,9 +121,11 @@ export function withChop(mine: MySeason | null, chop: ChopEnd | null): MySeason 
   return { ...bare, ...mine, ...chop.mine };
 }
 
+const PRACTICE = "/app/practice/";
+
 /** What is worth doing until kickoff, most useful first. True whichever season's numbers
  * the server has; the pages themselves say which. */
-export const NEXT_THINGS = [
+const NEXT_THINGS = [
   {
     icon: "list-ordered",
     name: "Player tiers",
@@ -134,7 +136,13 @@ export const NEXT_THINGS = [
     icon: "clipboard-list",
     name: "Practice draft",
     about: "A whole draft against computer teams",
-    href: "/app/practice/",
+    href: PRACTICE,
+  },
+  {
+    icon: "clock",
+    name: "Draft a past year",
+    about: "Any season since 2015, played out",
+    href: "/app/past-year/",
   },
   {
     icon: "trophy",
@@ -146,6 +154,27 @@ export const NEXT_THINGS = [
     icon: "arrow-left-right",
     name: "Who went where",
     about: "Who Sleeper lists somewhere new",
-    href: "/app/moves/",
+    href: "/app/today/?view=moves",
   },
 ] as const;
+
+type NextThing = (typeof NEXT_THINGS)[number] | (typeof ROOKIES)[number];
+
+/** A dynasty league drafts rookies: practice can't copy it, and the new players matter most. */
+const ROOKIES = [
+  {
+    icon: "star",
+    name: "Rookies",
+    about: "Where the new players rank and go",
+    href: "/app/rookies/",
+  },
+  {
+    icon: "award",
+    name: "Draft class",
+    about: "How each rookie measured at the combine",
+    href: "/app/draft-class/",
+  },
+] as const;
+
+export const nextThings = (dynasty: boolean): readonly NextThing[] =>
+  dynasty ? [...ROOKIES, ...NEXT_THINGS.filter((thing) => thing.href !== PRACTICE)] : NEXT_THINGS;

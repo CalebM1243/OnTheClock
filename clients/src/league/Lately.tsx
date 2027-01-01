@@ -178,6 +178,8 @@ export interface LatelyProps {
   readonly names: TeamNames;
   readonly storage: TextStore;
   readonly now: () => number;
+  /** The answer, where it was asked for with the page's own and is here already. */
+  readonly first?: LoadedActivity | undefined;
 }
 
 interface Read {
@@ -187,17 +189,23 @@ interface Read {
 
 function useActivity(props: LatelyProps): { read: Read | null; again: () => void } {
   const { serverUrl, fetch, token, platform, leagueId, storage } = props;
-  const [read, setRead] = useState<Read | null>(null);
+  const seen = (loaded: LoadedActivity): Read => {
+    const key = `otc.lately.seen.${platform}.${leagueId}`;
+    return {
+      loaded,
+      fresh: loaded.kind === "ok" ? newSince(storage, key, loaded.activity.moves) : new Set(),
+    };
+  };
+  const [read, setRead] = useState<Read | null>(() =>
+    props.first === undefined ? null : seen(props.first),
+  );
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
+    if (props.first !== undefined && attempt === 0) return undefined;
     let live = true;
     setRead(null);
     void loadActivity(fetch, serverUrl, token, platform, leagueId).then((loaded) => {
-      if (!live) return;
-      const key = `otc.lately.seen.${platform}.${leagueId}`;
-      const fresh =
-        loaded.kind === "ok" ? newSince(storage, key, loaded.activity.moves) : new Set<string>();
-      setRead({ loaded, fresh });
+      if (live) setRead(seen(loaded));
     });
     return () => {
       live = false;

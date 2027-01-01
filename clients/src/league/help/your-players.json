@@ -1,0 +1,8 @@
+{
+  "name": "Your players",
+  "href": "/app/league/#your-players",
+  "answers": "Who starts for you this week, who is playing now and what he has scored.",
+  "read": "A big number is points he has scored. A lighter one with \"proj\" is what we expect of him. With more than one league, tap the line under his name to see which leagues he is in.",
+  "source": "Each league's lineups, read when you open the list and kept for 5 minutes.",
+  "limits": "Leagues score differently, so a player can show two numbers, lowest and highest. They are never added up."
+}

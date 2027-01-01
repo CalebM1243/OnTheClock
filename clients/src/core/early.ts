@@ -24,6 +24,14 @@ interface Early {
 }
 
 const waiting = new Map<string, Early>();
+/** The addresses asked for as a guess, by their part before the "?": the page may have been
+ * left on another choice (its scoring), and then asks for something else. */
+const guesses = new Map<string, string>();
+/** What the page asked for by itself: its code can be here before the early script, which then
+ * has nothing left to ask. */
+const pageAsked = new Set<string>();
+/** Where the last way a page asked is kept: the early script's own store. */
+let askedStore: AskedStore | null = null;
 
 const keyOf = (init: RequestInit | undefined): string =>
   (init?.headers as Record<string, string> | undefined)?.Authorization ?? "";
@@ -38,13 +46,46 @@ function send(url: string, init: RequestInit): Early {
 /** Ask for `path` now. `token` goes along only to an address the key may be sent to. */
 export function askEarly(origin: string, token: string, path: string): void {
   const url = `${origin}${path}`;
-  if (waiting.has(url)) return;
+  if (waiting.has(url) || pageAsked.has(url)) return;
   const init: RequestInit = {
     headers: { Accept: "application/json", ...keyHeaders(origin, token) },
     credentials: "same-origin",
   };
   if (path === "/auth/me") init.cache = "no-store";
   waiting.set(url, send(url, init));
+}
+
+const beforeQuery = (url: string): string => url.replace(/\?.*/, "");
+
+/** {@link askEarly} for a page's own first answer: as the page asked for it last time on this
+ * device when that was not what its file names (page.json, `early`), else as the file says. */
+export function askGuess(origin: string, token: string, path: string, store: AskedStore): void {
+  if (pageAsked.has(beforeQuery(origin + path))) return; // whatever it chose, it has asked
+  const last = askedBefore(store)[beforeQuery(path)];
+  const usual = last !== undefined && SAFE.test(last) ? `${beforeQuery(path)}?${last}` : path;
+  askedStore = store;
+  guesses.set(beforeQuery(origin + path), origin + usual);
+  askEarly(origin, token, usual);
+}
+
+/** The page asked for `name`: when the guess for that route was another, that one is given up
+ * and the right one is kept for the next visit. */
+function learn(name: string): void {
+  const route = beforeQuery(name);
+  const guess = guesses.get(route);
+  if (guess === undefined) return;
+  guesses.delete(route);
+  if (guess === name) return;
+  waiting.get(guess)?.stop.abort();
+  waiting.delete(guess);
+  const [, query = ""] = name.split("?");
+  if (askedStore === null || !SAFE.test(query)) return;
+  try {
+    const kept = { ...askedBefore(askedStore), [route.replace(/^https?:\/\/[^/]+/, "")]: query };
+    askedStore.setItem(ASKED_KEY, JSON.stringify(kept));
+  } catch {
+    // Blocked or full storage: guessed again next time.
+  }
 }
 
 /** Rejects when the asker gives up (its own time limit), however the answer was asked for. */
@@ -75,6 +116,8 @@ export function fetchEarly(url: string, init?: RequestInit): Promise<Response> {
   const shared = SHARED.test(url);
   // Some callers name only the path: the early answers are kept under the whole address.
   const name = url.startsWith("/") && typeof location !== "undefined" ? location.origin + url : url;
+  learn(name);
+  pageAsked.add(name).add(beforeQuery(name));
   let early = usable(name, keyOf(init), shared ? SHARED_MS : EARLY_MS);
   if (early === undefined) {
     if (!shared) return fetch(url, init);
@@ -105,6 +148,21 @@ export function fetchEarly(url: string, init?: RequestInit): Promise<Response> {
 /** Forget every early answer (tests). */
 export function forgetEarly(): void {
   waiting.clear();
+  guesses.clear();
+  pageAsked.clear();
+}
+
+/** What each page's first question ended in last time, by its route, only where it was not
+ * what the page's file names: a scoring, a position, a list's length. Never a person. */
+export const ASKED_KEY = "ontheclock.asked.v1";
+
+function askedBefore(store: Pick<AskedStore, "getItem">): Readonly<Record<string, string>> {
+  try {
+    const kept: unknown = JSON.parse(store.getItem(ASKED_KEY) ?? "{}");
+    return typeof kept === "object" && kept !== null ? (kept as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
 }
 
 /**

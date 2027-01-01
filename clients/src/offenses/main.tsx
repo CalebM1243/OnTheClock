@@ -1,4 +1,5 @@
 /** The page on how offenses play: glue between the browser and `OffensesApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { STATS_CSS } from "../stats/styles";
@@ -14,11 +15,7 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + OFFENSES_CSS + SITE_NAV_CSS;
   document.head.append(style);
   mountPage(
-    <OffensesApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <OffensesApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

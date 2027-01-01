@@ -1,16 +1,21 @@
 /**
  * What is done and what is left before the draft. On the prep pages it is a tag in the
- * league's row ("5 to do") that opens the list under it; on the Draft page, one line. A
- * league that was only typed has no date, read or sheet to check, so nothing shows.
+ * league's row ("5 to do") that leads to the list on the Draft page (LeftToDo.tsx). A
+ * league that was only typed has no date, read or sheet to check: there the tag opens what
+ * its settings lack.
  */
 import type { JSX } from "preact";
 
 import type { Readings } from "./draft-reading";
 import { Icon } from "./Icon";
+import { READY_HREF } from "./links-to";
+import { keepersDone, kindKeyOf, kindOfSource, type KeepersDone, type Kind } from "./league-kind";
 import type { LeagueSetup } from "./league-setup";
 import {
   isOpen,
+  isTime,
   leagueKey,
+  printedOf,
   readyList,
   type Fix,
   type Item,
@@ -25,8 +30,9 @@ export interface GetReadyProps {
   readonly now?: number;
   /** The reader's time zone; the browser's own by default. */
   readonly timeZone?: string;
-  /** The Draft page's line: the league's name, when the person has several. */
-  readonly name?: string;
+  /** What kind of league it is and what is known of its keepers ({@link leagueSays}). */
+  readonly kind?: Kind | undefined;
+  readonly keepers?: KeepersDone | undefined;
   /** When draft rooms were last read, once the server has answered. */
   readonly readings?: Readings | undefined;
 }
@@ -67,7 +73,8 @@ function Row(props: { readonly item: Item; readonly onFix: (at: Fix) => void }):
 /** What the server said: the last room read for the league's platform, and My list. */
 function saidOf({ setup, readings }: GetReadyProps) {
   if (readings === undefined) return {};
-  const { listed, planned } = readings;
+  const { listed } = readings;
+  const planned = setup.auction ? readings.plannedSpots : readings.planned;
   // We can't read a Yahoo draft room, so none is asked for.
   const room =
     setup.source.kind === "yahoo"
@@ -80,6 +87,30 @@ function saidOf({ setup, readings }: GetReadyProps) {
   };
 }
 
+/** The league's printed sheet and finished practice: the newer of this browser's and the
+ * account's (#2979). */
+function marksOf({ ready, readings }: GetReadyProps, key: string) {
+  const here = { printed: ready.printed[key], practicedAt: ready.practiced[key] };
+  const kept = readings?.done;
+  if (kept === undefined || kept.league !== key) return here;
+  const sheet = printedOf(kept.printed);
+  const practiced = isTime(kept.practicedAt) ? kept.practicedAt : 0;
+  return {
+    printed: sheet !== null && sheet.at > (here.printed?.at ?? 0) ? sheet : here.printed,
+    practicedAt: practiced > (here.practicedAt ?? 0) ? practiced : here.practicedAt,
+  };
+}
+
+/** What this browser was told of a league's kind and keepers, for the list. */
+export function leagueSays(
+  storage: Parameters<typeof keepersDone>[0],
+  source: LeagueSetup["source"],
+): Pick<GetReadyProps, "kind" | "keepers"> {
+  const key = kindKeyOf(source);
+  if (key === null) return {};
+  return { kind: kindOfSource(storage, source), keepers: keepersDone(storage, key) };
+}
+
 /** The list for the league in `setup`, or null when there is none to show: settings that
  * were only typed, or a league that has drafted. */
 export function readyFor(props: GetReadyProps): Ready | null {
@@ -89,9 +120,9 @@ export function readyFor(props: GetReadyProps): Ready | null {
   const list = readyList({
     setup,
     facts: ready.facts[key],
-    shape: ready.shapes[key],
-    printed: ready.printed[key],
-    practicedAt: ready.practiced[key],
+    shape: { ...ready.shapes[key], kind: props.kind },
+    keepers: props.keepers,
+    ...marksOf(props, key),
     now: props.now ?? Date.now(),
     ...saidOf(props),
     ...(props.timeZone === undefined ? {} : { timeZone: props.timeZone }),
@@ -101,7 +132,9 @@ export function readyFor(props: GetReadyProps): Ready | null {
 
 export const leftOf = (items: readonly Item[]): number => items.filter(isOpen).length;
 
-/** "5 to do" in the league's row: opens the list under it. */
+const tagWords = (left: number): string => (left === 0 ? "All set" : `${left} to do`);
+
+/** "5 to do" in the league's row: opens what is under it. */
 export function ReadyTag(props: {
   readonly left: number;
   readonly open: boolean;
@@ -116,74 +149,46 @@ export function ReadyTag(props: {
       aria-expanded={props.open}
       onClick={props.onToggle}
     >
-      <span>{left === 0 ? "All set" : `${left} to do`}</span>
+      <span>{tagWords(left)}</span>
     </button>
   );
 }
 
-/** The list itself: the draft date, each thing done or to do, and what draft night takes. */
-export function ReadyItems(props: {
-  readonly platform: "espn" | "sleeper" | "yahoo";
-  /** The draft date line; null after the draft, when only the settings are left. */
-  readonly date: string | null;
-  readonly items: readonly Item[];
-  readonly onFix: (at: Fix) => void;
-}): JSX.Element {
-  const { date } = props;
+/** The same tag before a draft: the way to the list on the Draft page, its one home. */
+export function ReadyLink({ left }: { readonly left: number }): JSX.Element {
   return (
-    <>
-      {date === null || date === "" ? null : (
-        <p class="ots-ready-date">
-          <strong>Get ready</strong> <span>{date}</span>
-        </p>
-      )}
-      <ul>
-        {props.items.map((item) => (
-          <Row key={item.text} item={item} onFix={props.onFix} />
-        ))}
-      </ul>
-      {date === null || props.platform === "yahoo" ? null : (
-        <p class="ots-league-note">
-          {props.platform === "espn"
-            ? "On draft night, open the ESPN draft room on your computer. The panel appears by itself."
-            : "On draft night, open the Draft page and press Open the draft."}
-        </p>
-      )}
-    </>
+    <a class="ots-todo" data-left={left > 0} href={READY_HREF}>
+      <span>{tagWords(left)}</span>
+    </a>
   );
 }
 
-/** One line for the Draft page, where people land: how much is left, linking to the list on
- * the Prep board. Nothing for a league that was only typed, or one that has drafted. */
-export function GetReadyLine(props: GetReadyProps): JSX.Element | null {
-  const list = readyFor(props);
-  if (list === null) return null;
-  const left = leftOf(list.items);
-  const whose = props.name === undefined ? "" : `${props.name}: `;
-  // Nothing was read of this league here yet: counting what's "left" would be a guess.
-  if (!list.checked) {
-    return (
-      <p class="ots-ready-line">
-        <a href="/app/board/">
-          {props.name === undefined
-            ? "Get ready for your draft"
-            : `Get ready for ${props.name}'s draft`}
-        </a>
-        {" · open the Board to check your league"}
-      </p>
-    );
-  }
-  const note = list.items.find((item) => item.mark === "note");
+const WEEK = 7 * 86_400_000;
+
+/** In the week before a snake draft on ESPN or Sleeper, the page for someone who will be
+ * away is offered (#2976). Not a thing to tick. */
+export function awayOffered(props: GetReadyProps): boolean {
+  const { setup, ready } = props;
+  const key = leagueKey(setup.source);
+  if (key === null || setup.auction || setup.source.kind === "yahoo") return false;
+  const facts = ready.facts[key];
+  const date = facts?.dateMs ?? null;
+  if (date === null || facts?.drafted === true) return false;
+  const left = date - (props.now ?? Date.now());
+  return left >= 0 && left <= WEEK;
+}
+
+/** What the settings themselves lack, under the tag: a league with no draft ahead, or
+ * settings that were typed. The list before a draft is on the Draft page (LeftToDo.tsx). */
+export function ReadyItems(props: {
+  readonly items: readonly Item[];
+  readonly onFix: (at: Fix) => void;
+}): JSX.Element {
   return (
-    <>
-      <p class="ots-ready-line">
-        <a href="/app/board/">
-          {whose}Get ready:{" "}
-          {list.done ? "all set" : left === 1 ? "1 thing left" : `${left} things left`}
-        </a>
-        {list.date === "" ? "" : ` · ${list.date}`}
-      </p>
-      {note === undefined ? null : <p class="ots-ready-line">{note.text}</p>}
-    </>
+    <ul>
+      {props.items.map((item) => (
+        <Row key={item.text} item={item} onFix={props.onFix} />
+      ))}
+    </ul>
   );
 }

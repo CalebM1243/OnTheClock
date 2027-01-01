@@ -16,5 +16,10 @@
     "line": "How did my season go, in cards?",
     "icon": "award"
   },
-  "description": "Your fantasy football season as a few cards, to swipe through and send."
+  "description": "Your fantasy football season as a few cards, to swipe through and send.",
+  "early": [
+    "{league}/draft-report{user}",
+    "{league}/transactions{user}",
+    "{league}/playoff-odds{user}"
+  ]
 }

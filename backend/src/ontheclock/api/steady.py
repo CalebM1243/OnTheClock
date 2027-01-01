@@ -52,7 +52,8 @@ from ontheclock.usage.features import Feature, counts_as
 from ontheclock.waivers import steady as counting
 from ontheclock.waivers import steady_past
 from ontheclock.waivers.espn_form import league_scoring_of
-from ontheclock.waivers.service import MAX_WEEK, WaiverService
+from ontheclock.waivers.live_form import SEASON_OVER
+from ontheclock.waivers.service import WaiverService
 from ontheclock.waivers.stats import SeasonStats
 from ontheclock.waivers.swap_espn import kept_context
 from ontheclock.waivers.swap_sleeper import SwapReads
@@ -261,8 +262,8 @@ async def _season(
         return None
     if calendar.kind == "off" and not calendar.has_scores:
         return None
-    week = calendar.week if calendar.kind == "regular" else MAX_WEEK
-    if week is None or not 1 <= week <= MAX_WEEK:
+    week = calendar.week if calendar.kind == "regular" else SEASON_OVER
+    if week is None or not 1 <= week <= SEASON_OVER:
         return None
     try:
         rules = league_scoring(steady_past.SCORINGS[scoring])

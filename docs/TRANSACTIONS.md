@@ -45,6 +45,12 @@ League page, tab "Managers" (`transactions/profiles.py`, `clients/src/league/Pro
 
 `clients/src/league/recap-text.ts` turns optional section data into award cards (`buildAwards`),
 and `Recap.tsx` shows them, with copy-as-text only (no public link). Teams are display names.
+Once the season is over the page is `RecapEnd.tsx` (issue #3178): how the person's own season
+ended (`recap-end.ts`), their awards, the league's, then rows to every other page about the
+season, only those the league has. One Share button opens the picture and the text. A page opened
+from there leads back to it: a page under More by what `useOpenTab` remembers, a page of its own
+by `#from-recap` in its address (`site/PageBack.tsx`).
+
 Each input is optional and an award with no data is skipped:
 
 - `transactions`: the existing `TransactionCard` (best/worst trade, best pickup, market, busiest).
@@ -109,3 +115,27 @@ Hindsight lineups were too hard on the team that gives more players in an uneven
 The named winner changes in about 15% of trades; pickups (8,738 one-in-one-out moves) average +0.99 a week instead of +0.85. Managers' real lineups caught about none of the extra points hindsight promises (4,051 uneven trades). An honesty fix, not an edge. Left as they were: `best_lineup_points` (lineup regret and lineup accuracy are hindsight on purpose) and the draft grade. What-if standings use the same rule, including when the roster is cut (only when the trades undone bring that team a player), so with every trade on it is exactly the real score.
 
 Check in this PR (2025 tune part sample, 377 uneven trades up to 3 a side without picks, script in the project files under swarm-1222/trade-honest/card-fix): side giving more, hindsight -1.56, now +0.41 a week. On the larger run of 1,418 uneven 2025 trades: hindsight -1.42 [-1.73, -1.12], now +0.36 [+0.06, +0.66]. The range stays above 0, so a small lean toward the side giving more is left in 2025. The one-time 2026 test (#247) does not read this grade: `backtest/in_season/` uses `trades/backtest.py`, which keeps the hindsight figure for its second number (`grade_move(..., hindsight=True)`).
+
+## Your season in one minute (issue #3049)
+
+The Off-season tab's card splits the difference between your starting points and the
+champion's (second place's when you won) into draft, keepers, players already on the team,
+pickups, trades and lineups (`transactions/season_gap.py`, `league/season-gap.ts`). Each
+week's best legal lineup in hindsight is split by how each player came (as in "How teams
+were built"); "lineups" is the difference in what was left on the bench, so the parts add up
+to the difference in points scored. Regular season, kickers and defenses included; a move
+nothing explains counts as a pickup. There is no card without a draft, in a best ball or
+guillotine league, or before there is a champion.
+
+Each row opens its page (Draft vs reality, Trades and pickups, Left on your bench), and the
+sentence on the schedule opens Luck. The list further down then leaves those pages out and is
+called "Your league" (`looksLeft` in `league/OffSeason.tsx`, #3199); without the card it is whole.
+
+### Goals for next season
+
+Under the card, up to three goals are offered from the parts where you stood in the lower
+half, each with its number (`league/goals.ts`), and kept with the account
+(`/api/v1/goals/{league}`). The draft goal is shown on the Draft page in August, the others
+on This week once the next season has a week played, each with how it stands. A renewed
+ESPN league keeps its number, so they carry over; a renewed Sleeper league's goals are moved
+when you go to it.

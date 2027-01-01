@@ -7,7 +7,7 @@ import { cleanup } from "@testing-library/preact";
 import type { LineupOut, LuckTeamOut, TradeTeamOut } from "../src/core/api.gen";
 import { loadRivalries } from "../src/league/load";
 import { luckSentence, LuckPanel } from "../src/league/Luck";
-import { leftLine } from "../src/league/MatchupCard";
+import { leftLine } from "../src/league/matchup-words";
 import { loadPlayoffOdds } from "../src/league/oddsLoad";
 import { Stale } from "../src/league/Stale";
 import { teamName } from "../src/league/TradePicker";

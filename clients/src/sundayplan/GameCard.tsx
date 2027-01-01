@@ -3,7 +3,7 @@
 import type { ComponentChildren, JSX } from "preact";
 
 import type { NflGameOut } from "../core/api.gen";
-import { Tap } from "../player/Tap";
+import { Tap, type TapPlayer } from "../player/Tap";
 import { ClubLink } from "../site/ClubLink";
 import { NEAR_WORDS, type Drive } from "../league/goal-line";
 import { ClubLogo } from "../teams/ClubLogo";
@@ -74,6 +74,12 @@ function Spot(props: {
   );
 }
 
+/** He is asked about in the league he was seen in. */
+function asked({ player, league }: Man): TapPlayer {
+  const { platform, leagueId, username } = league;
+  return { ...player, at: { platform, leagueId, username: username ?? "" } };
+}
+
 function Men(props: {
   readonly side: Side;
   readonly men: readonly Man[];
@@ -89,8 +95,8 @@ function Men(props: {
       <ul class="osp-men">
         {list.map((man) => (
           <Spot key={man.key} man={man} drive={props.fresh ? driveFor(man, props.game) : undefined}>
-            <PicturesFrom platform={man.platform}>
-              <Tap player={man.player} />
+            <PicturesFrom platform={man.league.platform}>
+              <Tap player={asked(man)} />
             </PicturesFrom>
             <span class="osp-who">
               <Name name={man.player.name} />

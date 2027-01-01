@@ -15,7 +15,9 @@ import type { GameTextOut, StoryAwardEntryOut, WeekStory } from "../core/api.gen
 import { takeAskedWeek } from "./asked-week";
 import type { LeagueFetch, Platform } from "./load";
 import { Loading } from "./Loading";
+import { CopyText } from "./CopyText";
 import { More } from "./More";
+import { Icon } from "../site/Icon";
 import { Problem } from "../site/Problem";
 import { Stale } from "./Stale";
 import { NeedsKey } from "./NeedsKey";
@@ -134,7 +136,7 @@ function StoryBody(props: {
   readonly onOpenTab: StoryProps["onOpenTab"];
 }): JSX.Element {
   const { loaded, onRetry } = props;
-  if (loaded === null) return <Loading>Reading last week's games…</Loading>;
+  if (loaded === null) return <Loading shape="tab">Reading last week's games…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale") return <Stale message={loaded.message} />;
   if (loaded.kind === "none") return <p class="ots-status">{loaded.message}</p>;
@@ -233,13 +235,18 @@ function StoryView({
             )}
             {story.recap.record && <p class="otl-note">{story.recap.record}</p>}
             <div class="otw-copy">
-              <CopyChat story={story} />
+              <CopyText
+                label="Copy for the chat"
+                name="Text for the chat"
+                text={story.recap.chat}
+              />
               {keep && <ShareWeek story={story} {...keep} />}
               <RecapLink {...asked} week={story.week} />
-              <a class="ot-btn" data-wrap="true" href={`/app/leaders/#week-${story.week}`}>
-                The NFL's best of the week
-              </a>
             </div>
+            <a class="otw-nfl" href={`/app/leaders/#week-${story.week}`}>
+              The NFL's best of the week
+              <Icon name="chevron-right" />
+            </a>
           </section>
           <Games story={story} id="otw-games" title="The other games" texts={others} />
           <Games story={story} id="otw-out" title="Teams already out" texts={out} />
@@ -622,25 +629,6 @@ function useCopy(): { said: string; copy: (text: string, what: string) => void }
     );
   };
   return { said, copy };
-}
-
-/** The group chat's version, at hand in the first screen (issue #1710). */
-function CopyChat({ story }: { readonly story: WeekStory }): JSX.Element {
-  const { said, copy } = useCopy();
-  return (
-    <>
-      <button
-        type="button"
-        class="otl-refresh"
-        onClick={() => copy(story.recap.chat, "the group chat version")}
-      >
-        Copy for the chat
-      </button>
-      <span class="otw-copied" role="status">
-        {said}
-      </span>
-    </>
-  );
 }
 
 function Share({ story }: { readonly story: WeekStory }): JSX.Element {

@@ -208,7 +208,7 @@ try {
         page = await open(context, url, answered({ "/lineup": sunday() }), "Lineup");
         await page.locator(".otl-seats .otl-sofar").first().waitFor();
         const rows = await page.evaluate(() =>
-            [...document.querySelectorAll(".otl-seats tbody tr")].map((row) => {
+            [...document.querySelectorAll(".otl-seats tbody tr:not(.otl-group)")].map((row) => {
                 const cell = row.querySelector(".otl-range");
                 const bar = cell?.querySelector(".otl-range-bar") ?? null;
                 const fill = bar && globalThis.getComputedStyle(bar, "::before");

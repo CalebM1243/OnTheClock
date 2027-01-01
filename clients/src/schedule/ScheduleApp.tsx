@@ -84,7 +84,8 @@ function useMine(props: ScheduleAppProps, token: string, setup: LeagueSetup) {
   const asItIs = failed === null || early || failed === ESPN_404;
   const said = early && saysClosed(failed ?? "") ? PLAYERS_LATER : failed;
   const problem = asItIs ? said : `Your players couldn't be read: ${failed}`;
-  return { mine, problem };
+  const reading = platform !== null && loaded === null;
+  return { mine, problem, reading };
 }
 
 function Season(
@@ -97,7 +98,7 @@ function Season(
 ): JSX.Element {
   const [attempt, setAttempt] = useState(0);
   const loaded = useSeason(props, props.token, attempt);
-  const { mine, problem } = useMine(props, props.token, props.setup);
+  const { mine, problem, reading } = useMine(props, props.token, props.setup);
   if (loaded === null) return <Loading shape="card">Reading the schedule…</Loading>;
   if (loaded.kind === "needs-key") {
     return <Locked wrongKey={loaded.wrongKey} onLock={props.onLock} />;
@@ -121,7 +122,13 @@ function Season(
       <h2 class="ons-year">{season} NFL schedule</h2>
       <KeptLine shown={loaded} what="the schedule" onRetry={() => setAttempt((n) => n + 1)} />
       {problem !== null && <Note words={problem} />}
-      <ScheduleView schedule={loaded.value} club={props.club} mine={mine} />
+      <ScheduleView
+        schedule={loaded.value}
+        club={props.club}
+        mine={mine}
+        reading={reading}
+        source={props.setup.source.kind === "espn" ? "espn" : "sleeper"}
+      />
     </>
   );
 }

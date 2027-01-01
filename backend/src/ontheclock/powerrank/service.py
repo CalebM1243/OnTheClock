@@ -117,8 +117,12 @@ class PowerService:
                 for number in range(1, upto + 1)
             ),
         )  # fmt: skip
+        # Sleeper scores some leagues' weeks before start_week and counts none of them.
+        start = obj(league.get("settings")).get("start_week")
+        first = start if isinstance(start, int) else 1
         for number, rows in enumerate(got, start=1):
             if not isinstance(rows, list):
                 raise UnexpectedPayloadError("a week is not a list")
-            matchups[number] = rows
+            if number >= first:
+                matchups[number] = rows
         return weeks_from_sleeper(matchups, users, rosters, _regular_weeks(league))

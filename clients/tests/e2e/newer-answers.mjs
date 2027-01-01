@@ -270,6 +270,47 @@ const MINE = {
     players: [{ name: LONG, position: "RB", team: "NE", leagues: ["Made-up league"] }],
 };
 
+/** Made-up numbers for every round: the widest things a cell holds (#2902 at twice the text). */
+const cell = (position) => ({
+    position,
+    drafted: position === "TE" ? 7 : 65,
+    top12: position === "TE" ? 5 : 30,
+    top24: position === "TE" ? 7 : 52,
+    top36: position === "TE" ? 7 : 56,
+    best: [{ playerId: "1", name: "Made-up Player", team: "KC", year: 2025, place: 1 }],
+    worst: [{ playerId: "2", name: "Other Player", team: null, year: 2024, place: null }],
+});
+const DRAFT_ROUNDS = {
+    teams: 12,
+    years: [2018, 2025],
+    rounds: Array.from({ length: 15 }, (_, i) => ({
+        round: i + 1,
+        cells: ["RB", "WR", "QB", "TE"].map((position) => cell(position)),
+    })),
+};
+
+/** Made-up headlines (#3107), about the players given, `hours` old. */
+export const headline = (n, title, players, hours, now = Date.now()) => ({
+    time: new Date(now - hours * 3_600_000).toISOString(),
+    site: n % 2 ? "si.com" : "yardbarker.com",
+    title,
+    url: `https://${n % 2 ? "www.si.com" : "www.yardbarker.com"}/nfl/made-up-${n}`,
+    players,
+});
+const headlines = () => {
+    const men = ["Christopher Vanderlinden", "Amari Stonebridge", "Bo Kettering"];
+    const list = Array.from({ length: 14 }, (_, n) => {
+        const name = men[n % 3];
+        const title =
+            n % 2
+                ? `${name} out for the season after a knee injury in the fourth quarter on Sunday, the club's head coach says before practice`
+                : `${name} returns to practice`;
+        const him = { playerId: String(n % 9), espnId: n, name, position: "RB", team: "JAX" };
+        return headline(n, title, [him], 1 + n * 2);
+    });
+    return { lastRead: new Date().toISOString(), headlines: list, next: null };
+};
+
 /** By a pattern of the address, what answers it. */
 export const NEWER = [
     [/\/api\/v1\/(.*\/)?streamers\?/, STREAMERS],
@@ -285,6 +326,8 @@ export const NEWER = [
     [/\/api\/v1\/nfl\/playoffs$/, BRACKET],
     [/\/api\/v1\/nfl\/playoffs\/mine/, MINE],
     [/\/api\/v1\/grade$/, { season: "2026" }],
+    [/\/api\/v1\/draft-rounds/, DRAFT_ROUNDS],
+    [/\/api\/v1\/headlines/, headlines()],
 ];
 
 /** The address of "Best possible draft" with a draft picked. */

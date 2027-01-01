@@ -179,7 +179,8 @@ function Invoke-Promote {
     $err = $process.StandardError.ReadToEndAsync()
     if (-not $process.WaitForExit([int]($runMinutes * 60 * 1000))) {
         # The whole tree where .NET can (PowerShell 7); Windows PowerShell 5.1 has only
-        # Kill(), and Python starts no children here.
+        # Kill(): the workers replaying drafts (model_replay.py) then end by themselves,
+        # since the replay stops long before this.
         try { $process.Kill($true) } catch { $process.Kill() }
         [void]$process.WaitForExit(10000)
         $code = 124

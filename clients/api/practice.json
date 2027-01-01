@@ -114,9 +114,31 @@
     ]
    }
   },
+  "/api/v1/practice/filling": {
+   "get": {
+    "description": "How far the early rounds of a draft being started have come.",
+    "operationId": "filling_api_v1_practice_filling_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/FillingOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Filling",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/first-rounds": {
    "delete": {
-    "description": "Stop playing out the caller's first rounds.",
+    "description": "Stop playing out the caller's first rounds, or their ways to start.",
     "operationId": "stop_first_rounds_api_v1_practice_first_rounds_delete",
     "responses": {
      "204": {
@@ -193,6 +215,32 @@
     ]
    }
   },
+  "/api/v1/practice/last-season": {
+   "get": {
+    "description": "The person's ESPN leagues whose newer read has run out, as their last season ended.\nOnly Practice and Scouting ask for them: they are not this season's leagues.",
+    "operationId": "last_season_leagues_api_v1_practice_last_season_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "$ref": "#/components/schemas/EspnPracticeLeague"
+         },
+         "title": "Response Last Season Leagues Api V1 Practice Last Season Get",
+         "type": "array"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Last Season Leagues",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/leagues/{league_id}": {
    "get": {
     "description": "A Sleeper league's teams, to choose which is yours.",
@@ -232,6 +280,207 @@
      }
     },
     "summary": "Practice League",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/monday": {
+   "delete": {
+    "description": "Stop drafting this league, and delete its drafts.",
+    "operationId": "switch_off_api_v1_practice_monday_delete",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "platform",
+      "required": true,
+      "schema": {
+       "enum": [
+        "sleeper",
+        "espn"
+       ],
+       "title": "Platform",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,20}$",
+       "title": "League",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Switch Off",
+    "tags": [
+     "practice"
+    ]
+   },
+   "get": {
+    "description": "The league's newest Monday mock (or ``week``'s), and what changed in it.",
+    "operationId": "monday_mock_api_v1_practice_monday_get",
+    "parameters": [
+     {
+      "in": "query",
+      "name": "platform",
+      "required": true,
+      "schema": {
+       "enum": [
+        "sleeper",
+        "espn"
+       ],
+       "title": "Platform",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,20}$",
+       "title": "League",
+       "type": "string"
+      }
+     },
+     {
+      "in": "query",
+      "name": "week",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "format": "date",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Week"
+      }
+     },
+     {
+      "in": "query",
+      "name": "player",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9]{1,20}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Player"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MondayOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Monday Mock",
+    "tags": [
+     "practice"
+    ]
+   },
+   "put": {
+    "description": "Have this league drafted now, and then every Monday. Another team or spot has this\nweek's draft played again.",
+    "operationId": "switch_on_api_v1_practice_monday_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MondayIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MondayOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Switch On",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/starts": {
+   "post": {
+    "description": "Compare ways to start the settings' draft, in the background and in the line of\n``/first-rounds`` (``DELETE`` there stops it). Ask again for how far it is: the\nanswer is kept for the day.",
+    "operationId": "compare_starts_api_v1_practice_starts_post",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OpeningsOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Compare Starts",
     "tags": [
      "practice"
     ]
@@ -742,6 +991,73 @@
    "title": "BlockOut",
    "type": "object"
   },
+  "ChangedPick": {
+   "additionalProperties": false,
+   "description": "One of the person's picks that is another player now.",
+   "properties": {
+    "because": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Moved"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "now": {
+     "$ref": "#/components/schemas/MondayPick"
+    },
+    "round": {
+     "title": "Round",
+     "type": "integer"
+    },
+    "was": {
+     "$ref": "#/components/schemas/MondayPick"
+    }
+   },
+   "required": [
+    "round",
+    "was",
+    "now"
+   ],
+   "title": "ChangedPick",
+   "type": "object"
+  },
+  "Changes": {
+   "additionalProperties": false,
+   "properties": {
+    "moved": {
+     "items": {
+      "$ref": "#/components/schemas/Moved"
+     },
+     "title": "Moved",
+     "type": "array"
+    },
+    "replayed": {
+     "title": "Replayed",
+     "type": "boolean"
+    },
+    "since": {
+     "format": "date",
+     "title": "Since",
+     "type": "string"
+    },
+    "yours": {
+     "items": {
+      "$ref": "#/components/schemas/ChangedPick"
+     },
+     "title": "Yours",
+     "type": "array"
+    }
+   },
+   "required": [
+    "since",
+    "replayed"
+   ],
+   "title": "Changes",
+   "type": "object"
+  },
   "ClockOut": {
    "additionalProperties": false,
    "properties": {
@@ -855,6 +1171,11 @@
      "title": "Keptteams",
      "type": "array"
     },
+    "lastSeason": {
+     "default": false,
+     "title": "Lastseason",
+     "type": "boolean"
+    },
     "leagueId": {
      "title": "Leagueid",
      "type": "string"
@@ -877,6 +1198,17 @@
       }
      ],
      "title": "Passtd"
+    },
+    "pickSeconds": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pickseconds"
     },
     "readAgeSeconds": {
      "default": 0,
@@ -972,6 +1304,27 @@
     "yourTeam"
    ],
    "title": "EspnPracticeLeague",
+   "type": "object"
+  },
+  "FillingOut": {
+   "additionalProperties": false,
+   "properties": {
+    "round": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Round"
+    }
+   },
+   "required": [
+    "round"
+   ],
+   "title": "FillingOut",
    "type": "object"
   },
   "FirstRoundsOut": {
@@ -1138,6 +1491,624 @@
     "name"
    ],
    "title": "LeaguemateOut",
+   "type": "object"
+  },
+  "MondayDraftOut": {
+   "additionalProperties": false,
+   "properties": {
+    "leftOut": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Leftout",
+     "type": "array"
+    },
+    "me": {
+     "title": "Me",
+     "type": "string"
+    },
+    "order": {
+     "enum": [
+      "set",
+      "last",
+      "chosen",
+      "random"
+     ],
+     "title": "Order",
+     "type": "string"
+    },
+    "picks": {
+     "items": {
+      "$ref": "#/components/schemas/MondayPick"
+     },
+     "title": "Picks",
+     "type": "array"
+    },
+    "playedAt": {
+     "format": "date-time",
+     "title": "Playedat",
+     "type": "string"
+    },
+    "pointsSeason": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pointsseason"
+    },
+    "rounds": {
+     "title": "Rounds",
+     "type": "integer"
+    },
+    "seats": {
+     "items": {
+      "$ref": "#/components/schemas/Seat"
+     },
+     "title": "Seats",
+     "type": "array"
+    },
+    "week": {
+     "format": "date",
+     "title": "Week",
+     "type": "string"
+    }
+   },
+   "required": [
+    "week",
+    "playedAt",
+    "rounds",
+    "order",
+    "pointsSeason",
+    "me",
+    "seats",
+    "picks",
+    "leftOut"
+   ],
+   "title": "MondayDraftOut",
+   "type": "object"
+  },
+  "MondayIn": {
+   "additionalProperties": false,
+   "properties": {
+    "league": {
+     "pattern": "^\\d{1,20}$",
+     "title": "League",
+     "type": "string"
+    },
+    "platform": {
+     "enum": [
+      "sleeper",
+      "espn"
+     ],
+     "title": "Platform",
+     "type": "string"
+    },
+    "slot": {
+     "anyOf": [
+      {
+       "maximum": 20.0,
+       "minimum": 1.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Slot"
+    },
+    "team": {
+     "anyOf": [
+      {
+       "pattern": "^\\d{1,4}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Team"
+    }
+   },
+   "required": [
+    "platform",
+    "league"
+   ],
+   "title": "MondayIn",
+   "type": "object"
+  },
+  "MondayOut": {
+   "additionalProperties": false,
+   "properties": {
+    "changes": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Changes"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "draft": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MondayDraftOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "message": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Message"
+    },
+    "nextPlay": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nextplay"
+    },
+    "player": {
+     "items": {
+      "$ref": "#/components/schemas/PlayerWeek"
+     },
+     "title": "Player",
+     "type": "array"
+    },
+    "state": {
+     "enum": [
+      "off",
+      "waiting",
+      "playing",
+      "ready",
+      "failed",
+      "ended"
+     ],
+     "title": "State",
+     "type": "string"
+    },
+    "weeks": {
+     "items": {
+      "format": "date",
+      "type": "string"
+     },
+     "title": "Weeks",
+     "type": "array"
+    }
+   },
+   "required": [
+    "state"
+   ],
+   "title": "MondayOut",
+   "type": "object"
+  },
+  "MondayPick": {
+   "additionalProperties": false,
+   "properties": {
+    "kept": {
+     "default": false,
+     "title": "Kept",
+     "type": "boolean"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "nflTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nflteam"
+    },
+    "pickNo": {
+     "title": "Pickno",
+     "type": "integer"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "round": {
+     "title": "Round",
+     "type": "integer"
+    },
+    "team": {
+     "title": "Team",
+     "type": "string"
+    }
+   },
+   "required": [
+    "pickNo",
+    "round",
+    "team",
+    "playerId",
+    "name"
+   ],
+   "title": "MondayPick",
+   "type": "object"
+  },
+  "Moved": {
+   "additionalProperties": false,
+   "description": "A player whose place on the list changed since the draft before.",
+   "properties": {
+    "fromPlace": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Fromplace"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "nflTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nflteam"
+    },
+    "nowPick": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nowpick"
+    },
+    "nowTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nowteam"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "toPlace": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Toplace"
+    },
+    "wasPick": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Waspick"
+    },
+    "wasTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Wasteam"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "nflTeam",
+    "fromPlace",
+    "toPlace",
+    "wasPick",
+    "nowPick",
+    "wasTeam",
+    "nowTeam"
+   ],
+   "title": "Moved",
+   "type": "object"
+  },
+  "OpeningOut": {
+   "additionalProperties": false,
+   "properties": {
+    "behind": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Behind"
+    },
+    "opening": {
+     "enum": [
+      "QB",
+      "RB",
+      "WR",
+      "TE",
+      "player"
+     ],
+     "title": "Opening",
+     "type": "string"
+    },
+    "there": {
+     "title": "There",
+     "type": "integer"
+    },
+    "turns": {
+     "items": {
+      "$ref": "#/components/schemas/OpeningTurn"
+     },
+     "title": "Turns",
+     "type": "array"
+    }
+   },
+   "required": [
+    "opening",
+    "there",
+    "behind",
+    "turns"
+   ],
+   "title": "OpeningOut",
+   "type": "object"
+  },
+  "OpeningPlayer": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "nflTeam": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Nflteam"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "times": {
+     "title": "Times",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "playerId",
+    "name",
+    "position",
+    "nflTeam",
+    "times"
+   ],
+   "title": "OpeningPlayer",
+   "type": "object"
+  },
+  "OpeningTurn": {
+   "additionalProperties": false,
+   "properties": {
+    "of": {
+     "title": "Of",
+     "type": "integer"
+    },
+    "pickNo": {
+     "title": "Pickno",
+     "type": "integer"
+    },
+    "players": {
+     "items": {
+      "$ref": "#/components/schemas/OpeningPlayer"
+     },
+     "title": "Players",
+     "type": "array"
+    },
+    "position": {
+     "title": "Position",
+     "type": "string"
+    },
+    "round": {
+     "title": "Round",
+     "type": "integer"
+    },
+    "times": {
+     "title": "Times",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "pickNo",
+    "round",
+    "position",
+    "times",
+    "of",
+    "players"
+   ],
+   "title": "OpeningTurn",
+   "type": "object"
+  },
+  "OpeningsOut": {
+   "additionalProperties": false,
+   "description": "Ways to start a draft from one spot, compared (:mod:`ontheclock.practice.starts`).",
+   "properties": {
+    "done": {
+     "title": "Done",
+     "type": "integer"
+    },
+    "leftOut": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Leftout",
+     "type": "array"
+    },
+    "message": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Message"
+    },
+    "playedAt": {
+     "anyOf": [
+      {
+       "format": "date-time",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playedat"
+    },
+    "starts": {
+     "items": {
+      "$ref": "#/components/schemas/OpeningOut"
+     },
+     "title": "Starts",
+     "type": "array"
+    },
+    "state": {
+     "enum": [
+      "working",
+      "done",
+      "failed"
+     ],
+     "title": "State",
+     "type": "string"
+    },
+    "total": {
+     "title": "Total",
+     "type": "integer"
+    },
+    "tries": {
+     "title": "Tries",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "state",
+    "done",
+    "total",
+    "tries"
+   ],
+   "title": "OpeningsOut",
+   "type": "object"
+  },
+  "PlayerWeek": {
+   "additionalProperties": false,
+   "properties": {
+    "pick": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/MondayPick"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "week": {
+     "format": "date",
+     "title": "Week",
+     "type": "string"
+    }
+   },
+   "required": [
+    "week",
+    "pick"
+   ],
+   "title": "PlayerWeek",
    "type": "object"
   },
   "PracticeKept": {
@@ -1365,6 +2336,12 @@
      "title": "Notes",
      "type": "array"
     },
+    "pickedForYou": {
+     "default": 0,
+     "title": "Pickedforyou",
+     "type": "integer",
+     "x-omitted": true
+    },
     "picksMade": {
      "title": "Picksmade",
      "type": "integer"
@@ -1383,6 +2360,12 @@
     "slot": {
      "title": "Slot",
      "type": "integer"
+    },
+    "startRound": {
+     "default": 1,
+     "title": "Startround",
+     "type": "integer",
+     "x-omitted": true
     },
     "teams": {
      "title": "Teams",
@@ -1455,6 +2438,17 @@
      },
      "title": "Kept",
      "type": "array"
+    },
+    "pickSeconds": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Pickseconds"
     },
     "rounds": {
      "default": 0,
@@ -1557,6 +2551,30 @@
     "position"
    ],
    "title": "RecentPickOut",
+   "type": "object"
+  },
+  "Seat": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "slot": {
+     "title": "Slot",
+     "type": "integer"
+    },
+    "team": {
+     "title": "Team",
+     "type": "string"
+    }
+   },
+   "required": [
+    "team",
+    "slot",
+    "name"
+   ],
+   "title": "Seat",
    "type": "object"
   },
   "TookOut": {

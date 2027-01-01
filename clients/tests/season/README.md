@@ -22,17 +22,17 @@ before it), or a This week page that doesn't say which part of the year it is. T
 every page is in `test-results/season/`, with a picture of each page that was wrong (CI keeps
 them for 7 days when it fails).
 
-| File         | What                                                                       |
-| ------------ | -------------------------------------------------------------------------- |
-| `nfl.ts`     | the made-up football, from a fixed seed: invented players, no real results |
-| `league.ts`  | the league: draft, lineups, claims, trades, standings, playoffs            |
-| `sleeper.ts` | answers as Sleeper (and Google, to sign in)                                |
-| `espn.ts`    | the same league as the extension would send it after reading ESPN          |
-| `before.ts`  | the ESPN league from June to week 1                                        |
-| `server.py`  | the real server with its clock moved by `time-machine`                     |
-| `season.ts`  | the moments and the run                                                    |
-| `pages.ts`   | every page besides the tabs, and when More has no row for it               |
-| `checks.ts`  | what makes a page wrong, and the faults already filed                      |
+| File         | What                                                                          |
+| ------------ | ----------------------------------------------------------------------------- |
+| `nfl.ts`     | the made-up football, from a fixed seed: invented players, no real results    |
+| `league.ts`  | the league: draft, lineups, claims, trades, standings, playoffs               |
+| `sleeper.ts` | answers as Sleeper (and Google, to sign in)                                   |
+| `espn.ts`    | the same league as the extension would send it after reading ESPN             |
+| `before.ts`  | the ESPN league from June to week 1                                           |
+| `server.py`  | the real server with its clock moved by `time-machine`                        |
+| `season.ts`  | the moments and the run                                                       |
+| `pages.ts`   | every page besides the tabs, and when More has no row for it (or is it a tab) |
+| `checks.ts`  | what makes a page wrong, and the faults already filed                         |
 
 ## Add a page
 

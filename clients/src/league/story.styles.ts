@@ -39,6 +39,11 @@ export const STORY_CSS = `${LEAD_CSS}
 .otw-awards .otl-team-words { display: flex; flex-direction: column; }
 .otw-awards .otl-team-name { white-space: normal; overflow-wrap: anywhere; line-height: 1.25; }
 .otw-awards .op-lead { margin: 0; }
+/* Side by side and as wide as the card on a phone; words to copy by hand get a line of their own. */
+@media (max-width: 759.98px) { .otw-lead .otw-copy > .ot-btn { flex: 1 1 auto; } }
+.otw-copy textarea { flex: 1 0 100%; }
+.otw-nfl { display: inline-flex; align-items: center; gap: var(--ot-space-1); min-height: 44px; margin-top: var(--ot-space-2); font-size: var(--ot-text-sm); font-weight: 600; text-decoration: none; }
+.otw-nfl svg { width: 18px; height: 18px; }
 .otw-copied { color: var(--ot-muted); font-size: var(--ot-text-sm); } .otw-copied:empty { display: none; }
 .otw-lead .otw-copy { margin-top: var(--ot-space-4); }
 .otl-more + .otw-copy { margin-top: var(--ot-space-3); }

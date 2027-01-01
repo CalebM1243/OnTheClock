@@ -1,5 +1,6 @@
 {
   "title": "Rankings",
   "text": "This week's players and the rest of the season's, ranked by position in your scoring, with no league needed.",
-  "href": "/app/rankings/"
+  "href": "/app/rankings/",
+  "adds": true
 }

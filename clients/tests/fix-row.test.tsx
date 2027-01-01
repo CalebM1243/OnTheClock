@@ -3,9 +3,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { FreePlayerOut, FreePlayersAnswer, LineupHoleOut } from "../src/core/api.gen";
-import { DROP_LOCKED, FixRow } from "../src/league/fix-row";
+import { FixRow } from "../src/league/fix-row";
 import { forgetFree } from "../src/league/free-load";
 import type { LeagueFetch } from "../src/league/load";
+import { DROP_UNPLAYED } from "../src/league/spot-move";
 import { takeAsked } from "../src/league/still-free";
 
 afterEach(() => {
@@ -106,22 +107,30 @@ describe("a spot to fix in one row", () => {
     expect(screen.queryByText("Free")).toBeNull();
   });
 
-  it("says the drops are locked only beside a named pickup", async () => {
+  it.each([
+    ["on a bye", { onBye: true }, false, "Drop Teo Norwood: he is on a bye."],
+    ["ruled out", { reason: "Out" }, false, "Drop Teo Norwood: he is out."],
+    ["on a bye and locked himself", { onBye: true }, true, DROP_UNPLAYED],
+    ["with no projection only", { reason: "no game or no points projected" }, false, DROP_UNPLAYED],
+  ])("says whom to drop for a player %s (#3074)", async (_, extra, locked, words) => {
+    const hole = { ...BYE, ...extra, player: { ...BYE.player!, locked } };
     render(
       <FixRow
-        hole={BYE}
+        hole={hole}
         goal="win"
         words={NOBODY}
-        locked
         asking={asking(answer([free("Hollis Birch")]))}
       />,
     );
-    expect(await screen.findByText(DROP_LOCKED)).toBeTruthy();
-    cleanup();
-    forgetFree();
-    render(<FixRow hole={BYE} goal="win" words={NOBODY} locked asking={asking(answer([]))} />);
+    expect(await screen.findByText(words)).toBeTruthy();
+  });
+
+  it("names no drop when nobody free still plays", async () => {
+    const { container } = render(
+      <FixRow hole={BYE} goal="win" words={NOBODY} asking={asking(answer([]))} />,
+    );
     await screen.findByText(/Nobody free|No free/i);
-    expect(screen.queryByText(DROP_LOCKED)).toBeNull();
+    expect(said(container)).not.toContain("Drop");
   });
 
   it("opens Waivers from its link", async () => {

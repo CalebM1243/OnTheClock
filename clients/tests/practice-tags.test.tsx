@@ -76,7 +76,7 @@ describe("practice drafts and the prep-board tags", () => {
     for (const message of RECORDED) channels[0]!.onMessage(message as never);
     await screen.findByText("You're on the clock. Best pick: Player 5");
     await waitFor(() => {
-      expect(document.querySelector('.otc-tag[data-tag="target"]')?.textContent).toBe("Target");
+      expect(document.querySelector('.otc-tag[data-tag="target"]')?.textContent).toBe("On my list");
       expect(document.querySelector('.otc-tag[data-tag="avoid"]')?.textContent).toBe("Avoid");
     });
   });

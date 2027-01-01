@@ -1,5 +1,6 @@
 {
   "title": "Your best possible draft",
   "text": "See the best team you could have drafted from your spot, if you had known.",
-  "href": "/app/hindsight/"
+  "href": "/app/hindsight/",
+  "adds": true
 }

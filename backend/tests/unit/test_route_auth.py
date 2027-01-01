@@ -168,6 +168,7 @@ def every_route(app: FastAPI) -> list[tuple[str, BaseRoute]]:
 SAMPLES = (
     "1",
     "0" * 16,
+    "0" * 8,
     "espn-" + "0" * 32,
     "yahoo-" + "0" * 32,
     "practice-" + "0" * 32,

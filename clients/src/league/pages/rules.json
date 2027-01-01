@@ -17,5 +17,7 @@
   "linked": true,
   "on": "not-yahoo",
   "what": "the league's rules",
-  "before": null
+  "before": null,
+  "early": ["{league}/rules"],
+  "related": ["prizes", "/app/scoring/", "/app/corrections/"]
 }

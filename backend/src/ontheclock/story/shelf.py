@@ -91,5 +91,5 @@ def shelves_of(book: StoryBook) -> Shelves:
             leaders.append(Leader(kind, holders, most))
     finished = tuple(book.finished)
     last = max(finished, default=0)
-    missing = tuple(w for w in range(1, last) if w not in book.weeks)
+    missing = tuple(w for w in range(book.first_week, last) if w not in book.weeks)
     return Shelves(finished, missing, tuple(teams), tuple(leaders))

@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import gzip
 import json
+from collections.abc import Callable, Iterator
 from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from ontheclock.adapters.espn.players import SleeperPlayer
@@ -41,6 +44,11 @@ def test_clubbed_and_most_drafted_players_in_pick_order() -> None:
     assert got[1] == ["3", "Cut But Drafted", "RB", None]
 
 
+def test_a_defense_goes_by_its_clubs_whole_name() -> None:
+    found = listed(player("HOU", "HOU D/ST", "HOU", Position.DEF))
+    assert names_of(found, {}) == [["HOU", "Houston Texans", "DEF", "HOU"]]
+
+
 def test_only_the_first_by_pick_count_without_a_club() -> None:
     cut = [player(str(i), f"Free {i}", None) for i in range(BY_PICK + 5)]
     got = names_of(listed(*cut), {p.player_id: float(i) for i, p in enumerate(cut)})
@@ -57,16 +65,26 @@ def test_a_full_league_of_players_stays_small() -> None:
     assert len(gzip.compress(body.encode())) < 40_000
 
 
-def app_with(players: dict[str, SleeperPlayer]) -> TestClient:
-    app = create_app(Settings(environment="test"))
-    client = TestClient(app)
-    client.__enter__()
-    app.state.sleeper_players = SimpleNamespace(positions=lambda: players)
-    app.state.advice = None
-    return client
+type AppWith = Callable[[dict[str, SleeperPlayer]], TestClient]
 
 
-def test_the_route_answers_once_and_then_not_modified() -> None:
+@pytest.fixture
+def app_with() -> Iterator[AppWith]:
+    """Started apps, stopped after the test: one left running asks Sleeper 20 seconds later,
+    in the middle of another file's test."""
+    with contextlib.ExitStack() as started:
+
+        def start(players: dict[str, SleeperPlayer]) -> TestClient:
+            app = create_app(Settings(environment="test"))
+            client = started.enter_context(TestClient(app))
+            app.state.sleeper_players = SimpleNamespace(positions=lambda: players)
+            app.state.advice = None
+            return client
+
+        yield start
+
+
+def test_the_route_answers_once_and_then_not_modified(app_with: AppWith) -> None:
     client = app_with(listed(player("1", "Zed Last", "DET")))
     first = client.get(URL)
     assert first.status_code == 200
@@ -76,7 +94,7 @@ def test_the_route_answers_once_and_then_not_modified() -> None:
     assert again.content == b""
 
 
-def test_no_list_yet_asks_to_try_again() -> None:
+def test_no_list_yet_asks_to_try_again(app_with: AppWith) -> None:
     answer = app_with({}).get(URL)
     assert answer.status_code == 503
     assert answer.headers["Retry-After"] == "60"
@@ -86,7 +104,7 @@ def test_an_unordered_list_is_made_again_soon() -> None:
     assert player_names.UNORDERED_SECONDS < player_names.KEPT_SECONDS
 
 
-def test_the_list_is_ordered_when_the_average_picks_can_be_read() -> None:
+def test_the_list_is_ordered_when_the_average_picks_can_be_read(app_with: AppWith) -> None:
     client = app_with(listed(player("1", "Zed Last", "DET"), player("2", "Amy Second", "KC")))
 
     async def season_inputs() -> SimpleNamespace:

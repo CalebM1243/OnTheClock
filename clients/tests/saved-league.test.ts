@@ -97,6 +97,8 @@ const KEPT = [
   "ontheclock.practice.hand.v1",
   "ontheclock.practice.before-sign-in.v1",
   "ontheclock.theme.v1",
+  // How large the person made the window that keeps on top.
+  "ontheclock.ontop.v1",
   "ontheclock.front.signedin.v1",
   // Whether the account has used the extension: cleared on sign-out, not with a league.
   "ontheclock.front.extension.v1",
@@ -107,6 +109,10 @@ const KEPT = [
 ];
 /** Addresses of the pages opened lately, for Everything (#2223): no league in them. */
 KEPT.push("ontheclock.opened.v1");
+/** The half-made trade, in the tab's own store: cleared on sign-out, ids only (#2975). */
+KEPT.push("ontheclock.league.trade.v1");
+/** A draft of a past year against the computer, in the tab's own store (#3108). */
+KEPT.push("ontheclock.past-year.v1");
 /** How many broken-page reports left this browser today (#1345): a date and a count. */
 KEPT.push("ontheclock.pageErrors.v1");
 
@@ -118,6 +124,10 @@ KEPT.push("ontheclock.turnsignal.v1");
 KEPT.push("ontheclock.add-to-phone.v1");
 /** Which voice the week recap is read in: about the page, not a league (#1106). */
 KEPT.push("ontheclock.recap-voice");
+/** List or side by side on the Board: a view choice (#2954). */
+KEPT.push("ontheclock.board.side.v1");
+// Whether the average picks had moves to show (#3155): about the Board, not a league.
+KEPT.push("ontheclock.board.movers.v1");
 /** Which order the Board page lists players in: a view choice, not a league. */
 KEPT.push("ontheclock.board.order.v1", "ontheclock.board.kind.v1");
 /** How often each set of names was drawn (fingerprints only): signing out doesn't reset it.

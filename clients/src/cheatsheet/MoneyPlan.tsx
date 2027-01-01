@@ -1,22 +1,20 @@
 /**
  * "Your money" on an auction's cheat sheet (#2119): dollars for every spot, a player or two
- * who go for about that, minus and plus, and what is left over. Kept on this phone for each
- * league, and printed with the sheet.
+ * who go for about that (or the person's own for the spot), minus and plus, and what is left
+ * over. It is My plan on the Board, saved on the account, and printed with the sheet.
  */
 import { Fragment, type JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { DraftContext } from "../core/api.gen";
-import type { TextStore } from "../dashboard/remembered";
 import { bareId } from "../core/player-id";
 import { TapName } from "../player/Tap";
+import { leftOver, madePlan, paidFor, playersOn, toSave, type Input } from "../board/plan/money";
+import type { MoneyPlan as Kept } from "../board/plan/use-plan";
 import {
   bump,
   examples,
-  fitPlan,
-  planned,
   pricedOf,
-  seatBought,
   spotsOf,
   startPlan,
   stepOf,
@@ -27,18 +25,8 @@ import {
   type Spot,
   type Start,
 } from "./money-plan";
-import { loadPlan, MONEY_PLAN_KEY, readAll, type Saved } from "./saved-plan";
+import { useSheetMoney } from "./PlanBlock";
 import type { Row } from "./sheet";
-
-export { loadPlan, MONEY_PLAN_KEY };
-
-function savePlan(storage: TextStore | undefined, key: string, plan: Saved): void {
-  try {
-    storage?.setItem(MONEY_PLAN_KEY, JSON.stringify({ ...readAll(storage), [key]: plan }));
-  } catch {
-    // Blocked or full storage: the plan lasts as long as the page.
-  }
-}
 
 export interface PlanInput {
   readonly context: DraftContext;
@@ -48,8 +36,6 @@ export interface PlanInput {
   readonly bought: readonly Bought[];
   /** Spots for defenders, $1 each, already off `money`. */
   readonly defenders: number;
-  readonly planKey: string;
-  readonly storage?: TextStore | undefined;
 }
 
 export interface PlanLine {
@@ -57,6 +43,8 @@ export interface PlanLine {
   readonly dollars: number;
   /** Who goes for about that; for a spot already filled, the player on it. */
   readonly players: readonly Priced[];
+  /** `players` are the person's own for this spot, first choice first. */
+  readonly chosen: boolean;
   readonly yours?: Bought;
 }
 
@@ -67,53 +55,89 @@ export interface Plan {
   readonly left: number;
   readonly step: number;
   readonly defenders: number;
+  /** The account's plan is read, so it may be changed. */
+  readonly ready: boolean;
+  /** What the person should know of the last read or save. */
+  readonly said: string;
   readonly press: (id: string, direction: 1 | -1) => void;
   readonly begin: (start: Start) => void;
 }
 
+/** The person's own players for a spot, priced as on this sheet; one it doesn't list, $1. */
+function chosenFor(saved: Kept | null, id: string, rows: readonly Row[]): readonly Priced[] {
+  return playersOn(saved, id).map((player) => {
+    const row = rows.find((r) => bareId(r.id) === bareId(player.playerId));
+    return {
+      id: player.playerId,
+      name: player.name,
+      position: (player.position ?? null) as Priced["position"],
+      team: player.team ?? null,
+      price: Math.max(1, row?.price ?? 1),
+      value: row?.value ?? 0,
+    };
+  });
+}
+
 /** The plan for this sheet, or null when there is no money to plan with. */
 export function useMoneyPlan(input: PlanInput | null): Plan | null {
-  const [changed, setChanged] = useState<{ key: string; plan: Saved } | null>(null);
+  const account = useSheetMoney();
+  // Without an account to save it on, a change lasts as long as the page.
+  const [own, setOwn] = useState<Kept | null>(null);
   if (input === null) return null;
-  const { money, planKey, storage, defenders } = input;
-  const players = pricedOf(input.rows);
-  const spots = spotsOf(input.context);
-  const { held, open } = seatBought(spots, input.bought);
-  const saved = changed?.key === planKey ? changed.plan : loadPlan(storage, planKey);
-  const dollars =
-    saved === null ? startPlan(open, money, players, "even") : fitPlan(open, saved, money);
-  if (dollars === null || open.length === 0) return null;
-  const keep = (next: Dollars): void => {
-    const plan = { money, dollars: next };
-    savePlan(storage, planKey, plan);
-    setChanged({ key: planKey, plan });
+  const { money, bought, defenders } = input;
+  const at: Input = {
+    spots: spotsOf(input.context),
+    money,
+    bought,
+    players: pricedOf(input.rows),
   };
-  const named = examples(open, dollars, players);
-  const paid = input.bought.reduce((n, p) => n + p.paid, 0);
+  const saved = account === null ? own : account.saved;
+  const made = madePlan(saved, at);
+  if (made === null) return null;
+  const { held, open, dollars } = made;
+  const keep = (next: Dollars): void => {
+    const plan = toSave(saved, at, made, next);
+    if (account === null) setOwn(plan);
+    else void account.save(plan);
+  };
+  const chosen = new Map(open.map((s) => [s.id, chosenFor(saved, s.id, input.rows)]));
+  const mine = new Set([...chosen.values()].flat().map((p) => bareId(p.id)));
+  const named = examples(
+    open.filter((s) => chosen.get(s.id)?.length === 0),
+    dollars,
+    at.players.filter((p) => !mine.has(bareId(p.id))),
+  );
   return {
-    lines: spots.map((spot) => {
-      const mine = held.get(spot.id);
-      return mine === undefined
-        ? { spot, dollars: dollars[spot.id] ?? 1, players: named.get(spot.id) ?? [] }
-        : { spot, dollars: mine.paid, players: [], yours: mine };
+    lines: at.spots.map((spot): PlanLine => {
+      const yours = held.get(spot.id);
+      if (yours !== undefined)
+        return { spot, dollars: yours.paid, players: [], chosen: false, yours };
+      const wanted = chosen.get(spot.id) ?? [];
+      const players = wanted.length > 0 ? wanted : (named.get(spot.id) ?? []);
+      return { spot, dollars: dollars[spot.id] ?? 1, players, chosen: wanted.length > 0 };
     }),
-    budget: money + paid + defenders,
-    left: money - planned(open, dollars),
+    budget: money + paidFor(bought) + defenders,
+    left: leftOver(made, money),
     step: stepOf(money),
     defenders,
+    ready: account?.ready ?? true,
+    said: account?.said ?? "",
     press: (id, direction) => keep(bump(open, dollars, money, id, direction)),
     begin: (start) => {
-      const next = startPlan(open, money, players, start);
+      const next = startPlan(open, money, at.players, start);
       if (next !== null) keep(next);
     },
   };
 }
 
-/** "about $34: Player A, Player B", or who is on a spot already filled. */
+/** "about $34: Player A, Player B", the person's own as "your plan: Player A $34, Player B
+ * $29", or who is on a spot already filled. */
 export function whoWords(line: PlanLine): string {
   if (line.yours !== undefined) return `yours: ${line.yours.name}`;
   const first = line.players[0];
   if (first === undefined) return "";
+  if (line.chosen)
+    return `your plan: ${line.players.map((p) => `${p.name} $${p.price}`).join(", ")}`;
   return `about $${first.price}: ${line.players.map((p) => p.name).join(", ")}`;
 }
 
@@ -146,7 +170,7 @@ function Who({ line }: { readonly line: PlanLine }): JSX.Element | null {
   if (first === undefined) return null;
   return (
     <>
-      about ${first.price}:{" "}
+      {line.chosen ? "your plan" : `about $${first.price}`}:{" "}
       {players.map((p, i) => (
         <Fragment key={p.id}>
           {i > 0 && ", "}
@@ -159,6 +183,7 @@ function Who({ line }: { readonly line: PlanLine }): JSX.Element | null {
               facts: { tiles: [{ name: "Likely price", value: `$${p.price}` }] },
             }}
           />
+          {line.chosen && ` $${p.price}`}
         </Fragment>
       ))}
     </>
@@ -179,7 +204,7 @@ function Line(props: { readonly line: PlanLine; readonly plan: Plan }): JSX.Elem
           <button
             type="button"
             aria-label={`Take $${plan.step} from ${label}`}
-            disabled={line.dollars <= 1}
+            disabled={!plan.ready || line.dollars <= 1}
             onClick={() => plan.press(id, -1)}
           >
             −
@@ -187,7 +212,7 @@ function Line(props: { readonly line: PlanLine; readonly plan: Plan }): JSX.Elem
           <button
             type="button"
             aria-label={`Add $${plan.step} to ${label}`}
-            disabled={plan.left <= 0}
+            disabled={!plan.ready || plan.left <= 0}
             onClick={() => plan.press(id, 1)}
           >
             +
@@ -221,7 +246,12 @@ export function MoneyPlan(props: {
       <div class="cs-money-starts cs-noprint" role="group" aria-label="Start the plan from">
         <span>Start from:</span>
         {STARTS.map(({ start, name }) => (
-          <button key={start} type="button" onClick={() => plan.begin(start)}>
+          <button
+            key={start}
+            type="button"
+            disabled={!plan.ready}
+            onClick={() => plan.begin(start)}
+          >
             {name}
           </button>
         ))}
@@ -236,6 +266,14 @@ export function MoneyPlan(props: {
           </li>
         )}
       </ul>
+      <a class="ot-btn cs-noprint" href="/app/board/#my-plan">
+        Choose players in My plan
+      </a>
+      {plan.said !== "" && (
+        <p role="alert" class="cs-noprint">
+          {plan.said}
+        </p>
+      )}
       <p role="status">
         {leftWords(plan)}
         {plan.left <= 0 && (

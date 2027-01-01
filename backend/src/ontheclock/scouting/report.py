@@ -115,6 +115,8 @@ class ScoutingReport(DomainModel):
     season: int | None = None
     """The season of the league page it was sent from (ESPN only; ``None``: an older
     read)."""
+    last_season: bool = False
+    """Made from last season's copy of the league (ESPN only): the newer read has run out."""
 
 
 @dataclass(frozen=True)

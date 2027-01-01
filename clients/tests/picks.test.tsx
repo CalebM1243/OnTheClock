@@ -89,6 +89,23 @@ describe("the Picks page", () => {
     expect(seen[0]?.url).toBe("https://otc.example/api/v1/picks");
   });
 
+  it("says the season is over once the Super Bowl is", async () => {
+    const over = /The 2027 season is over/;
+    const last = game("KC", "PHI", { winner: "PHI", open: false, state: "over" });
+    const at = (week: number, one: PickGame) =>
+      show(() => ({ status: 200, body: { ...WEEK, week, weeks: [week], games: [one] } }));
+    at(22, last);
+    expect(await screen.findByText(over)).toBeTruthy();
+    cleanup();
+    at(22, game("KC", "PHI"));
+    await screen.findByRole("button", { name: /PHI/ });
+    expect(screen.queryByText(over)).toBeNull();
+    cleanup();
+    at(19, last);
+    await screen.findByRole("button", { name: /PHI/ });
+    expect(screen.queryByText(over)).toBeNull();
+  });
+
   it("sends a pick and a sure game, and asks for another week", async () => {
     const picked: PicksOut = {
       ...WEEK,

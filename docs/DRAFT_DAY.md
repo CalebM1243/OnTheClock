@@ -20,10 +20,10 @@ at 6.2 s from the saved copy of its projections.
    happens to any server. No printer: on your phone, make the sheet, press **Keep on this
    phone**, and on draft day open it once to check; with no signal, open Handcuff and tap
    **Open your cheat sheet**.
-3. Save your notes: on the Prep page, My notes, press **Save my notes to a file** and keep
+3. Save your notes: on the Prep page, My list, press **Save my notes to a file** and keep
    the file (on an iPhone, Save to Files). The tags and notes you typed by hand are the one
    thing on the server that can't be made again if its disk is lost. After a loss, make a new
-   account, open My notes and press **Load notes from a file**.
+   account, open My list and press **Load notes from a file**.
 4. Join a mock draft on ESPN for a few picks, then look at the Get ready list on the
    Board: it says when your computer last read a draft room. If it says
    none was read, run **Check my setup** in the extension and try another mock now, not on
@@ -97,3 +97,19 @@ the old image for only 24 hours on the free plan (72 on Hobby). See "Roll back b
 in [DEPLOY.md](DEPLOY.md#automatic-deploys).
 
 Its first real run on the owner's PC is a step in the July rehearsal (issue #244).
+
+## After the draft: "Did we call it?"
+
+When a followed snake draft ends, the server goes through its picks once more and counts how many
+of the other teams' picks were among our first three names just before they were made, beside the
+next three players by average pick who fit the team (`backend/src/ontheclock/called.py`). The card
+is in the draft's **Report** tab on the website, for the account that followed it.
+
+- It waits while any draft is under way, then takes about 2 seconds of computing for 12 teams and 16
+  rounds (measured 29 December 2026), with half a second of rest after each round.
+- Only picks made since the server began to follow are counted: after a restart in the middle, the
+  card says from which pick on. Your own picks, kept players and picks Sleeper says it made for
+  someone are left out; ESPN doesn't say, so there they count.
+- No card: an auction, a dynasty or practice draft, a draft whose models changed on the way, or one
+  followed without an account.
+- The totals over all drafts are on `/admin/usage`.

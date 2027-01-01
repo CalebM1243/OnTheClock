@@ -137,6 +137,8 @@ class TradeTeamOut(DomainModel):
     label: str
     mine: bool
     record: str
+    points_for: float = Field(default=0.0, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """Points scored so far: what Standings breaks equal records by."""
     players: list[TradePlayerOut]
     """Best expected points first; injured-reserve players last."""
     reserve: list[str]
@@ -301,6 +303,7 @@ def league_out(league: TradeLeague) -> TradeLeagueOut:
                 label=team.label,
                 mine=team.mine,
                 record=team.record,
+                points_for=team.points_for,
                 players=[_player(points, p) for p in ordered],
                 reserve=sorted(away),
                 tendency=league.tendency.get(team.team_id),
@@ -319,41 +322,42 @@ def league_out(league: TradeLeague) -> TradeLeagueOut:
     )
 
 
+def side_out(league: TradeLeague, points: PlayerPoints, s: SideResult) -> TradeSideOut:
+    return TradeSideOut(
+        team_id=s.team_id,
+        label=s.label,
+        gives=[_player(points, p) for p in s.gives],
+        gets=[_player(points, p) for p in s.gets],
+        dropped=[_player(points, p) for p in s.dropped],
+        points_given=round(s.points_given, 1),
+        points_got=round(s.points_got, 1),
+        points_delta=round(shown(s.points_delta), 1),
+        lineup_before=round(s.lineup_before, 1),
+        lineup_after=round(s.lineup_after, 1),
+        lineup_delta=round(shown(s.lineup_delta), 1),
+        value=round(shown(s.value), 1),
+        starts=[
+            StartOut(player=_player(points, t.player_id), before=t.before, after=t.after)
+            for t in sorted(s.starts, key=lambda t: (-abs(t.after - t.before), t.player_id))
+        ],
+        weekly=[
+            WeekOut(
+                week=week,
+                change=round(shown(change), 2),
+                bye=_on_bye(league, week, (*s.gives, *s.gets)),
+            )
+            for week, change in zip(points.weeks, s.weekly, strict=False)
+        ],
+    )
+
+
 def analysis_out(league: TradeLeague, result: TradeResult) -> TradeAnalysisOut:
     points = PlayerPoints(league)
-
-    def side(s: SideResult) -> TradeSideOut:
-        return TradeSideOut(
-            team_id=s.team_id,
-            label=s.label,
-            gives=[_player(points, p) for p in s.gives],
-            gets=[_player(points, p) for p in s.gets],
-            dropped=[_player(points, p) for p in s.dropped],
-            points_given=round(s.points_given, 1),
-            points_got=round(s.points_got, 1),
-            points_delta=round(shown(s.points_delta), 1),
-            lineup_before=round(s.lineup_before, 1),
-            lineup_after=round(s.lineup_after, 1),
-            lineup_delta=round(shown(s.lineup_delta), 1),
-            value=round(shown(s.value), 1),
-            starts=[
-                StartOut(player=_player(points, t.player_id), before=t.before, after=t.after)
-                for t in sorted(s.starts, key=lambda t: (-abs(t.after - t.before), t.player_id))
-            ],
-            weekly=[
-                WeekOut(
-                    week=week,
-                    change=round(shown(change), 2),
-                    bye=_on_bye(league, week, (*s.gives, *s.gets)),
-                )
-                for week, change in zip(points.weeks, s.weekly, strict=False)
-            ],
-        )
 
     return TradeAnalysisOut(
         week=result.week,
         weeks_counted=result.weeks_counted,
-        sides=[side(s) for s in result.sides],
+        sides=[side_out(league, points, s) for s in result.sides],
         confidence=ConfidenceOut(
             favoured=result.favoured.team_id,
             gap=round(shown(result.gap), 1),
@@ -494,6 +498,7 @@ def finished_out(
                 label=team.label,
                 mine=team.mine,
                 record=team.record,
+                points_for=team.points_for,
                 players=[player(p) for p in ordered],
                 reserve=sorted(set(team.reserve)),
             )

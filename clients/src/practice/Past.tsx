@@ -4,6 +4,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { gradeTone } from "../core/grade-tone";
+import { useKept, yesNo } from "../site/keep-choice";
 import { PlayerOpener, Tap } from "../player/Tap";
 import { BoardButton } from "../share/BoardButton";
 import { Position } from "./Position";
@@ -87,7 +88,9 @@ function Row({ draft }: { readonly draft: PastDraft }): JSX.Element {
             </span>
           )}
         </summary>
-        {draft.helped === 0 ? null : <p class="otp-note">{helpedWords(draft.helped)}</p>}
+        {draft.helped + (draft.picked ?? 0) === 0 ? null : (
+          <p class="otp-note">{helpedWords(draft.helped + (draft.picked ?? 0))}</p>
+        )}
         {draft.choices.length === 0 ? null : <p class="otp-note">{agreedWords(draft.choices)}</p>}
         {draft.board === undefined ? null : <BoardButton board={draft.board} />}
         <ol class="otp-past-team">
@@ -192,11 +195,12 @@ export function PastDrafts(props: {
   readonly onClear: () => void;
 }): JSX.Element | null {
   const { past } = props;
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useKept("practice.past.all", yesNo, false);
   const list = useRef<HTMLOListElement>(null);
+  const pressed = useRef(false);
   // "Show all" goes: focus is on the first draft it brought.
   useLayoutEffect(() => {
-    if (all) list.current?.children[FIRST]?.querySelector("summary")?.focus();
+    if (pressed.current) list.current?.children[FIRST]?.querySelector("summary")?.focus();
   }, [all]);
   useHeadingAfter(past.length > 0);
   if (past.length === 0) return null;
@@ -213,7 +217,14 @@ export function PastDrafts(props: {
       </PlayerOpener>
       <Clear count={past.length} onClear={props.onClear}>
         {all || past.length <= FIRST ? null : (
-          <button type="button" key="all" onClick={() => setAll(true)}>
+          <button
+            type="button"
+            key="all"
+            onClick={() => {
+              pressed.current = true;
+              setAll(true);
+            }}
+          >
             Show all {past.length}
           </button>
         )}

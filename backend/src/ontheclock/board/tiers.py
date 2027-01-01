@@ -16,7 +16,7 @@ is a lot at pick 20 and nothing at pick 120. Kickers and defenses get no label.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
@@ -96,6 +96,7 @@ def build_rows(
     limit: int = MAX_ROWS,
     injuries: Mapping[str, str | None] | None = None,
     demote: bool = True,
+    called: Collection[str] = (),
 ) -> list[Row]:
     """The board's rows, best value first. ``players`` are in value order (a
     :class:`~ontheclock.valuation.value.ValueBoard`'s); ``adp`` and ``teams`` are by
@@ -105,9 +106,16 @@ def build_rows(
     :data:`~ontheclock.valuation.value.UNAVAILABLE` is not tiered with the healthy
     players: his rows come last with tier 0 (ranked after every healthy player), and the tiers
     are made from the healthy rows alone. With ``demote`` false the status is only
-    carried for a badge and nobody is moved."""
+    carried for a badge and nobody is moved.
+
+    ``called``: players the person has a call of their own on. The call says how much he
+    will play, so his status moves him nowhere, and he is always listed."""
     injuries = injuries or {}
-    out = {pid for pid, status in injuries.items() if demote and is_unavailable(status)}
+    out = {
+        pid
+        for pid, status in injuries.items()
+        if demote and is_unavailable(status) and pid not in called
+    }
     # Healthy first, then the unavailable, each in value order: the ranks run on without a
     # gap, and an injured star does not take a place among the healthy.
     players = [p for p in players if p.player_id not in out] + [
@@ -118,7 +126,7 @@ def build_rows(
     top = [
         p
         for n, p in enumerate(players)
-        if n < limit or (p.player_id in adp and adp[p.player_id] <= limit)
+        if n < limit or (p.player_id in adp and adp[p.player_id] <= limit) or p.player_id in called
     ]
     rank_of = {p.player_id: n + 1 for n, p in enumerate(players)}
     fit = sum(1 for p in top if p.player_id not in out)

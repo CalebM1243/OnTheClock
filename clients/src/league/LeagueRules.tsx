@@ -8,6 +8,7 @@ import { useEffect, useState } from "preact/hooks";
 import type { LeagueRulesAnswer, RuleGroup } from "../core/api.gen";
 import { Empty } from "../site/Empty";
 import { Problem } from "../site/Problem";
+import { keepDates } from "./season-line";
 import { Loading } from "./Loading";
 import { meta } from "./more-meta";
 import { NoLeague, useChosenLeague } from "./Moves";
@@ -15,6 +16,7 @@ import { NeedsKey } from "./NeedsKey";
 import { leaguePage, siteName } from "./platform-link";
 import type { LeagueFetch, Platform } from "./load";
 import { loadRules, type LoadedRules } from "./rules-load";
+import { SeasonDates } from "./SeasonDates";
 import { Stale } from "./Stale";
 import type { LeagueTab, TabProps } from "./types";
 
@@ -66,8 +68,9 @@ export function RulesView(props: {
   readonly rules: LeagueRulesAnswer;
   readonly platform: Platform;
   readonly leagueId: string;
+  readonly now?: number;
 }): JSX.Element {
-  const { rules, platform, leagueId } = props;
+  const { rules, platform, leagueId, now = Date.now() } = props;
   const href = leaguePage(platform, leagueId);
   if (rules.groups.length === 0) {
     return (
@@ -78,8 +81,9 @@ export function RulesView(props: {
   }
   return (
     <div class="otl-rules">
+      <SeasonDates rules={rules} platform={platform} leagueId={leagueId} now={now} />
       <section class="ots-card">
-        <h2 data-page-heading>{heading(rules)}</h2>
+        <h2 data-page-heading={rules.dates.length === 0 ? true : undefined}>{heading(rules)}</h2>
         {rules.different.length > 0 && (
           <ul class="otl-rules-odd">
             {rules.different.map((line) => (
@@ -109,17 +113,20 @@ interface PageProps {
   readonly token: string;
   readonly platform: Platform;
   readonly leagueId: string;
+  readonly reader: TabProps;
 }
 
 function LeagueRules(props: PageProps): JSX.Element {
-  const { serverUrl, fetch, token, platform, leagueId } = props;
+  const { serverUrl, fetch, token, platform, leagueId, reader } = props;
   const [loaded, setLoaded] = useState<LoadedRules | null>(null);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setLoaded(null);
     void loadRules(fetch, serverUrl, token, platform, leagueId).then((result) => {
-      if (live) setLoaded(result);
+      if (!live) return;
+      setLoaded(result);
+      if (result.kind === "ok") keepDates(reader, leagueId, result.rules.dates);
     });
     return () => {
       live = false;
@@ -136,7 +143,8 @@ function LeagueRules(props: PageProps): JSX.Element {
   if (loaded.kind !== "ok") {
     return <Problem page what="the league's rules" message={loaded.message} onRetry={again} />;
   }
-  return <RulesView rules={loaded.rules} platform={platform} leagueId={leagueId} />;
+  const now = reader.now();
+  return <RulesView rules={loaded.rules} platform={platform} leagueId={leagueId} now={now} />;
 }
 
 function RulesPanel(props: TabProps): JSX.Element {
@@ -151,6 +159,7 @@ function RulesPanel(props: TabProps): JSX.Element {
       token={props.token}
       platform={props.platform}
       leagueId={leagueId}
+      reader={props}
     />
   );
 }

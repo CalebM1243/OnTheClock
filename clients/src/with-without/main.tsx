@@ -1,5 +1,6 @@
 /** The page on playing with and without a teammate: glue between the browser and
  * `WithWithoutApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { STATS_CSS } from "../stats/styles";
@@ -20,7 +21,7 @@ if (host !== null) {
     <WithWithoutApp
       serverUrl={location.origin}
       storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
+      fetch={fetchEarly}
       search={location.search}
       onAddress={(search) => history.replaceState(history.state, "", location.pathname + search)}
     />,

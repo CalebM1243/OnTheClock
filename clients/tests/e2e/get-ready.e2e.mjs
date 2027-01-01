@@ -1,7 +1,7 @@
 // The "Get ready" list on the Prep board, in Chromium at 390 px and 1366 px: from the first
 // visit, through a practice and a printed sheet, to the day before the draft, with the
-// draft spot and then the date moving on ESPN. The list opens from the tag in the league's
-// row, which stays one row high.
+// draft spot and then the date moving on ESPN. The list is on the Draft page; the tag in the
+// Board's league row, which stays one row high, and the old address lead to it.
 //
 //   npm run build:dashboard && node tests/e2e/get-ready.e2e.mjs
 //
@@ -83,6 +83,9 @@ async function visit(browser, base, device, today, store) {
     });
     const page = await context.newPage();
     await page.clock.setFixedTime(new Date(today));
+    await page.route("**/auth/me", (route) =>
+        route.fulfill({ json: { google: false, signedIn: true, email: "me@example.com" } }),
+    );
     await page.route("**/api/v1/**", (route) => {
         const url = route.request().url();
         if (url.includes("/board/notes")) return route.fulfill({ json: [] });
@@ -99,7 +102,7 @@ async function visit(browser, base, device, today, store) {
             }
         }, store);
     }
-    await page.goto(`${base}/board/`, { waitUntil: "load" });
+    await page.goto(`${base}/app/board/`, { waitUntil: "load" });
     await page.locator(".otb-row").first().waitFor({ timeout: WAIT });
     await page.locator(".ots-todo").waitFor({ timeout: WAIT });
     return { context, page };
@@ -111,19 +114,29 @@ const strip = (page) =>
         height: Math.round(e.getBoundingClientRect().height),
         says: e.querySelector(".ots-league-line").textContent,
     }));
-const isOpen = (page) => page.locator(".ots-ready").isVisible();
-
+/** From the Board to the list, by its tag; what the list says, the folded part too. */
+async function toList(page) {
+    await page.locator("a.ots-todo").click();
+    await page.locator(".otd-left h2").first().waitFor({ timeout: WAIT });
+}
+const text = (page) =>
+    page
+        .locator(".otd-left")
+        .first()
+        .evaluate((e) => {
+            for (const fold of e.querySelectorAll("details")) fold.open = true;
+            return e.innerText;
+        });
 const rowTop = (page) =>
     page
         .locator(".otb-row")
         .first()
         .evaluate((e) => Math.round(e.getBoundingClientRect().top));
-const text = (page) => page.locator(".ots-ready").innerText();
 const keep = async (page) =>
     page.evaluate(() => Object.fromEntries(Object.entries(globalThis.localStorage)));
 
 const browser = await chromium.launch({ executablePath: process.env.OTC_CHROMIUM });
-const server = await serve(join(root, "dist/dashboard"));
+const server = await serve(join(root, "dist/dashboard"), "/app");
 const base = `http://127.0.0.1:${server.address().port}`;
 try {
     for (const [name, device] of [
@@ -140,45 +153,38 @@ try {
             `${name}: one row names the league, ${row.height} px high (60 or less)`,
             row,
         );
-        check(!(await isOpen(first.page)), `${name}: the list is closed on the first visit`);
-        await first.page.getByRole("button", { name: "3 to do" }).click();
-        const said = await text(first.page);
         check(
-            /Your draft: Fri, Aug 27, 7:00 PM CDT/.test(said),
-            `${name}: the draft date is shown in this time zone`,
-            said,
+            (await first.page.locator("a.ots-todo").innerText()).trim() === "3 to do",
+            `${name}: the tag counts 3 to do`,
         );
+        await toList(first.page);
+        check(
+            first.page.url().endsWith("/app/#get-ready"),
+            `${name}: the tag leads to the list on the Draft page`,
+            first.page.url(),
+        );
+        const said = await text(first.page);
         check(
             /League read from ESPN today/.test(said) && /pick 5 of 12/.test(said),
             `${name}: the read and the spot are ticked`,
             said,
         );
         check(
-            /No finished practice draft yet from pick 5/.test(said) &&
-                /Cheat sheet not printed yet/.test(said),
-            `${name}: practice and the sheet are to do`,
+            /3 things left to do/.test(said) &&
+                /Practice this draft/.test(said) &&
+                /Print your cheat sheet/.test(said) &&
+                /No ESPN draft room read on your account yet/.test(said),
+            `${name}: practice, the sheet and the draft room are to do`,
             said,
         );
         check(
-            /No ESPN draft room read on your account yet/.test(said),
-            `${name}: no draft room read yet is to do`,
-            said,
-        );
-        check(
-            (await layoutProblems(first.page, ".ots-ready", device.viewport.width)).length === 0,
+            (await layoutProblems(first.page, ".otd-left", device.viewport.width)).length === 0,
             `${name}: nothing wider than the screen`,
-        );
-        const listBottom = await first.page
-            .locator(".ots-ready")
-            .evaluate((e) => Math.round(e.getBoundingClientRect().bottom));
-        // Above the phone's tab bar, with the row for making a list (#2779) in it.
-        check(
-            listBottom <= device.viewport.height * 0.83,
-            `${name}: the list ends at ${listBottom} px, within the first screen`,
         );
         if (process.env.OTC_SHOTS)
             await first.page.screenshot({
                 path: `${process.env.OTC_SHOTS}/first-${device.viewport.width}.png`,
+                fullPage: true,
             });
         const store = await keep(first.page);
         await first.context.close();
@@ -202,17 +208,19 @@ try {
         // The day before, 26 August: everything done, the list is one line.
         state.room = readOn("2027-08-24T15:00:00Z");
         const day = await visit(browser, base, device, "2027-08-26T15:00:00Z", done);
-        await day.page.getByRole("button", { name: /All set/ }).waitFor({ timeout: WAIT });
-        check(!(await isOpen(day.page)), `${name}: the list is closed when all is done`);
+        await day.page.getByRole("link", { name: /All set/ }).waitFor({ timeout: WAIT });
         const folded = await rowTop(day.page);
         if (process.env.OTC_SHOTS)
             await day.page.screenshot({
                 path: `${process.env.OTC_SHOTS}/done-${device.viewport.width}.png`,
             });
-        await day.page.getByRole("button", { name: /All set/ }).click();
+        // The old address answers too.
+        await day.page.goto(`${base}/app/board/#get-ready`, { waitUntil: "load" });
+        await day.page.locator(".otd-left h2").first().waitFor({ timeout: WAIT });
         check(
-            /Cheat sheet printed/.test(await text(day.page)),
-            `${name}: it opens to the whole list`,
+            /all set/.test(await text(day.page)) &&
+                /Cheat sheet printed/.test(await text(day.page)),
+            `${name}: the old address opens the whole list`,
         );
         await day.context.close();
 
@@ -221,7 +229,7 @@ try {
         // ESPN moves the draft spot to 10 and the date by a day: the sheet is out of date.
         state.read = [league({ draftSlot: 10, draftDate: MOVED })];
         const moved = await visit(browser, base, device, "2027-08-26T15:00:00Z", done);
-        await moved.page.getByRole("button", { name: "1 to do" }).click();
+        await toList(moved.page);
         await moved.page
             .getByText(/Changed since you printed your cheat sheet/)
             .waitFor({ timeout: WAIT });
@@ -233,7 +241,9 @@ try {
             after,
         );
         check(
-            await moved.page.getByRole("link", { name: "Print again" }).isVisible(),
+            await moved.page
+                .getByRole("link", { name: /Print your cheat sheet again/ })
+                .isVisible(),
             `${name}: it offers to print again`,
         );
         if (process.env.OTC_SHOTS)
@@ -255,7 +265,7 @@ try {
         await gp.addInitScript((saved) => {
             for (const [k, v] of Object.entries(saved)) globalThis.localStorage.setItem(k, v);
         }, done);
-        await gp.goto(`${base}/board/`, { waitUntil: "load" });
+        await gp.goto(`${base}/app/board/`, { waitUntil: "load" });
         await gp.locator(".otb-row").first().waitFor({ timeout: WAIT });
         await gp.waitForTimeout(300);
         check(
@@ -270,8 +280,10 @@ try {
             ...done,
             "ontheclock.ready.v1": JSON.stringify({ ...ready, facts: {} }),
         });
-        await none.page.locator(".ots-todo").click();
-        check(/No date set on ESPN yet/.test(await text(none.page)), `${name}: no date says so`);
+        check(
+            (await none.page.locator("a.ots-todo").count()) === 1,
+            `${name}: a league with no date keeps its tag`,
+        );
         await none.context.close();
     }
     console.log("e2e: passed");

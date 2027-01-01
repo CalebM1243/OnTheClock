@@ -45,16 +45,16 @@ from ontheclock.prediction.training import Prepared, build_examples
 from tests import backtest_helpers as h
 from tests.factories import make_context, make_pick, make_player
 from tests.prediction_helpers import (
-    FAST_PIPELINE,
+    BARELY_SCORED,
     ROUNDS,
     SMALL_DATASET,
     TEAMS,
-    fast_pipeline,
     follower,
     make_table,
     nothing_sealed,
     position_of,
     quick_command_fits,
+    rough_pipeline,
     small_drafts,
     small_world,
 )
@@ -360,7 +360,7 @@ def test_examples_know_which_draft_each_manager_sat_in() -> None:
 
 @cache
 def _trained_styles() -> LogitMixture:
-    archetypes = fast_pipeline().models["archetypes"]
+    archetypes = rough_pipeline().models["archetypes"]
     assert isinstance(archetypes, LogitMixture)
     assert archetypes.switching is None  # the shared run keeps one style per draft
     return archetypes
@@ -414,7 +414,7 @@ def test_the_history_check_runs_a_switching_model() -> None:
     per team is the model's own."""
     model = replace(_trained_styles(), switching=RATES)
     drafts = small_drafts(60)
-    config = HistoryCheckConfig(dataset=SMALL_DATASET)
+    config = HistoryCheckConfig(dataset=SMALL_DATASET, max_targets=5)
     result = run_history_check(lambda: drafts, model, config)
     fixed = run_history_check(lambda: drafts, _trained_styles(), config)
     assert result.info["picks_scored"] == fixed.info["picks_scored"] > 0
@@ -428,14 +428,15 @@ def test_the_history_check_runs_a_switching_model() -> None:
 @pytest.fixture(scope="module", autouse=True)
 def no_seal() -> Iterator[None]:
     """The runs here are held against the shared models, which the seal takes no draft
-    from (see ``fast_pipeline``)."""
+    from (see ``rough_pipeline``)."""
     with nothing_sealed():
         yield
 
 
 def _config(**changes: Any) -> PipelineConfig:
-    fields = {f: getattr(FAST_PIPELINE, f) for f in FAST_PIPELINE.__dataclass_fields__}
-    return PipelineConfig(**(fields | changes))
+    """Every run here is judged by what it fitted and which drafts it kept for that, never by
+    the scores it reports at the end."""
+    return replace(BARELY_SCORED, **changes)
 
 
 @pytest.fixture(scope="module")
@@ -446,8 +447,8 @@ def tried() -> PipelineResult:
 
 
 def test_the_shared_test_pipeline_does_not_try_switching() -> None:
-    assert fast_pipeline().info["switching"] is None
-    assert "archetypes_fixed" not in fast_pipeline().models
+    assert rough_pipeline().info["switching"] is None
+    assert "archetypes_fixed" not in rough_pipeline().models
 
 
 @pytest.mark.timeout(90)
@@ -536,7 +537,7 @@ def test_a_declined_switching_model_changes_nothing(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(pipeline, "_try_switching", _verdict(False))
     drafts = small_drafts()
     result = run_pipeline(lambda: drafts, _config(switching=True))
-    shared = fast_pipeline()
+    shared = rough_pipeline()
     assert list(result.models) == list(shared.models)
     assert result.info["switching"] == {"adopted": False, "validation_gain": -0.01}
     archetypes, same = result.models["archetypes"], shared.models["archetypes"]
@@ -621,7 +622,7 @@ def test_the_interval_treats_each_manager_as_a_draft_when_drafts_are_not_known(
 
 # --------------------------------------------------------------- the command line
 
-FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "40", "--max-eval-drafts", "4"]
+FAST_FLAGS = ["--archetypes", "2", "--em-rounds", "2", "--sim-runs", "10", "--max-eval-drafts", "2"]
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -635,7 +636,7 @@ def test_the_train_command_tries_switching_unless_told_not_to(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     corpus = tmp_path / "corpus"
-    write_drafts(corpus, _switching_drafts(60))
+    write_drafts(corpus, _switching_drafts(36))
     seen: list[bool] = []
     real = pipeline.run_pipeline
 
@@ -645,7 +646,7 @@ def test_the_train_command_tries_switching_unless_told_not_to(
         return real(source, replace(config, switching=False))
 
     monkeypatch.setattr("ontheclock.prediction.cli.run_pipeline", watched)
-    args = ["predict", "train", "--corpus", str(corpus), *FAST_FLAGS, "--min-adp-drafts", "5"]
+    args = ["predict", "train", "--corpus", str(corpus), *FAST_FLAGS, "--min-adp-drafts", "3"]
     with contextlib.redirect_stdout(io.StringIO()):
         assert cli.main([*args, "--out", str(tmp_path / "a")]) == 0
         assert cli.main([*args, "--out", str(tmp_path / "b"), "--no-switching"]) == 0

@@ -146,8 +146,8 @@ describe("PageHeader", () => {
   });
 
   it("has no row for a single-page section or a footer page, and uses its own title", () => {
-    render(<PageHeader page="dynasty" heading="Dynasty trades" />);
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Dynasty trades");
+    render(<PageHeader page="dynasty" heading="Dynasty values" />);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Dynasty values");
     expect(screen.queryByRole("navigation", { name: /pages$/ })?.getAttribute("aria-label")).toBe(
       "Handcuff pages",
     );

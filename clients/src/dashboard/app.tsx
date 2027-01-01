@@ -21,6 +21,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { DraftContext, Presence, SleeperUserLeague } from "../core/api.gen";
 import { ChannelClient, ESPN_FEED_ID, type ChannelOptions } from "../core/channel";
 import type { Hello } from "../core/messages";
+import { onSightChange, panelInSight } from "../core/panel-window";
 import { sayPresence, type FetchLike } from "../core/presence";
 import { accountWords } from "./front/account-words";
 import { checkServerUrl } from "../core/server-url";
@@ -306,15 +307,19 @@ function PageLinks(props: {
   readonly night: DraftNight;
   readonly practice: string | null;
 }): JSX.Element {
-  // Before a draft and after a season there is no week to speak of (issue #1618).
-  const league = isSeasonOn(Date.now()) ? "Your league this week" : "Your league";
+  // Before a draft and after a season there is no week to speak of (issues #1618, #3006).
+  const week = isSeasonOn(Date.now()) && props.night.stage !== "over";
+  const league = week ? "Your league this week" : "Your league";
   return (
     <>
       <p class="otd-privacy">
         {/* Not once the card above has a button to the League page: "See your week" and a
             row to the same page under it said one thing twice (issue #1534). */}
-        {props.night.stage === "after" ? null : <a href="/app/league/">{league}</a>}
-        <a href="/app/board/">Get ready for a draft</a>
+        {/* Nor before a draft, where the page itself is about that league's (issue #3152). */}
+        {props.night.stage === "after" || props.night.stage === "before" ? null : (
+          <a href="/app/league/">{league}</a>
+        )}
+        {props.night.stage === "before" ? null : <a href="/app/board/">Get ready for a draft</a>}
         {props.practice === null ? null : <a href={props.practice}>Practice a draft</a>}
       </p>
       <RoadLater night={props.night} />
@@ -502,16 +507,25 @@ function whereYahooIsOn(problem: Problem, storage: TextStore): Problem {
   return offered ? YAHOO_PASTED_CHOOSE : problem;
 }
 
-/** "Since you last looked", for somebody with a way in. */
+/** "Since you last looked", for somebody with a way in. Under the draft's card: on draft day
+ * that card's button comes first. */
 function Since(props: {
   readonly of: SetupProps;
   readonly known: boolean;
   readonly signedIn: boolean;
+  readonly onlyNews?: boolean;
 }): JSX.Element | null {
   const { sinceFetch, serverUrl, remembered } = props.of;
   if (!props.known || sinceFetch === undefined) return null;
   const token = props.signedIn ? "" : remembered.token.trim();
-  return <SinceLookedLater serverUrl={serverUrl} token={token} fetch={sinceFetch} />;
+  return (
+    <SinceLookedLater
+      serverUrl={serverUrl}
+      token={token}
+      fetch={sinceFetch}
+      onlyNews={props.onlyNews}
+    />
+  );
 }
 
 function Setup(props: SetupProps): JSX.Element {
@@ -561,12 +575,9 @@ function Setup(props: SetupProps): JSX.Element {
           if (!reading) follow({ draft, token, sent }, props, { setProblem, setReading });
         }}
       >
-        <SetupIntro
-          lost={signedIn && props.leagueId === null && !otherChosen(props.storage)}
-          auction={auction}
-        />
-        <Since of={props} known={known} signedIn={signedIn} />
+        <SetupIntro lost={signedIn && noLeague(props, night)} auction={auction} />
         <Lead
+          since={<Since of={props} known={known} signedIn={signedIn} onlyNews />}
           night={night}
           setup={props}
           espn={espn}
@@ -582,6 +593,7 @@ function Setup(props: SetupProps): JSX.Element {
             Follow the draft
           </button>
         </Lead>
+        {night.stage === "before" ? null : <Since of={props} known={known} signedIn={signedIn} />}
         <PreseasonNow />
         <Place at="foot" away={sleeper}>
           {espn}
@@ -642,6 +654,11 @@ const espnChosen = (storage: TextStore): boolean =>
 /** An ESPN or a Yahoo league is the one chosen: there is no league left to choose. */
 const otherChosen = (storage: TextStore): boolean => espnChosen(storage) || yahooChosen(storage);
 
+/** No league chosen here, and no card about one's draft: a device that never chose a league
+ * can still show the account's own. */
+const noLeague = (props: SetupProps, night: DraftNight): boolean =>
+  night.kind === "form" && props.leagueId === null && !otherChosen(props.storage);
+
 /** The top of the page. With a card about the next or the last draft, the link box folds
  * away under it; without one the link box is the page. */
 function Lead(props: {
@@ -652,6 +669,8 @@ function Lead(props: {
   readonly placed: boolean;
   /** Something in the link box has to be seen. */
   readonly show: boolean;
+  /** "Since you last looked": before a draft it stands above the link box. */
+  readonly since: JSX.Element;
   /** The link box and its button. */
   readonly children: ComponentChildren;
 }): JSX.Element {
@@ -684,6 +703,7 @@ function Lead(props: {
       </Place>
       {night.top}
       {start ? <EspnStart storage={setup.storage} /> : null}
+      {night.stage === "before" ? props.since : null}
       <OtherDraftFold show={props.show} espn={start || night.platform === "espn"}>
         {children}
       </OtherDraftFold>
@@ -796,7 +816,7 @@ function run(client: ClientLike, store: DraftStore): () => void {
   const online = (): void => client.online();
   const offline = (): void => client.offline();
   const shown = (): void => {
-    if (document.visibilityState === "visible") client.online();
+    if (panelInSight()) client.online();
   };
   window.addEventListener("online", online);
   window.addEventListener("offline", offline);
@@ -808,7 +828,7 @@ function run(client: ClientLike, store: DraftStore): () => void {
     client.online();
   };
   network?.addEventListener("change", moved);
-  document.addEventListener("visibilitychange", shown);
+  const unwatch = onSightChange(shown);
   let releaseScreen: (() => void) | null = keepScreenOn();
   const letScreenSleep = (): void => {
     releaseScreen?.();
@@ -823,7 +843,7 @@ function run(client: ClientLike, store: DraftStore): () => void {
     window.removeEventListener("online", online);
     window.removeEventListener("offline", offline);
     network?.removeEventListener("change", moved);
-    document.removeEventListener("visibilitychange", shown);
+    unwatch();
     client.stop();
   };
 }

@@ -15,7 +15,7 @@
 import type { LineupOut } from "../core/api.gen";
 import { POLL_MS } from "./keep-current";
 import type { Platform } from "./load";
-import { stageOf } from "./MatchupCard";
+import { stageOf } from "./matchup-words";
 
 /** Between reads while games that count for this matchup are on. */
 export const LIVE_MS = 30_000;

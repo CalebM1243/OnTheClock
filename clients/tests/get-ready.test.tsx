@@ -1,14 +1,21 @@
 /** The "Get ready" list on the Prep board (issue #998): what is done and what is left. */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import type { JSX } from "preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BoardApp } from "../src/board/BoardApp";
 import { App } from "../src/dashboard/app";
 import { KeepersApp } from "../src/keepers/KeepersApp";
 import { readDraftReadings, type Readings } from "../src/site/draft-reading";
-import { GetReadyLineLater, readyLineSoon } from "../src/site/GetReadyLine";
-import { leftOf, readyFor, ReadyItems, ReadyTag, type GetReadyProps } from "../src/site/GetReady";
+import { savedListSoon, SavedListLater } from "../src/site/SavedListLater";
+import {
+  awayOffered,
+  leftOf,
+  readyFor,
+  ReadyItems,
+  ReadyTag,
+  type GetReadyProps,
+} from "../src/site/GetReady";
 import { LeagueBar } from "../src/site/LeagueBar";
 import { DEFAULT_SETUP, lineupOf, saveSetup, type LeagueSetup } from "../src/site/league-setup";
 import {
@@ -344,12 +351,7 @@ describe("the card", () => {
     return list === null ? null : (
       <>
         <ReadyTag left={leftOf(list.items)} open={false} onToggle={() => fixed.push("tag")} />
-        <ReadyItems
-          platform="espn"
-          date={list.date}
-          items={list.items}
-          onFix={(at) => fixed.push(at)}
-        />
+        <ReadyItems items={list.items} onFix={(at) => fixed.push(at)} />
       </>
     );
   }
@@ -361,7 +363,6 @@ describe("the card", () => {
       "/app/practice/",
     );
     expect(screen.getByRole("link", { name: "Print your cheat sheet" })).toBeTruthy();
-    expect(screen.getByText(/open the ESPN draft room on your computer/)).toBeTruthy();
   });
 
   it("says all set once everything is done, and opens on a press", () => {
@@ -382,7 +383,9 @@ describe("the card", () => {
   it("keeps two leagues apart", () => {
     const other: LeagueSetup = { ...espn, source: { kind: "espn", id: "222" } };
     render(<GetReady setup={other} ready={ready(true)} now={NOW} timeZone={TZ} />);
-    expect(screen.getByText(/No date set on ESPN yet/)).toBeTruthy();
+    expect(readyFor({ setup: other, ready: ready(true), now: NOW })?.date).toBe(
+      "No date set on ESPN yet",
+    );
     expect(screen.getByText(/Cheat sheet not printed yet/)).toBeTruthy();
   });
 
@@ -426,18 +429,62 @@ describe("on the Prep board", () => {
   const app = (store: Memory, fetch: never) =>
     render(<BoardApp serverUrl="https://otc.example" storage={store} fetch={fetch} />);
 
+  const tag = () => screen.findByRole("link", { name: /to do$|All set/ });
+
   it("takes the date from the ESPN read and keeps it for the next visit, even unanswered", async () => {
     const store = new Memory();
     saveSetup(store, { ...espn, slot: 10 });
     // Read just now: an hour ago is "yesterday" in the first hour after midnight.
     app(store, server(500, [practiceRead({ readAgeSeconds: 0 })]));
-    await waitFor(() => expect(screen.getByText(/Your draft: /)).toBeTruthy());
-    expect(screen.getByText(/League read from ESPN today/)).toBeTruthy();
+    expect((await tag()).getAttribute("href")).toBe("/app/#get-ready");
     expect(loadReady(store).facts["espn:111"]?.dateMs).toBeGreaterThan(Date.now());
     cleanup();
     // The next visit with no read at all (the server is out of reach) still has it.
     app(store, server(500, []));
-    expect(screen.getByText(/Your draft: /)).toBeTruthy();
+    expect((await tag()).getAttribute("href")).toBe("/app/#get-ready");
+  });
+
+  it("sends its old address on to the list on the Draft page", async () => {
+    const store = new Memory();
+    saveSetup(store, { ...espn, slot: 10 });
+    const went: string[] = [];
+    const real = window.location;
+    const { href, origin, pathname, search } = real;
+    vi.stubGlobal("location", {
+      href,
+      origin,
+      pathname,
+      search,
+      hash: "#get-ready",
+      replace: (to: string) => went.push(to),
+    });
+    app(store, server(500, [practiceRead()]));
+    await waitFor(() => expect(went).toContain("/app/#get-ready"));
+    vi.unstubAllGlobals();
+  });
+
+  it("opens what the settings lack at that address when there is no list", async () => {
+    const store = new Memory();
+    saveSetup(store, { ...espn, slot: 10, scoringChecked: false });
+    rememberFacts(store, "espn:111", { dateMs: null, readAt: Date.now(), drafted: true });
+    history.replaceState(null, "", "#get-ready");
+    app(store, server(500, []));
+    const button = await screen.findByRole("button", { name: /to do$/ });
+    await waitFor(() => expect(button.getAttribute("aria-expanded")).toBe("true"));
+    history.replaceState(null, "", location.pathname);
+  });
+
+  it("opens the form at the field its address names", async () => {
+    const store = new Memory();
+    saveSetup(store, { ...espn, slot: 10 });
+    history.replaceState(null, "", "#set-slot");
+    app(store, server(500, []));
+    await waitFor(() =>
+      expect(document.activeElement?.closest("[data-field]")?.getAttribute("data-field")).toBe(
+        "slot",
+      ),
+    );
+    history.replaceState(null, "", location.pathname);
   });
 
   it("shows nothing for a league that was only typed", async () => {
@@ -471,7 +518,6 @@ describe("on the Prep board", () => {
     store.setItem("ontheclock.keepers.sleeperUser.v1", "someone");
     app(store, fetch);
     await waitFor(() => expect(loadReady(store).facts["sleeper:55"]?.dateMs).toBe(fill));
-    expect(screen.getByText(/League read from Sleeper today/)).toBeTruthy();
   });
 });
 
@@ -506,7 +552,11 @@ describe("on the other pages", () => {
     expect(loadReady(store).facts["espn:111"]?.drafted).toBe(false);
   });
 
-  it("says how much is left on the Draft page, linking to the list", async () => {
+  const signedOut = () => Promise.resolve({ google: false, signedIn: false, email: null });
+  const draftPage = (store: Memory) =>
+    render(<App serverUrl="https://draft.example" storage={store} loadAccount={signedOut} />);
+
+  it("shows the list itself on a Draft page with no draft card", async () => {
     const store = new Memory();
     saveSetup(store, espn);
     rememberFacts(store, "espn:111", {
@@ -514,31 +564,20 @@ describe("on the other pages", () => {
       readAt: Date.now(),
       drafted: false,
     });
-    render(
-      <App
-        serverUrl="https://draft.example"
-        storage={store}
-        loadAccount={() => Promise.resolve({ google: false, signedIn: false, email: null })}
-      />,
-    );
-    const link = await screen.findByRole("link", { name: /Get ready: 2 things left/ });
-    expect(link.getAttribute("href")).toBe("/app/board/");
+    draftPage(store);
+    await screen.findByRole("heading", { name: "2 things left to do" });
+    expect(screen.getByRole("link", { name: "Print your cheat sheet" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "The whole list" })).toBeNull();
   });
 
-  it("on the Draft page, a Sleeper league never read says so, with no date or count; the ESPN note goes under the link box", async () => {
+  it("counts nothing for a Sleeper league never read, and leads to reading it", async () => {
     const store = new Memory();
     saveSetup(store, { ...espn, source: { kind: "sleeper", id: "9" }, platform: "sleeper" });
-    render(
-      <App
-        serverUrl="https://draft.example"
-        storage={store}
-        loadAccount={() => Promise.resolve({ google: false, signedIn: false, email: null })}
-      />,
-    );
-    const link = await screen.findByRole("link", { name: "Get ready for your draft" });
-    expect(link.getAttribute("href")).toBe("/app/board/");
+    draftPage(store);
+    await screen.findByRole("heading", { name: "Before draft night" });
     expect(screen.queryByText(/No date set/)).toBeNull();
-    expect(screen.queryByText(/things left/)).toBeNull();
+    const fill = screen.getByRole("link", { name: /Read your league again/ });
+    expect(fill.getAttribute("href")).toBe("/app/board/#set-fill");
   });
 
   it("on the Draft page, an ESPN league that was read no longer gets the install link", async () => {
@@ -560,7 +599,7 @@ describe("on the other pages", () => {
   });
 
   it("leaves the Draft page as it was with no league chosen, or once it has drafted", async () => {
-    const later = () => new Promise((resolve) => setTimeout(resolve, 60)); // the line loads after the page
+    const later = () => new Promise((resolve) => setTimeout(resolve, 60)); // the list loads after the page
     const typed = new Memory();
     const { unmount } = render(
       <App
@@ -570,7 +609,7 @@ describe("on the other pages", () => {
       />,
     );
     await later();
-    expect(screen.queryByText(/Get ready:/)).toBeNull();
+    expect(document.querySelector(".otd-left")).toBeNull();
     unmount();
     const done = new Memory();
     saveSetup(done, espn);
@@ -583,7 +622,7 @@ describe("on the other pages", () => {
       />,
     );
     await later();
-    expect(screen.queryByText(/Get ready:/)).toBeNull();
+    expect(document.querySelector(".otd-left")).toBeNull();
   });
 });
 describe("proof that a draft room was read (#1358)", () => {
@@ -671,35 +710,31 @@ describe("proof that a draft room was read (#1358)", () => {
     expect(await readDraftReadings(down, "", "")).toBeUndefined();
   });
 
-  it("shows on the Draft page's line once the server has answered", async () => {
+  const counted = () => screen.findByRole("heading", { name: /things? left to do/ });
+
+  it("counts on the Draft page once the server has answered", async () => {
     const store = new Memory();
     saveSetup(store, espn);
     rememberFacts(store, "espn:111", facts({ dateMs: Date.now() + 8 * DAY, readAt: Date.now() }));
-    const line = (read?: () => Promise<Readings | undefined>) =>
-      render(<GetReadyLineLater storage={store} load={read} token="key" />);
-    line();
-    const without = (await screen.findByText(/Get ready:/)).textContent ?? "";
+    const list = (read?: () => Promise<Readings | undefined>) =>
+      render(<SavedListLater storage={store} read={read} />);
+    list();
+    const without = Number.parseInt((await counted()).textContent ?? "", 10);
     cleanup();
-    line(() => Promise.resolve({ espn: null, sleeper: null }));
-    const asked = (await screen.findByText(/Get ready:/)).textContent ?? "";
-    expect(Number(/(\d+) things/.exec(asked)?.[1])).toBe(
-      Number(/(\d+) things/.exec(without)?.[1]) + 1,
+    list(() => Promise.resolve({ espn: null, sleeper: null }));
+    await waitFor(() =>
+      expect(screen.getByRole("heading").textContent).toBe(`${without + 1} things left to do`),
     );
   });
 
-  it("doesn't wait for the server, and is there at once when its code was fetched before", async () => {
+  it("is there at once when its code was fetched before", async () => {
     const store = new Memory();
     saveSetup(store, espn);
     rememberFacts(store, "espn:111", facts({ dateMs: Date.now() + 8 * DAY, readAt: Date.now() }));
-    const never = () => new Promise<Readings | undefined>(() => undefined);
-    const line = () => render(<GetReadyLineLater storage={store} load={never} token="key" />);
-    line();
-    await screen.findByText(/Get ready:/);
-    cleanup();
-    readyLineSoon();
+    savedListSoon();
     await new Promise((done) => setTimeout(done, 20));
-    line();
-    expect(screen.getByText(/Get ready:/)).toBeTruthy();
+    render(<SavedListLater storage={store} />);
+    expect(screen.getByRole("heading", { name: /left to do/ })).toBeTruthy();
   });
 });
 
@@ -731,5 +766,20 @@ describe("the league bar names a Sleeper league (#1198)", () => {
     expect(shown({ leagueId: "1190000", username: "me" })).toContain("Sleeper league");
     cleanup();
     expect(shown({ leagueId: "2", username: "me", name: "Other" })).toContain("Sleeper league");
+  });
+});
+
+describe("the line for someone who can't make the draft (#2976)", () => {
+  const offered = (now: number, over: Partial<LeagueSetup> = {}) => {
+    const setup = { ...espn, ...over };
+    const ready = { facts: { "espn:111": facts() }, shapes: {}, printed: {}, practiced: {} };
+    return awayOffered({ setup, ready: ready as unknown as ReturnType<typeof loadReady>, now });
+  };
+
+  it("shows in the week before a snake draft only", () => {
+    expect(offered(DRAFT - 8 * DAY)).toBe(false);
+    expect(offered(DRAFT - 6 * DAY)).toBe(true);
+    expect(offered(DRAFT + DAY)).toBe(false);
+    expect(offered(DRAFT - DAY, { auction: true })).toBe(false);
   });
 });

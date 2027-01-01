@@ -12,8 +12,8 @@ export const FOUR = [
 ] as const;
 
 /** Whether the window has room for them, following it as it is resized. */
-export function useWide(): boolean {
-  const query = typeof matchMedia === "function" ? matchMedia(WIDE) : null;
+export function useWide(from: string = WIDE): boolean {
+  const query = typeof matchMedia === "function" ? matchMedia(from) : null;
   const [wide, setWide] = useState(query?.matches === true);
   useEffect(() => {
     if (query === null) return;

@@ -7,6 +7,7 @@ import { Empty } from "../site/Empty";
 import { part } from "../site/later";
 import { ClosedFind } from "./ClosedFind";
 import type { ClosedTabId } from "./closed-rows";
+import { stillTrades } from "./kind";
 import { toKickoff } from "./kickoff";
 import { Loading } from "./Loading";
 import { OFF_SEASON, SEASON_OVER, useOffSeason } from "./off-season";
@@ -33,7 +34,18 @@ type Props = TabProps & {
   readonly leagueId?: string | null;
 };
 
-function Words({ message, tab, now }: Props): JSX.Element {
+/** A dynasty league trades on: its players are kept, whatever the season says. */
+const tradesOn = (props: Props): boolean => props.tab === "trade" && stillTrades(props);
+
+function Words(props: Props): JSX.Element {
+  const { message, tab, now } = props;
+  if (tradesOn(props)) {
+    return (
+      <>
+        Your dynasty league can still trade. Check an offer with values that look past this season.
+      </>
+    );
+  }
   const opens = isTab(tab) ? OPENS[tab] : "This page opens";
   return (
     <>
@@ -55,6 +67,11 @@ function Lead(props: Props & { readonly tab: ClosedTabId }): JSX.Element {
         <p class="otl-off-text">
           <Words {...props} />
         </p>
+        {tradesOn(props) && (
+          <a class="ot-btn" data-kind="primary" href="/app/dynasty/#trade">
+            Check a trade
+          </a>
+        )}
         {it.here === null ? it.wait : <it.here.ClosedRows {...props} leagueId={leagueId} />}
         {onOpenTab !== undefined && (
           <button type="button" class="ot-btn" onClick={() => onOpenTab("week")}>

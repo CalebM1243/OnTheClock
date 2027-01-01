@@ -17,5 +17,6 @@
     "group": "After the season",
     "line": "Who beat their draft pick?"
   },
-  "description": "Fantasy football steals and busts: who gave more or less than his usual pick this season."
+  "description": "Fantasy football steals and busts: who gave more or less than his usual pick this season.",
+  "early": ["/api/v1/season-values?scoring=ppr&teams=10"]
 }

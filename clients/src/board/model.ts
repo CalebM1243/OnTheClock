@@ -91,6 +91,8 @@ export function listedOut(player: BoardPlayer): boolean {
 
 export function injuryText(player: BoardPlayer): string {
   const status = player.injury ?? "injured";
+  if (player.call !== undefined)
+    return `${player.name} is listed ${status}: in the tiers by your own call.`;
   return isUnavailable(player)
     ? `${player.name} is listed ${status}: not in the tiers, whatever his projection says.`
     : `${player.name} was listed ${status} last season: still ranked, check his status.`;
@@ -113,9 +115,14 @@ export const listIsNewer = (board: BoardOut): boolean =>
 export const isBargain = (player: BoardPlayer): boolean =>
   player.label === "sleeper" && player.value > 0;
 
-/** Players the room takes much later (sleepers) or earlier (overvalued) than the model
- * would; the biggest gap first. */
-export function gaps(players: readonly BoardPlayer[], limit = 25): Gaps {
+/** Taken before we would, and inside a draft of `picks` picks: one the room takes after the
+ * last pick costs nobody anything. */
+export const isOverpriced = (player: BoardPlayer, picks: number): boolean =>
+  player.label === "overvalued" && player.adp !== null && player.adp <= picks;
+
+/** Players the room takes much later than the model would (sleepers, the biggest gap first),
+ * and earlier (overvalued, the earliest usual pick first). `picks`: how many the draft has. */
+export function gaps(players: readonly BoardPlayer[], picks = Infinity, limit = 25): Gaps {
   const gap = (p: BoardPlayer): number => p.adpGap ?? 0;
   return {
     sleepers: players
@@ -123,8 +130,8 @@ export function gaps(players: readonly BoardPlayer[], limit = 25): Gaps {
       .sort((a, b) => gap(b) - gap(a))
       .slice(0, limit),
     overvalued: players
-      .filter((p) => p.label === "overvalued")
-      .sort((a, b) => gap(a) - gap(b))
+      .filter((p) => isOverpriced(p, picks))
+      .sort((a, b) => (a.adp ?? 0) - (b.adp ?? 0))
       .slice(0, limit),
   };
 }
@@ -196,7 +203,7 @@ export const TAGS = ["target", "avoid", "sleeper", "watch"] as const;
 export type Tag = (typeof TAGS)[number];
 
 export const TAG_LABEL: Readonly<Record<Tag, string>> = {
-  target: "Target",
+  target: "On my list",
   avoid: "Avoid",
   sleeper: "My bargain",
   watch: "Watch",
@@ -224,12 +231,13 @@ export function hurtTargets(
   return { targets: targets.length, out };
 }
 
-/** "1 of your 6 targets is out: A (IR).", or "" when none is. */
+/** "1 of the 6 players on your list is out: A (IR).", or "" when none is. */
 export function hurtTargetsText(hurt: HurtTargets): string {
   if (hurt.out.length === 0) return "";
   const n = hurt.out.length;
   const names = hurt.out.map((p) => `${p.name}${p.injury ? ` (${p.injury})` : ""}`).join(", ");
-  return `${n} of your ${hurt.targets} target${hurt.targets === 1 ? "" : "s"} ${n === 1 ? "is" : "are"} out: ${names}.`;
+  const listed = hurt.targets === 1 ? "player" : "players";
+  return `${n} of the ${hurt.targets} ${listed} on your list ${n === 1 ? "is" : "are"} out: ${names}.`;
 }
 
 /** His place by value among those who play his position. */

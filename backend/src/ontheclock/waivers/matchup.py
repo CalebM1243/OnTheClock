@@ -116,6 +116,7 @@ class Game:
     """Where it is played; ``None`` where the schedule file didn't say."""
     postponed: bool = False
     """Called off for now: ``kickoff`` is the time it did not start at."""
+    opponent: str | None = None
 
 
 @dataclass(frozen=True)
@@ -192,9 +193,9 @@ def parse_week(rows: Iterable[Mapping[str, str]], season: int, week: int) -> dic
         spread, total = _number(row.get("spread_line")), _number(row.get("total_line"))
         venue = _venue(row)
         off = row.get("postponed") == "1"
-        games[home] = Game(spread, total, True, kickoff, venue, off)
+        games[home] = Game(spread, total, True, kickoff, venue, off, away)
         away_spread = None if spread is None else -spread
-        games[away] = Game(away_spread, total, False, kickoff, venue, off)
+        games[away] = Game(away_spread, total, False, kickoff, venue, off, home)
         count += 1
     return games if count >= MIN_GAMES else {}
 
@@ -788,8 +789,8 @@ class GameLines:
         games: dict[str, Game] = {}
         for (away, home), kickoff in found.items():
             off = (away, home) in getattr(found, "postponed", ())
-            games[away] = Game(None, None, False, kickoff, postponed=off)
-            games[home] = Game(None, None, True, kickoff, postponed=off)
+            games[away] = Game(None, None, False, kickoff, postponed=off, opponent=home)
+            games[home] = Game(None, None, True, kickoff, postponed=off, opponent=away)
         return WeekLines(games, self._clock())
 
     async def _sleeper_slate(self) -> Slate | None:

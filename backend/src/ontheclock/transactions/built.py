@@ -117,6 +117,7 @@ def built_of(
     dynasty: bool,
     names: Mapping[str, str],
     about: Callable[[str], tuple[str | None, str | None]],
+    first_week: int = 1,
 ) -> BuiltCard | None:
     """The season's starting points by source. ``last_week``: the last one that counts.
     ``about``: a player's position and NFL team.
@@ -147,7 +148,7 @@ def built_of(
         )
         for team, rows in sorted(scored.items())
     )
-    missing = tuple(w for w in range(1, weeks[-1]) if w not in weeks)
+    missing = tuple(w for w in range(first_week, weeks[-1]) if w not in weeks)
     return BuiltCard(teams, weeks, missing)
 
 

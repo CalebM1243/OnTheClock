@@ -4,11 +4,10 @@ import { h } from "preact";
 import type { IconName } from "../site/Icon";
 import { LIST } from "../site/league-list-rows";
 import type { ListRow } from "../site/league-row-lists.mjs";
-import { lineupTab, tradeTab, waiversTab } from "./later-tabs";
+import { lineupTab, thisWeekTab, tradeTab, waiversTab } from "./later-tabs";
 import { meta, type MoreId } from "./more-meta";
 import { MorePage } from "./more-loader";
 import { SOME_MOVES, type NoMoves, type Play } from "./play";
-import { thisWeekTab } from "./ThisWeek";
 import type { LeagueTab } from "./types";
 
 /** A page under More: its code is loaded when it is first opened (more-pages.ts). */

@@ -44,7 +44,7 @@ The backtest's rules, unchanged:
 - `GET /api/v1/rewind`: the seasons whose draft-position pack is on the server, oldest
   first; `[]` when none are. The season's projections and stats are read by its first
   rewind.
-  With none, the page says "No past season is ready to replay yet", asks for nothing,
+  With none, the page says "Replays aren't ready yet", asks for nothing,
   and the How it did pages leave "Your past draft" out of their row of links. A slow or
   failed answer keeps the link.
 - `GET /api/v1/rewind/sleeper/drafts?user=NAME`: your finished Sleeper drafts of 2025

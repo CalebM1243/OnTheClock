@@ -1,6 +1,7 @@
 /** The cheat sheet as one finished page, kept on the phone for a draft with no signal
  * (#1985): no script, no picture, no outside address, its own short styles for a dark and a
  * light screen. Pure: the sheet on the screen goes in, HTML comes out, every name escaped. */
+import { bothPoints } from "../calls/calls";
 import { entryFacts, unknownWords, type Listed } from "./my-list";
 import { priceText, type PositionTiers, type Row, type Window } from "./sheet";
 
@@ -41,7 +42,7 @@ const paragraphs = (lines: readonly string[]): string =>
   lines.map((line) => `<p>${escaped(line)}</p>`).join("");
 
 const MARKS = {
-  target: '<b aria-label="target">★</b> ',
+  target: '<b aria-label="on my list">★</b> ',
   avoid: '<b aria-label="avoid">✕</b> ',
 } as const;
 
@@ -51,12 +52,17 @@ function player(row: Row, sheet: KeptSheet, position = false): string {
   const injury = row.injury === undefined || row.injury === null ? "" : ` (${row.injury})`;
   const price =
     sheet.auction && row.price !== null ? ` <em>${priceText(row.price, row.bidUpTo)}</em>` : "";
+  const call =
+    row.call === undefined
+      ? ""
+      : ` <small><b aria-label="your own call">◆</b> ${bothPoints(row)}</small>`;
   return (
     (mark === undefined ? "" : MARKS[mark]) +
     escaped(row.name) +
     (about.length === 0 && injury === ""
       ? ""
       : ` <small>${escaped(about.join(" ") + injury)}</small>`) +
+    call +
     price
   );
 }

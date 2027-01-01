@@ -1,4 +1,5 @@
 /** The playing time page: glue between the browser and `RolesApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { STATS_CSS } from "../stats/styles";
@@ -17,11 +18,7 @@ if (host !== null) {
     DASHBOARD_CSS + STATS_CSS + LEAGUE_CSS + PLAYER_PIC_CSS + ROLES_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
-    <RolesApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <RolesApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

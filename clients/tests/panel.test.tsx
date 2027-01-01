@@ -308,7 +308,7 @@ describe("Panel", () => {
     show(auctionState());
     const budget = screen.getByLabelText("Your budget");
     expect(within(budget).getByText("$100")).toBeTruthy();
-    expect(within(budget).getByText("most anyone else can bid")).toBeTruthy();
+    expect(budget.textContent).toMatch(/Anyone else can bid up to \$\d+\./);
     const table = screen.getByRole("table", { name: "Worth to you" });
     expect(within(table).getAllByRole("row")).toHaveLength(4); // a heading and three players
     const first = within(table).getAllByRole("row")[1]!;
@@ -327,7 +327,7 @@ describe("Panel", () => {
       "$30", // worth
     ]);
     fireEvent.click(screen.getByRole("tab", { name: "Opponents" }));
-    expect(screen.getAllByText("$140 left · bids up to $128").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("bids up to $128").length).toBeGreaterThan(0);
   });
 
   it("says what the room usually pays for a player when the server gave a range", () => {
@@ -337,8 +337,17 @@ describe("Panel", () => {
     expect(screen.getByText("KC · likely a bargain · usually $31–77")).toBeTruthy();
   });
 
+  it("never calls the others short of money while one of them can outbid the person", () => {
+    show(auctionState({ nominate: [], maxBid: 2, othersMaxBid: 73 }));
+    const nominate = screen.getByLabelText("Players to nominate");
+    expect(nominate.textContent).not.toContain("short of money");
+    expect(nominate.textContent).toContain(
+      "Nobody left should cost the others much, so put up the player you want most.",
+    );
+  });
+
   it("with nothing to drain, suggests the players worth most to put up and buy", () => {
-    show(auctionState({ nominate: [] }));
+    show(auctionState({ nominate: [], othersMaxBid: 40 }));
     const nominate = screen.getByLabelText("Players to nominate");
     expect(within(nominate).getByText(/^The others are short of money/)).toBeTruthy();
     expect(
@@ -362,7 +371,7 @@ describe("Panel", () => {
     const card = screen.getByLabelText("On the block");
     expect(card.getAttribute("data-verdict")).toBe("bid");
     expect(within(card).getByText("Player a1")).toBeTruthy();
-    expect(card.textContent).toContain("KC · High bid $10 by ");
+    expect(card.textContent).toContain("KC$10 high bid by ");
     expect(within(card).getByText("Bid up to $60")).toBeTruthy();
     expect(within(card).getByText("Worth $60 to you · likely to go for $48")).toBeTruthy();
     const left = within(card).getByLabelText("About 8 seconds left");

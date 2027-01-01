@@ -59,6 +59,8 @@ from ontheclock.waivers.shown import shown_stats
 from ontheclock.waivers.stats import SeasonStats
 
 MAX_WEEK = 18
+SEASON_OVER = MAX_WEEK + 1
+"""The week to ask for once the regular season is over: weeks 1 to 18 are behind it."""
 LATEST_TTL_SECONDS = 6 * 3600.0
 """The latest week played is read again after this long: stat corrections come in
 the days after the games. Earlier weeks are final and never read again."""
@@ -238,6 +240,19 @@ def live_form(
     return form_outlook(week, stats, players, this_week, sleeper_weight)
 
 
+def week_to_read(state: Mapping[str, object]) -> int | None:
+    """The week whose earlier weeks are this season's games so far, from Sleeper's
+    calendar; after the regular season, :data:`SEASON_OVER`. ``None`` when there is
+    nothing to read: before the season, or once the calendar names the next one."""
+    kind = state.get("season_type")
+    if kind == "pre" or (kind == "off" and state.get("season_has_scores") is False):
+        return None
+    if kind != "regular":
+        return SEASON_OVER
+    week = state.get("week")
+    return week if isinstance(week, int) and 1 <= week <= MAX_WEEK else None
+
+
 def form_stats(
     week: int,
     weekly: Sequence[Sequence[SleeperStatRow]],
@@ -245,8 +260,9 @@ def form_stats(
     scoring: ScoringSettings,
 ) -> SeasonStats:
     """What :func:`live_form` reads of the season when deciding ``week``. It depends on
-    the league only through ``scoring``, so it can be kept between asks."""
-    if not 1 <= week <= MAX_WEEK:
+    the league only through ``scoring``, so it can be kept between asks. The week after
+    the last (:data:`SEASON_OVER`) reads every week."""
+    if not 1 <= week <= SEASON_OVER:
         raise ValueError(f"not a regular-season week: {week!r}")
     return SeasonStats.build(list(weekly)[: week - 1], season, scoring)
 
@@ -373,7 +389,7 @@ class WeeklyStatsStore:
     async def read(self, season: str, week: int) -> None:
         """Makes sure weeks 1 to ``week - 1`` of ``season`` are held (``week``: the week
         being decided). A failed or empty read raises."""
-        if not 1 <= week <= MAX_WEEK + 1:
+        if not 1 <= week <= SEASON_OVER:
             raise ValueError(f"not a regular-season week: {week!r}")
         if season != self._season:
             self._season, self._weeks, self._locks, self._names = season, {}, {}, {}

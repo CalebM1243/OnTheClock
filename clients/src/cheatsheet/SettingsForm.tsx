@@ -7,6 +7,18 @@ import type { SheetSettings } from "../core/api.gen";
 import { benchOf, sheetSettings, type LeagueSetup } from "../site/league-setup";
 import { MAX_STARTERS, SHEET_SLOTS, startersIn, type Slots } from "./settings";
 
+/** A typed lineup in words ("ESPN: QB, 2 RB, 2 WR"): nobody has read it from a league, so
+ * the page says what it is about to use. */
+function typedLineup(setup: LeagueSetup): string {
+  const spots = SHEET_SLOTS.filter(([slot]) => slot !== "BN" && (setup.slots[slot] ?? 0) > 0);
+  const words = spots.map(([slot, label]) => {
+    const n = setup.slots[slot] ?? 0;
+    const name = label.replace(/ \(.*/, "");
+    return n === 1 ? name : `${n} ${name}`;
+  });
+  return `${setup.platform === "sleeper" ? "Sleeper" : "ESPN"}: ${words.join(", ")}`;
+}
+
 /** The line under the league's row: what the sheet uses that the row doesn't say. */
 export function usedLine(setup: LeagueSetup): string {
   const { rookie } = setup;
@@ -47,22 +59,16 @@ export function SettingsForm(props: {
   readonly setup: LeagueSetup;
   readonly onSetup: (setup: LeagueSetup) => void;
   readonly onMake: (settings: SheetSettings) => Promise<void>;
-  /** With a league chosen the settings are folded away under "Change settings", with
-   * what else goes there (the choice of a Sleeper draft). */
+  /** A typed league: its lineup is said in words above the button. */
+  readonly typed?: boolean;
+  /** A league whose settings couldn't be read: the fields are open, to be filled in. */
+  readonly unread?: boolean;
+  /** What else goes under "Change settings" (the choice of a Sleeper draft). */
   readonly folded?: ComponentChildren;
 }): JSX.Element {
-  const { setup, onSetup, folded } = props;
+  const { setup, onSetup } = props;
   const starters = startersIn(setup.slots);
   const fits = starters >= 1 && starters <= MAX_STARTERS;
-  const fields = <Fields setup={setup} onSetup={onSetup} starters={starters} />;
-  const make = (
-    <>
-      <SpotPicker setup={setup} onSetup={onSetup} />
-      <button type="submit" class="cs-make" disabled={!fits}>
-        Make my sheet
-      </button>
-    </>
-  );
   return (
     <form
       class="cs-settings"
@@ -71,24 +77,27 @@ export function SettingsForm(props: {
         if (fits) void props.onMake(sheetSettings(setup));
       }}
     >
-      {folded === undefined ? (
-        <>
-          {fields}
-          {make}
-        </>
+      {props.typed === true && setup.rookie === undefined ? (
+        <p class="cs-used">
+          <span>{typedLineup(setup)}</span>
+          <br />
+          <span>{usedLine(setup)}</span>
+        </p>
       ) : (
-        <>
-          <p class="cs-used">{usedLine(setup)}</p>
-          {make}
-          <details class="cs-fold" open={fits ? undefined : true}>
-            <summary>Change settings</summary>
-            <div class="cs-settings">
-              {folded}
-              {fields}
-            </div>
-          </details>
-        </>
+        <p class="cs-used">{usedLine(setup)}</p>
       )}
+      <SpotPicker setup={setup} onSetup={onSetup} />
+      <button type="submit" class="cs-make" disabled={!fits}>
+        Make my sheet
+      </button>
+      {/* A lineup that can't be sent says so in here, so it can't be closed on that. */}
+      <details class="cs-fold" open={fits && props.unread !== true ? undefined : true}>
+        <summary>Change settings</summary>
+        <div class="cs-settings">
+          {props.folded}
+          <Fields setup={setup} onSetup={onSetup} starters={starters} />
+        </div>
+      </details>
     </form>
   );
 }

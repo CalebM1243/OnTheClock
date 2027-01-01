@@ -347,7 +347,7 @@ describe("the end of a draft", () => {
     const settings = { ...DEFAULT_SETTINGS, draftType: "auction" as const, slot: 5, budget: 300 };
     render(finished({ api, auction: MONEY, settings }));
     press("Draft again");
-    await waitFor(() => expect(sent.map((s) => s.body)).toEqual([settings]));
+    await waitFor(() => expect(sent.map((s) => s.body).filter(Boolean)).toEqual([settings]));
   });
 
   it("says where an auction's money went, most first, and what was left over", () => {

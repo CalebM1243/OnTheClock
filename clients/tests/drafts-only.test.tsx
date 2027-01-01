@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { isSeasonOn, openingThursday } from "../src/league/kickoff";
 import { parseDeepLink } from "../src/league/deep-link";
+import { rememberOver } from "../src/league/over-leagues";
 import { draftAhead, DraftsOnly, tabAddress } from "../src/site/DraftsOnly";
 import { DEFAULT_SETUP, type LeagueSetup } from "../src/site/league-setup";
 import { rememberFacts } from "../src/site/ready";
@@ -108,6 +109,20 @@ describe("the line on the draft prep pages", () => {
       });
     });
     expect(document.body.textContent).toBe("");
+  });
+
+  it("points a finished league to its recap, and another one to its week (#3006)", () => {
+    const storage = store();
+    rememberOver({ storage, platform: "sleeper" }, "1000000000000000111");
+    expect(shown(sleeper, SUNDAY, storage)).toBe("Your season is over. See the season recap.");
+    expect(screen.getByRole("link", { name: "See the season recap" }).getAttribute("href")).toBe(
+      "/app/league/#recap/sleeper/1000000000000000111",
+    );
+    cleanup();
+    expect(shown(espn, SUNDAY, storage)).toBe(LINE);
+    cleanup();
+    expect(shown(DEFAULT_SETUP, SUNDAY, storage)).toBe(LINE);
+    expect(parseDeepLink("#recap/espn/222")).toMatchObject({ tab: "recap", leagueId: "222" });
   });
 
   it("links to the chosen league's own tab", () => {

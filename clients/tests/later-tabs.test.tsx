@@ -52,7 +52,7 @@ describe("a tab in a script of its own", () => {
   it("never holds up a page that opens elsewhere, or for a script that is lost", async () => {
     const { lineupTab, openingCode } = await tabs(() => false);
     await openingCode("week");
-    await openingCode(null);
+    await openingCode("leagues");
     await openingCode("lineup");
     render(<>{lineupTab.panel(PROPS)}</>);
     expect((await screen.findByRole("alert")).textContent).toContain("your lineup");
@@ -76,7 +76,7 @@ describe("a tab whose script never arrives", () => {
 });
 
 describe("the first download of the League page", () => {
-  it("holds none of the three tabs", async () => {
+  it("holds no tab, and nothing to choose a league with", async () => {
     const { readFileSync, existsSync } = await import("node:fs");
     const { dirname, resolve } = await import("node:path");
     const seen = new Set<string>();
@@ -97,8 +97,16 @@ describe("the first download of the League page", () => {
       }
     }
     const names = [...seen].map((file) => file.replace(/^.*\/src\//, ""));
-    expect(names).toContain("league/ThisWeek.tsx");
-    for (const tab of ["Lineup", "Waivers", "TradeAnalyzer", "PhoneAlerts"])
+    expect(names).toContain("league/LeagueApp.tsx");
+    for (const tab of [
+      "ThisWeek",
+      "LeagueChooser",
+      "StartPage",
+      "Lineup",
+      "Waivers",
+      "TradeAnalyzer",
+      "PhoneAlerts",
+    ])
       expect(names).not.toContain(`league/${tab}.tsx`);
   });
 });

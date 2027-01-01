@@ -1,0 +1,395 @@
+{
+ "paths": {
+  "/api/v1/mate-notes/{league}": {
+   "get": {
+    "description": "The caller's own notes on a league's teams; empty when there are none.",
+    "operationId": "get_mate_notes_api_v1_mate_notes__league__get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^(sleeper|espn|yahoo):[A-Za-z0-9_.-]{1,40}$",
+       "title": "League",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MateNotes"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Get Mate Notes",
+    "tags": [
+     "mate-notes"
+    ]
+   }
+  },
+  "/api/v1/mate-notes/{league}/questions/{question}": {
+   "put": {
+    "description": "Say whose team a note from before belongs to now.",
+    "operationId": "answer_mate_question_api_v1_mate_notes__league__questions__question__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^(sleeper|espn|yahoo):[A-Za-z0-9_.-]{1,40}$",
+       "title": "League",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "question",
+      "required": true,
+      "schema": {
+       "pattern": "^[0-9a-f]{8}$",
+       "title": "Question",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MateAnswer"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MateNotes"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Answer Mate Question",
+    "tags": [
+     "mate-notes"
+    ]
+   }
+  },
+  "/api/v1/mate-notes/{league}/teams/{manager_id}": {
+   "put": {
+    "description": "Replace the note and marks on one team; one with neither is removed.",
+    "operationId": "put_mate_note_api_v1_mate_notes__league__teams__manager_id__put",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league",
+      "required": true,
+      "schema": {
+       "pattern": "^(sleeper|espn|yahoo):[A-Za-z0-9_.-]{1,40}$",
+       "title": "League",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "manager_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_.-]{1,40}$",
+       "title": "Manager Id",
+       "type": "string"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MateBody"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/MateNotes"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Put Mate Note",
+    "tags": [
+     "mate-notes"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "MateAnswer": {
+   "additionalProperties": false,
+   "properties": {
+    "managerId": {
+     "anyOf": [
+      {
+       "pattern": "^[A-Za-z0-9_.-]{1,40}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Managerid"
+    },
+    "name": {
+     "default": "",
+     "maxLength": 80,
+     "title": "Name",
+     "type": "string"
+    }
+   },
+   "required": [
+    "managerId"
+   ],
+   "title": "MateAnswer",
+   "type": "object"
+  },
+  "MateBody": {
+   "additionalProperties": false,
+   "properties": {
+    "marks": {
+     "items": {
+      "$ref": "#/components/schemas/MateMark"
+     },
+     "maxItems": 3,
+     "title": "Marks",
+     "type": "array"
+    },
+    "name": {
+     "maxLength": 80,
+     "minLength": 1,
+     "title": "Name",
+     "type": "string"
+    },
+    "note": {
+     "default": "",
+     "maxLength": 280,
+     "title": "Note",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name"
+   ],
+   "title": "MateBody",
+   "type": "object"
+  },
+  "MateMark": {
+   "additionalProperties": false,
+   "description": "A quick mark. ``reaches`` says for whom: a club or a player.",
+   "properties": {
+    "club": {
+     "anyOf": [
+      {
+       "pattern": "^[A-Z]{2,3}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Club"
+    },
+    "kind": {
+     "enum": [
+      "qb_early",
+      "qb_waits",
+      "rookies",
+      "site_list",
+      "reaches"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "player": {
+     "anyOf": [
+      {
+       "maxLength": 60,
+       "minLength": 1,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Player"
+    },
+    "playerId": {
+     "anyOf": [
+      {
+       "pattern": "^[A-Za-z0-9_:]{1,48}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Playerid"
+    }
+   },
+   "required": [
+    "kind"
+   ],
+   "title": "MateMark",
+   "type": "object"
+  },
+  "MateNote": {
+   "additionalProperties": false,
+   "properties": {
+    "managerId": {
+     "title": "Managerid",
+     "type": "string"
+    },
+    "marks": {
+     "items": {
+      "$ref": "#/components/schemas/MateMark"
+     },
+     "title": "Marks",
+     "type": "array"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "note": {
+     "title": "Note",
+     "type": "string"
+    }
+   },
+   "required": [
+    "managerId",
+    "name",
+    "note",
+    "marks"
+   ],
+   "title": "MateNote",
+   "type": "object"
+  },
+  "MateNotes": {
+   "additionalProperties": false,
+   "properties": {
+    "notes": {
+     "default": [],
+     "items": {
+      "$ref": "#/components/schemas/MateNote"
+     },
+     "title": "Notes",
+     "type": "array"
+    },
+    "questions": {
+     "default": [],
+     "items": {
+      "$ref": "#/components/schemas/MateQuestion"
+     },
+     "title": "Questions",
+     "type": "array"
+    }
+   },
+   "title": "MateNotes",
+   "type": "object"
+  },
+  "MateQuestion": {
+   "additionalProperties": false,
+   "description": "A note from before the teams changed: whose is it now?",
+   "properties": {
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "managerId": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Managerid"
+    },
+    "marks": {
+     "items": {
+      "$ref": "#/components/schemas/MateMark"
+     },
+     "title": "Marks",
+     "type": "array"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "note": {
+     "title": "Note",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "note",
+    "marks",
+    "managerId"
+   ],
+   "title": "MateQuestion",
+   "type": "object"
+  }
+ }
+}

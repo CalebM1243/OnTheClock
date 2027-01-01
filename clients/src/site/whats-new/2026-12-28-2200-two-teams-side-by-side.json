@@ -1,5 +1,6 @@
 {
   "title": "Two teams side by side",
   "text": "Open any team and press Compare with mine: record, points, each position, luck and playoff chance, next to yours.",
-  "href": "/app/league/"
+  "href": "/app/league/",
+  "adds": true
 }

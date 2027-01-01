@@ -41,6 +41,7 @@ from ontheclock.transactions.defenders import with_defenders
 from ontheclock.transactions.draft import DraftCard, grade_draft, picks_of
 from ontheclock.transactions.extras import beside_players, extras_of
 from ontheclock.transactions.grade import Move, Report, SeasonData, grade_season
+from ontheclock.transactions.late_start import first_week, since_start
 from ontheclock.transactions.player_path import PlayerPath, paths_of
 from ontheclock.transactions.regret import regret_of
 from ontheclock.transactions.report import Card, CardPlayer, card_of, counted_trades
@@ -51,6 +52,7 @@ from ontheclock.transactions.season import (
     sleeper_pairings,
     sleeper_schedule,
 )
+from ontheclock.transactions.season_gap import GapTeam, gap_of
 from ontheclock.transactions.whatif import whatif_of
 from ontheclock.waivers.replay import ReplayError
 from ontheclock.waivers.rules import VALUED
@@ -116,6 +118,31 @@ def _sleeper_paths(
     picks = [] if draft is None else picks_of(draft)
     auction = draft is not None and draft.type == "auction"
     return paths_of(data, moves, picks, bids=bids, auction=auction)
+
+
+async def _gap(
+    data: SeasonData,
+    moves: list[Move],
+    season: LeagueSeason,
+    last_week: int,
+    names: Mapping[str, str],
+    about: Callable[[str], tuple[str | None, str | None]],
+) -> tuple[GapTeam, ...] | None:
+    """What each team could have started (:mod:`.season_gap`); none in best ball, where
+    there is no lineup to set."""
+    if season.best_ball:
+        return None
+    return await asyncio.to_thread(
+        gap_of,
+        data,
+        moves,
+        [] if season.draft is None else picks_of(season.draft),
+        last_week=last_week,
+        dynasty=season.kind is LeagueKindCode.DYNASTY,
+        names=names,
+        about=about,
+        first_week=first_week(season),
+    )
 
 
 def trades_closed(league: Mapping[str, Any], finished: int) -> bool:
@@ -340,6 +367,7 @@ class TransactionService:
             )
         except ValueError as exc:
             raise TransactionsNotReadyError(str(exc)) from exc
+        league_season = since_start(league_season)
         team_names = await read_team_names(self._client, league_id, rosters)
         names, positions, teams = await self._named(season)
         try:
@@ -380,6 +408,7 @@ class TransactionService:
             long_matchups=sleeper_long_matchups(league_season.settings, league_season.teams),
             by_record=league_season.settings.get("divisions", 0) < 2,
             nfl_teams=teams,
+            first_week=first_week(league_season),
         )
         if league_season.best_ball:
             regret = replace(regret, best_ball=True)
@@ -395,6 +424,7 @@ class TransactionService:
             dynasty=league_season.kind is LeagueKindCode.DYNASTY,
             names=names,
             about=about,
+            first_week=first_week(league_season),
         )
         card = card_of(
             report,
@@ -411,6 +441,7 @@ class TransactionService:
             season=int(season),
             built=built,
             all_league=stars,
+            gap=await _gap(data, moves_in, league_season, schedule.regular_weeks, names, about),
         )
         return replace(
             card,

@@ -70,6 +70,17 @@ beside it: "10.5 (Questionable, 16.7 if he plays)", or "(16.7 if he plays)" when
 already printed beside his name. The Waivers tab prints the same numbers and no longer has its
 own Start/Bench column; it points here.
 
+## Whom each player plays (issue #2947)
+
+Each row of the lineup, Both lineups, the free players and All players names the player's
+opponent that week ("vs" at home or on neutral ground, "at" away), from the schedule the
+pages already read for kickoffs. A bye, or a week whose schedule isn't known, leaves it out.
+From week 4 a mark follows for QB, RB, WR and TE: that defense's place in "What defenses give
+up", shaded for the ten that give up most and the ten that give up fewest, with an arrow so
+color isn't the only sign. It only describes games played: the projection already counts the
+opponent, and no number or order changes. On a phone the mark is left out where it would make
+a row taller.
+
 ## Making the changes on the league's site (#2003)
 
 The page never changes a lineup. In a Sleeper or ESPN league with a player to start, the
@@ -115,6 +126,15 @@ list of that position with "Still to play this week" switched on. It names who i
 whom to take: no gain and no suggestion. Best ball and guillotine leagues, and leagues with
 adds off, have no line. Each free player carries his kickoff and state (`ahead`, `started`,
 `bye`, `unknown`) from the schedule, and the list shows points only for a game still to come.
+
+**The whole move (#3074).** Under that pair the row says who makes room, from one rule
+(`league/spot-move.ts`) that This week, Lineup and Waivers share. Nobody goes where the
+roster has an open place. A player to injured reserve is named where that makes the room.
+Otherwise the player leaving the spot is named when he is on a bye or out, isn't locked, and
+no listed pickup already drops him; for positions other than kicker and defense only when the
+free players' list would drop him anyway, so a star on a bye is never told to go. In every
+other case the row says "Drop someone who has not played yet." While a spot has no fix and no
+listed pickup, the Waivers card begins with the same row, read from the lineup the device kept.
 
 ## Changes too small to act on
 
@@ -758,6 +778,13 @@ read, the games come from the schedule with no scores. The players in each game 
 this week's matchup answer (your own set starters where there is no matchup). The page asks
 again every 30 seconds only while a game is on. Betting lines in the feed are not read.
 
+Each game is one card, made to fit four on a phone's first screen (issue #3077): both clubs on a
+line with the state at its right, then up to three starters of each side with their points
+("proj" before their game). The games stand under On now, Later and Final; under each, those
+with a starter of either side come first. The points come from the same matchup answer, read at
+This week's pace. A tap on a face opens the player, on a logo the club, anywhere else the game.
+`tests/e2e/nfl-games.e2e.mjs` checks this on a full Sunday.
+
 
 ## Who should I start
 
@@ -775,3 +802,13 @@ keeper page's (`GET /api/v1/keepers/players`).
 Under a point between the best two it says "Too close to call". A player on a bye, ruled
 out, whose game has started, with no projection or unknown is said so and put last. Outside
 the regular season it says when it opens and shows no numbers.
+
+## The bench and injured reserve (issue #2948)
+
+Under the starters, in the same table: **Bench**, everyone who could start and has no seat in the
+best lineup, most points first, then **Injured reserve** (with the taxi squad when there is one).
+The answer holds them as `bench` and `reserve`, in the shape of a starter, both left out when empty,
+so a lineup kept from before draws as it did. Bench points are never added to a total. They share the
+starters' points scale. A player the changes start says "start", one they sit says "sit". A bench
+player with no game says "Bye". In a best ball league, during games, the heading is "Not counted so
+far". "Compare two of your players" keeps its own row of faces.

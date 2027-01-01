@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { StreamerCell, StreamerRow, StreamersAnswer } from "../src/core/api.gen";
+
+import { rememberEspnLeagues, type ListedEspnLeague } from "../src/league/load";
 import { holderWords, matchup, shadesOf, sorted, whyNotFirst, worth } from "../src/streamers/grid";
 import { streamersPath } from "../src/streamers/load";
 import { StreamersApp } from "../src/streamers/StreamersApp";
@@ -231,6 +233,21 @@ describe("an ESPN league the server has not read", () => {
     expect(await screen.findByText("We haven't read this league yet")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Get the extension" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  });
+
+  it("never calls a league new to us over a week old, whatever was listed before", async () => {
+    chosen();
+    const league = { leagueId: "4242", season: 2027 } as unknown as ListedEspnLeague;
+    rememberEspnLeagues(localStorage, { kind: "ok", leagues: [league] }, "");
+    app(() => json(404, {}));
+    expect(await screen.findByText("We haven't read this league yet")).toBeTruthy();
+    expect(screen.queryByText("It's been over a week")).toBeNull();
+  });
+
+  it("says so when the read has run out", async () => {
+    chosen();
+    app(() => json(410, {}));
+    expect(await screen.findByText("It's been over a week")).toBeTruthy();
   });
 
   it("keeps Try again when the server is down", async () => {

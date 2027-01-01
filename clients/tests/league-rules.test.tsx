@@ -16,6 +16,9 @@ const rules = (more: Partial<LeagueRulesAnswer> = {}): LeagueRulesAnswer => ({
   partial: false,
   bestBall: false,
   readAt: null,
+  dates: [],
+  season: 2026,
+  leagueName: null,
   ...more,
 });
 

@@ -35,6 +35,7 @@ from ontheclock.api.advice_record import keep_after
 from ontheclock.api.chance_line import chance_after
 from ontheclock.api.espn_count import counted, espn_lined, espn_scorer
 from ontheclock.api.listed import DEFENDER, listed_players, with_names
+from ontheclock.api.meets import MeetsOut, meets_field, meets_of, with_meets
 from ontheclock.api.moments import MomentOut, moments_of
 from ontheclock.api.need import espn_games, needed, sleeper_games
 from ontheclock.api.over_roster import OverRosterOut, over_roster_out
@@ -70,7 +71,7 @@ from ontheclock.lineups.espn import get_lineup_store_of
 from ontheclock.lineups.espn_count import Count
 from ontheclock.lineups.game_clock import GAME_MINUTES, Clock, GameClock, minutes_left
 from ontheclock.lineups.game_ends import as_told
-from ontheclock.lineups.league import LineupWeek
+from ontheclock.lineups.league import MAX_PLAYERS_SHOWN, LineupWeek
 from ontheclock.lineups.live import live_week
 from ontheclock.lineups.moments import Stats
 from ontheclock.lineups.odds import Spread, player_spread, spread_range
@@ -191,6 +192,10 @@ class LineupPlayerOut(DomainModel):
         default=None, exclude_if=lambda v: v is None, json_schema_extra=OMITTED
     )
     """Set while his club has the ball."""
+    meets: MeetsOut | None = meets_field()
+    """Whom he plays in the week shown."""
+    taxi: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """In ``reserve``: on the taxi squad, not injured reserve."""
 
 
 class LineupMoveOut(DomainModel):
@@ -214,6 +219,13 @@ class LineupHoleOut(DomainModel):
     player: LineupPlayerOut | None
     reason: str
     fix: LineupSwapOut | None
+    on_bye: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
+    """His club is known to be on its bye this week, so a locked drop doesn't hold him."""
+
+
+def _on_bye(week: LineupWeek, player_id: str | None) -> bool:
+    known = week.players.get(player_id or "") or week.defenders.get(player_id or "")
+    return known is not None and known.bye_week == week.week
 
 
 class LineupUpsideOut(DomainModel):
@@ -444,6 +456,14 @@ class LineupOut(DomainModel):
     )
     """My lineup as it is set, when it isn't ``best``. The two can differ by a swap too
     small to be in ``changes``."""
+    bench: list[LineupPlayerOut] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """Everyone who could start and isn't in ``best``, most points first."""
+    reserve: list[LineupPlayerOut] = Field(
+        default_factory=list, exclude_if=lambda v: not v, json_schema_extra=OMITTED
+    )
+    """My injured reserve and taxi squad, most points first."""
     best_ball: bool = Field(default=False, exclude_if=lambda v: not v, json_schema_extra=OMITTED)
     """A best ball league: the platform counts the best lineup, so none is ever "set"."""
     fine: bool
@@ -595,6 +615,33 @@ def side_minutes(
     return round(total)
 
 
+def unseated(
+    week: LineupWeek,
+    best: Sequence[tuple[str, str | None]],
+    player: Callable[[str], LineupPlayerOut | None],
+) -> tuple[list[LineupPlayerOut], list[LineupPlayerOut]]:
+    """My bench and my reserve: everyone on the team who has no seat in ``best``, once,
+    most points first. Nothing for a team that is out, which has no seats either."""
+    if week.out:
+        return [], []
+    mine = week.mine
+    taken = {p for _, p in best if p is not None}
+    taxi = set(mine.taxi)
+
+    def rows(ids: Sequence[str]) -> list[LineupPlayerOut]:
+        left = sorted(set(ids) - taken)[:MAX_PLAYERS_SHOWN]
+        taken.update(left)
+        found = [row for i in left if (row := player(i)) is not None]
+        return sorted(found, key=lambda row: (-row.projected, row.player_id))
+
+    bench = rows(mine.active)
+    reserve = [
+        row.model_copy(update={"taxi": True}) if row.player_id in taxi else row
+        for row in rows([*mine.ir, *mine.taxi])
+    ]
+    return bench, reserve
+
+
 def lineup_out(
     week: LineupWeek,
     kickoffs: Mapping[str, datetime] | None = None,
@@ -695,6 +742,7 @@ def lineup_out(
     held = set_seats(week) or []
     if {p for _, p in held} == {p for _, p in advice.best}:
         held = []
+    bench, reserve = unseated(week, advice.best, player)
     return LineupOut(
         over_roster=over_roster_out(week.over),
         auto_subs=pairs,
@@ -726,12 +774,19 @@ def lineup_out(
                 slot=h.slot,
                 player=player(h.player),
                 reason=h.reason,
+                on_bye=_on_bye(week, h.player),
                 fix=None if h.fix is None else swap(h.fix),
             )
             for h in advice.holes
         ]
         + [
-            LineupHoleOut(slot=slot, player=player(player_id), reason=reason, fix=None)
+            LineupHoleOut(
+                slot=slot,
+                player=player(player_id),
+                reason=reason,
+                on_bye=_on_bye(week, player_id),
+                fix=None,
+            )
             for slot, player_id, reason in out_defenders(week)
         ],
         changes=[swap(s) for s in advice.changes],
@@ -740,6 +795,8 @@ def lineup_out(
         best=[LineupSeatOut(slot=slot, player=player(p, slot=slot)) for slot, p in advice.best],
         set_seats=[LineupSeatOut(slot=slot, player=player(p, slot=slot)) for slot, p in held],
         fine=advice.fine and not out_defenders(week),
+        bench=bench,
+        reserve=reserve,
         best_ball=week.best_ball,
         projections_at=week.projections_at,
         weekly_source=week.weekly_source,
@@ -1064,6 +1121,7 @@ async def _answer(
     )
     out = out.model_copy(update={"around": around_out(now.week, now.games, now.at, out, drives)})
     out = with_names(out, listed)
+    out = with_meets(out, meets_of(now.games))
     return await _rested(out, now.week, now.lines)
 
 
@@ -1097,7 +1155,7 @@ async def _matchup(
     out = await _worked_out(request.app, partial(matchup_out, now.week, now.ahead, drives=drives))
     if out is None:
         raise HTTPException(status_code=409, detail=NO_MATCHUP)
-    return with_names(out, listed)
+    return with_meets(with_names(out, listed), meets_of(now.games))
 
 
 async def _with_moments(

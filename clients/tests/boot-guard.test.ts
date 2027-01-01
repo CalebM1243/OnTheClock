@@ -163,6 +163,28 @@ describe("the guard script", () => {
 
   const script = { target: { tagName: "SCRIPT" } };
 
+  it("marks what is pressed in the first drawing, and nothing else", () => {
+    const { fire } = page();
+    const part = (tagName: string) => {
+      const setAttribute = vi.fn();
+      const found = { tagName, setAttribute };
+      return {
+        setAttribute,
+        closest: (s: string) => (s.startsWith("[data-boot] :is") ? found : null),
+      };
+    };
+    const button = part("BUTTON");
+    fire("click", { type: "click", target: button });
+    expect(button.setAttribute).toHaveBeenCalledWith("data-pressed", "");
+    const field = part("INPUT");
+    fire("click", { type: "click", target: field });
+    fire("keydown", { type: "keydown", key: "a", target: field });
+    expect(field.setAttribute).not.toHaveBeenCalled();
+    fire("keydown", { type: "keydown", key: "Enter", target: field });
+    expect(field.setAttribute).toHaveBeenCalledWith("data-pressed", "");
+    fire("keydown", { type: "keydown", key: "Enter", target: { closest: () => null } });
+  });
+
   it("reloads after 3 seconds when a script was refused, once", () => {
     vi.useFakeTimers();
     const { fire, reload } = page();

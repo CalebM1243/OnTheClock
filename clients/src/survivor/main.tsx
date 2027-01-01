@@ -1,4 +1,5 @@
 /** The survivor pool page: glue between the browser and `SurvivorApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { browserStore } from "../site/browser-store";
@@ -23,11 +24,7 @@ if (host !== null) {
     SURVIVOR_CSS;
   document.head.append(style);
   mountPage(
-    <SurvivorApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <SurvivorApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

@@ -276,8 +276,17 @@ def test_week_18_says_whose_seed_is_settled(week: int, said: bool) -> None:
     assert any("Chiefs' seed is settled" in n for n in body["notes"]) is said
 
 
-def test_a_starter_on_bye_is_named_on_lineup_and_valued_on_trades(league: FakeSleeperAPI) -> None:
-    """This week's list leaves him out; the season's does not."""
+@pytest.mark.parametrize("known", [True, False])
+def test_a_starter_on_bye_is_named_on_lineup_and_valued_on_trades(
+    league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch, known: bool
+) -> None:
+    """This week's list leaves him out; the season's does not. The bye is said of him only
+    where the schedule was read (#3006)."""
+
+    async def byes(lines: object, season: str) -> dict[str, int] | None:
+        return {"DET": 9} if known else None
+
+    monkeypatch.setattr("ontheclock.waivers.service._byes", byes)
     rosters: Any = league.responses[f"/league/{LEAGUE}/rosters"]
     rosters[0]["players"] = [*rosters[0]["players"], "bye"]
     row = {"player_id": "bye", "stats": {"pts_std": 170.0},
@@ -294,6 +303,7 @@ def test_a_starter_on_bye_is_named_on_lineup_and_valued_on_trades(league: FakeSl
     (hole, *_) = [h for h in lineup["holes"] if h["player"]]
     assert (hole["player"]["name"], hole["player"]["position"]) == ("Off Week", "WR")
     assert hole["player"]["projected"] == 0.0
+    assert hole.get("onBye", False) is known
     shown = next(p for p in trade["teams"][0]["players"] if p["playerId"] == "bye")
     assert (shown["name"], shown["position"]) == ("Off Week", "WR")
     assert shown["rosPoints"] > 0

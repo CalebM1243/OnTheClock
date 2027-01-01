@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MilestoneMark, Milestones } from "../src/core/api.gen";
 import { loadMilestones, looksLikeMilestones } from "../src/milestones/load";
 import { LIVE_MS, MilestonesApp } from "../src/milestones/MilestonesApp";
-import { FIRST, MISSING, MilestonesPage, NONE, OVER, WINK } from "../src/milestones/MilestonesPage";
+import { FIRST, MilestonesPage, NONE, OVER, WINK } from "../src/milestones/MilestonesPage";
 import { reached, sentence, share } from "../src/milestones/words";
 import { keyOf } from "../src/milestones/yours-key";
 
@@ -126,7 +126,7 @@ describe("the page", () => {
   it.each([
     [found({ marks: [] }), false, NONE],
     [found({ week: null, marks: [] }), false, OVER],
-    [null, true, MISSING],
+    [null, true, "We couldn't load the milestones"],
   ])("says why a list is empty (%#)", (answer, missing, words) => {
     render(<MilestonesPage found={answer} missing={missing} yours={null} />);
     expect(screen.getByText(words)).toBeTruthy();
@@ -180,7 +180,7 @@ describe("while games are on", () => {
     const fetch = vi.fn(answering({}, 503));
     app(fetch);
     await pass(0);
-    expect(screen.getByText(MISSING)).toBeTruthy();
+    expect(screen.getByText("We couldn't load the milestones")).toBeTruthy();
     await pass(LIVE_MS);
     expect(fetch).toHaveBeenCalledTimes(2);
   });

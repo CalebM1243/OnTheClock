@@ -936,6 +936,9 @@ the corpus records as `start_week`), so a draft is never scored with what later 
 did, the same as live; a draft held before enough ADP drafts exist is left out and
 counted in the report. The saved `adp.json` holds the whole-season tables a live draft
 uses.
+With `--adp-week-decay` below 1 newer weeks count more, but the older ones together never
+for less than `DatasetConfig.adp_kept_drafts` (100) drafts, so a couple of drafts in
+December can't replace the season's ([ROOM_LIST_ADP.md](ROOM_LIST_ADP.md)).
 
 What counts as a usable draft is one function (`dataset.left_out_reason`), shared by
 ADP, training, testing, the history check and the live history and profile readers:
@@ -1035,6 +1038,12 @@ position streaks of 2 to 5+. The build
 order is enforced: baseline, choice model, archetypes, and a model only "beats" the one
 before if its log-loss gain survives a paired bootstrap over drafts and its availability
 score is not worse. `ontheclock predict train` runs all of it.
+
+The report also gives the pick scores and the availability error for rounds 1 to 8, for
+9 on, and for rounds 1 to 4 pooled, because early rounds matter most and a whole-draft
+average can hide a loss there. Each comparison adds the rounds 1 to 4 differences with
+their own 95% intervals, and starts that line with `WORSE IN ROUNDS 1-4` when either is
+reliably worse. That is a warning to read; it does not change what "beats" means.
 
 Scoring replays and simulates every held-out draft on its own, and it is about half of
 a training run, so `predict train --workers N` scores the drafts in `N` processes.
@@ -2675,11 +2684,12 @@ tokens, page header and menu, buttons, tabs, chart colours): see
 
 | Page | What it does | Code | Doc |
 |---|---|---|---|
-| League rules (under More) | The league's lineup, scoring, pickups, trades and season in plain words; nothing is guessed, a rule with no words is listed under Other | `league_rules.py`, `league_facts.py`, `api/league_rules.py` | |
+| League rules (under More) | The season's dates on top (with one calendar file of the coming ones), then the league's lineup, scoring, pickups, trades and season in plain words; nothing is guessed, a rule with no words is listed under Other | `league_rules.py`, `league_facts.py`, `season_dates.py`, `api/league_rules.py` | |
 | `/app/practice/` | A whole draft (snake or auction, Sleeper or ESPN settings) against computer leaguemates | `practice/`, `api/practice.py` | [PRACTICE.md](PRACTICE.md) |
 | `/app/start/` | Who to start of two to four players, with no league | `api/start.py` | [LINEUP.md](LINEUP.md) |
 | `/app/touchdowns/` | Touchdown luck: who scored more or fewer touchdowns than expected | `waivers/own_week/touchdowns.py`, `api/touchdowns.py` | [PROJECTIONS.md](PROJECTIONS.md) |
-| `/app/moves/` | Who went where, with the share of work left behind | `club_changes.py`, `api/club_changes.py` | [PREP_BOARD.md](PREP_BOARD.md) |
+| `/app/moves/` | Sends on to Player news' Moves view (`/app/today/?view=moves`); the same for `/app/depth-watch/` (`opens` in page.json) | `club_changes.py`, `api/club_changes.py` | [PREP_BOARD.md](PREP_BOARD.md) |
+| `/app/today/`, the player view, This week | News headlines about players: `today/headlines.ts`, `today/HeadlineRows.tsx`, `player/InTheNews.tsx` (#3107) | `headlines.py`, `api/headlines.py`, `news/sites.json` | [PROJECTIONS.md](PROJECTIONS.md) |
 | `/app/keepers/` | Which keepers to keep, from surplus value over the round they cost | `recommend/keepers*.py`, `api/keepers.py` | [KEEPERS.md](KEEPERS.md) |
 | `/app/board/` | The pre-draft prep board: value tiers, ADP sleepers and movers, notes shown as panel badges | `board/`, `api/board.py` | [PREP_BOARD.md](PREP_BOARD.md) |
 | `/app/scouting/` | The pre-draft scouting report: which leaguemate habits repeat | `scouting/`, `api/scouting.py` | [SCOUTING.md](SCOUTING.md) |
@@ -2749,7 +2759,7 @@ deploy/             PC scripts (deploy, setup, job runner, model promote, snapsh
 .railway/           Railway settings as code
 .github/workflows/  CI on pull requests and main: backend (lint, type-check, tests,
                     real-draft replay on one CPU, sanity grid, chaos, Docker build and
-                    smoke test), clients (format, lint, type-check, tests, build,
+                    smoke test), clients (format, lint and type-check; tests, build,
                     browser tests, contract with the backend), deploy-scripts (deploy and
                     PC scripts, Windows job runner, Railway settings; on pull requests only
                     when what they test changes), docs (links, paths and commands in the
@@ -2850,7 +2860,8 @@ Step by step: `docs/DEPLOY.md`. The decisions:
   bundle folder (`deploy/bundle/`) that the entrypoint keeps on the volume
   (`/data/bundle`) for every later code-only deploy, and new models can be swapped in
   without a deploy through `/api/v1/admin/models` (`model_upload.py`; the PC's model
-  promote task does it). Settings point at what the bundle holds unless a variable says
+  promote task does it, after `model_replay.py` found nothing broken and, for more than
+  a retrain, `model_proof.py` saw a large run). Settings point at what the bundle holds unless a variable says
   otherwise (docs/DEPLOY.md). Railway settings as Infrastructure as Code:
   `.railway/railway.ts` (Dockerfile path, `/healthz` health check, restart on failure,
   draining, one replica, the volume at `/data`), applied with `railway config apply`; the deploy script

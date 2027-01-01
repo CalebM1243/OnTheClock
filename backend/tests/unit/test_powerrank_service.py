@@ -238,3 +238,15 @@ def test_a_team_with_nobody_on_it_has_no_score() -> None:
     ]
     league = weeks_from_sleeper({1: rows}, [], [])
     assert league.weekly == {1: {1: 10.0, 2: 0.0}}
+
+
+def test_no_week_before_the_league_began_is_ranked() -> None:
+    class Late(FakeClient):
+        async def get_raw(self, path: str) -> Any:
+            got = await super().get_raw(path)
+            if "settings" in got and isinstance(got, dict):
+                return {**got, "settings": {"last_scored_leg": 4, "start_week": 2}}
+            return got
+
+    league = asyncio.run(_service(Late()).league("1"))
+    assert list(league.weekly) == [2]

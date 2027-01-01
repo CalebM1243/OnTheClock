@@ -1,5 +1,6 @@
 {
   "title": "Lineup record",
   "text": "See every lineup swap we advised, how it came out and whether you made it.",
-  "href": "/app/record/"
+  "href": "/app/record/",
+  "adds": true
 }

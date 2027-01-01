@@ -377,6 +377,23 @@ class _Draft:
     """When a report for it was last asked for (it is dropped once idle)."""
     memo: RebuildMemo = field(default_factory=RebuildMemo)
     """The draft so far as the model last read it (dropped with the draft)."""
+    asked_by: dict[str, str] = field(default_factory=dict)
+    """Account key -> the team its reports were last asked for."""
+
+    def asked(self, client: str | None, manager_id: str) -> None:
+        if client is not None and client.startswith(ACCOUNT_PREFIX):
+            self.asked_by[client] = manager_id
+
+
+@dataclass(frozen=True)
+class RoomBasis:
+    """What a draft's odds are made from, and for whom (:mod:`ontheclock.called`)."""
+
+    predictor_for: PredictorFactory
+    priors: Mapping[str, Array]
+    room_list: Mapping[str, float] | None
+    asked_by: Mapping[str, str]
+    """Account key -> manager id of its team."""
 
 
 @dataclass(frozen=True)
@@ -427,6 +444,8 @@ class PredictionService:
         """Words by (viewer, what :meth:`_said_for` gives); the viewer is ``""`` for
         anyone without an account."""
         self._closed = False
+        self.on_new: Callable[[DraftSession], None] | None = None
+        """Told of each draft the first time a report is asked for it."""
         self.simulations = 0
         """How many simulations have been started (for tests and logs)."""
 
@@ -441,6 +460,8 @@ class PredictionService:
                 self._forget(draft)
             draft = _Draft(session)
             self._drafts[session.draft_id] = draft
+            if self.on_new is not None:
+                self.on_new(session)
         self._drafts.move_to_end(session.draft_id)
         now = self._clock()
         draft.asked_at = now
@@ -805,6 +826,14 @@ class PredictionService:
             draft.generation,
         )
 
+    def room_basis(self, session: DraftSession) -> RoomBasis | None:
+        """What this draft's odds are made from now, nobody's marks among it; ``None`` if
+        it has no predictions (any more)."""
+        draft = self._drafts.get(session.draft_id)
+        if self._predictor_for is None or draft is None or draft.session is not session:
+            return None
+        return RoomBasis(self._predictor_for, draft.priors, draft.room_list, dict(draft.asked_by))
+
     def recent(
         self, session: DraftSession, manager_id: str, client: str | None = None
     ) -> AvailabilityReport | None:
@@ -865,6 +894,7 @@ class PredictionService:
             # Said here, before a worker is asked: an auction has no order of picks.
             raise PredictionUnavailableError(AUCTION_NOT_PREDICTED)
         draft = self._draft(session)
+        draft.asked(client, manager_id)
         if self._history is not None and draft.history is None:
             draft.history = no_history(engine.context, "past drafts are still being read")
         words = self.words(session, client) if _words is None else _words

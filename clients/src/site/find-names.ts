@@ -31,6 +31,14 @@ export function words(text: string): readonly string[] {
     .filter((word) => word !== "");
 }
 
+const DEFENSE = /\s+(?:d\/?st|def|defen[sc]e)$/i;
+
+/** "Chiefs D/ST", as ESPN calls a defense, without the last part; null for anything else. */
+export function clubOfDefense(typed: string): string | null {
+  const text = typed.trim();
+  return DEFENSE.test(text) ? text.replace(DEFENSE, "") : null;
+}
+
 interface Indexed {
   readonly found: FoundName;
   readonly words: readonly string[];
@@ -79,11 +87,13 @@ function fits(typed: readonly string[], one: Indexed): boolean {
 export function nameFinder(rows: readonly NameRow[]) {
   const all = rows.map(indexed).filter((one) => one !== null);
   return function find(typed: string, most = MOST_NAMES): readonly FoundName[] {
-    const asked = words(typed);
+    const club = clubOfDefense(typed);
+    const asked = words(club ?? typed);
     if (asked.join("").length < LEAST) return [];
     const out: FoundName[] = [];
     for (const one of all) {
       if (out.length >= most) break;
+      if (club !== null && one.found.position !== "DEF") continue;
       if (fits(asked, one)) out.push(one.found);
     }
     return out;

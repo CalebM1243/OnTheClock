@@ -1,4 +1,5 @@
 /** The score corrections page: glue between the browser and `CorrectionsApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { LEAGUE_CSS } from "../league/styles";
 import { TAP_CSS } from "../player/Tap";
@@ -16,11 +17,7 @@ if (host !== null) {
     DASHBOARD_CSS + LEAGUE_CSS + PLAYER_PIC_CSS + CORRECTIONS_CSS + SITE_NAV_CSS + TAP_CSS;
   document.head.append(style);
   mountPage(
-    <CorrectionsApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <CorrectionsApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

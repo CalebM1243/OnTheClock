@@ -35,7 +35,7 @@ ${BRAND_CSS}@media (max-width: 720px) {
  * button shrinks; a link, a tab, a fold and a row that opens something are tinted, on top of
  * whatever color they have. (A player's row and the matchup card tint their whole width.) */
 .ots-frame { -webkit-tap-highlight-color: transparent; }
-.ots-frame :is(a, summary, button):not(.ot-btn, .ot-tap, .otl-seeboth, :disabled):active { background-image: linear-gradient(var(--tint), var(--tint)); --tint: color-mix(in srgb, var(--ot-text) 9%, transparent); }
+.ots-frame :is(a, summary, button):not(.ot-btn, .ot-tap, .ot-cover, :disabled):active { background-image: linear-gradient(var(--tint), var(--tint)); --tint: color-mix(in srgb, var(--ot-text) 9%, transparent); }
 `;
 
 const SHELL = `
@@ -87,7 +87,7 @@ ${FRAME_CSS}.ots-pages { display: flex; flex-wrap: wrap; gap: 2px; margin: calc(
 .ots-card :where(p:last-child) { margin-bottom: 0; }
 .ots-meaning { margin: 0 0 var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-base); max-width: 75ch; }
 .ots-footer { color: var(--ot-faint); font-size: var(--ot-text-sm); margin-top: var(--ot-space-2); }
-.ots-status { text-align: center; color: var(--ot-muted); padding: var(--ot-space-8) 0; display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); }
+.ots-status { max-width: none; text-align: center; color: var(--ot-muted); padding: var(--ot-space-8) 0; display: flex; flex-direction: column; align-items: center; gap: var(--ot-space-3); }
 
 :where(.ots-frame) :where(details) { font-size: var(--ot-text-sm); }
 /* What a fold says once open is a sentence to read: the body size. Its summary, and any line
@@ -203,6 +203,10 @@ const BITS = `
 .ot-chips button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--ot-control); min-width: 48px; padding: 0 14px; border-radius: var(--ot-radius-pill); border: 1px solid var(--ot-line-strong); background: transparent; color: var(--ot-text-2); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .ot-chips button:hover { border-color: var(--ot-muted); }
 .ot-chips button[aria-pressed="true"] { background: var(--ot-text); border-color: var(--ot-text); color: var(--ot-bg); }
+/* Several may be on at once: a check says which, and a row of them stays quiet. */
+.ot-chips[data-many] button { padding: 0 var(--ot-space-3); color: var(--ot-muted); }
+.ot-chips[data-many] button[aria-pressed="true"] { background: var(--ot-inset); border-color: var(--ot-line-strong); color: var(--ot-text); }
+.ot-chips[data-many] button[aria-pressed="true"]::before { content: ""; width: 9px; height: 5px; border: solid currentColor; border-width: 0 0 2px 2px; transform: translateY(-2px) rotate(-45deg); }
 /* A player's position: the draft panel's tinted tag, on every page. */
 .ot-pos { --pos: var(--ot-pos-def); display: inline-flex; align-items: center; justify-content: center; flex: none; min-width: 34px; height: 20px; padding: 0 4px; box-sizing: border-box; border-radius: var(--ot-radius-sm); font-size: var(--ot-text-xs); font-weight: 700; background: var(--ot-raised); background: color-mix(in srgb, var(--pos) var(--ot-pos-tint), var(--ot-pos-ground)); color: var(--pos); }
 /* .ot-hue: only the position's color, as --pos, for a bar or a drawn cell. */
@@ -220,7 +224,15 @@ const BITS = `
  * moved by ui/motion.ts. */
 const MOTION = `
 .ots-frame button, .ot-btn { transition: background-color var(--ot-fast), border-color var(--ot-fast), transform var(--ot-fast); }
-.ots-frame button:not(.ot-tap, .otl-seeboth, .otl-job-go, :disabled):active, .ot-btn:not(:disabled):active { transform: scale(0.97); }
+.ots-frame button:not(.ot-cover, .ot-tap, .otl-job-go, :disabled):active, .ot-btn:not(:disabled):active { transform: scale(0.97); }
+/* A button that covers its card (class "ot-cover"): its ::after is the card. It never takes a
+ * transform, which would make it that cover's frame and shrink the cover out from under the
+ * finger, so the tap would miss it; the card darkens instead. A card's own style may set the
+ * cover's corners and its ring. */
+.ot-cover::after { content: ""; position: absolute; inset: 0; border-radius: var(--ot-radius-md); transition: background-color var(--ot-fast); }
+.ots-frame .ot-cover:focus-visible { outline: none; }
+.ot-cover:focus-visible::after { outline: 2px solid var(--ot-focus); outline-offset: 2px; }
+.ot-cover:not(:disabled):active::after { background: color-mix(in srgb, var(--ot-text) 9%, transparent); transition-duration: 0s; }
 @media (hover: hover) {
   .ot-btn:not([data-kind]):hover:not(:disabled) { background: var(--ot-btn-hover); }
   :where(.ots-frame) :where(tbody tr:hover) { background: var(--ot-raised); }
@@ -252,11 +264,12 @@ const LEAGUE_BAR = `
 .ots-chip svg { flex: none; }
 .ots-league-line button { flex: none; }
 .ots-todo { min-height: var(--ot-control); padding: 0; border: 0; background: none; color: var(--ot-text); font: 600 var(--ot-text-sm)/1 var(--ot-font); cursor: pointer; }
+a.ots-todo { display: inline-flex; align-items: center; text-decoration: none; }
 .ots-todo span { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: var(--ot-radius-sm); background: var(--ot-raised); white-space: nowrap; }
 .ots-todo[data-left="true"] span::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ot-accent-mark); }
 .ots-todo:hover span, .ots-todo[aria-expanded="true"] span { background: var(--ot-line); }
 @media (forced-colors: active) { .ots-todo span { border: 1px solid; } .ots-todo[data-left="true"] span::before { forced-color-adjust: none; background: CanvasText; } }
-@media (max-width: 520px) { .ots-league { padding: 6px var(--ot-space-1) 6px var(--ot-space-3); } .ots-league-line { gap: 2px; } .ots-league-line > div { flex-direction: column; flex-wrap: nowrap; align-items: stretch; } .ots-league-line .ot-btn { padding: 0 10px; border-color: transparent; background: none; box-shadow: none; color: var(--ot-link); } .ots-league-set[data-short="true"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .ots-league-short { display: block; } .ots-league > :not(.ots-league-line) { margin-right: var(--ot-space-2); } .ots-league-fill:last-child { margin-bottom: var(--ot-space-1); } .ots-card .ots-league { padding-left: 0; padding-right: 0; border: 0; background: none; } .ots-card .ots-league > :not(.ots-league-line) { margin-right: 0; } }
+@media (max-width: 520px) { .ots-league { padding: 6px var(--ot-space-1) 6px var(--ot-space-3); } .ots-league-line { gap: 2px; } .ots-league-line a.ots-todo { margin: 0 6px; } .ots-leaguechip .ots-league-line { row-gap: var(--ot-space-2); } .ots-league-line > div { flex-direction: column; flex-wrap: nowrap; align-items: stretch; } .ots-league-line .ot-btn { padding: 0 10px; border-color: transparent; background: none; box-shadow: none; color: var(--ot-link); } .ots-league-set[data-short="true"] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } .ots-league-short { display: block; } .ots-league > :not(.ots-league-line) { margin-right: var(--ot-space-2); } .ots-league-fill:last-child { margin-bottom: var(--ot-space-1); } .ots-card .ots-league { padding-left: 0; padding-right: 0; border: 0; background: none; } .ots-card .ots-league > :not(.ots-league-line) { margin-right: 0; } }
 .ots-league-form label[data-check="true"] select { border-color: var(--ot-accent-mark); }
 .ots-league-form label[data-check="true"]::after { content: "Check this"; font-size: var(--ot-text-xs); color: var(--ot-accent-text); }
 .ots-league-note { margin: 0; font-size: var(--ot-text-base); color: var(--ot-muted); }
@@ -281,14 +294,9 @@ const LEAGUE_BAR = `
 .ots-league-espn { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); }
 .ots-ready { border-top: 1px solid var(--ot-line); padding: var(--ot-space-3) 0 var(--ot-space-1); font-size: var(--ot-text-base); }
 .ots-ready p { margin: 0 0 var(--ot-space-2); }
-.ots-ready-date strong { margin-right: 6px; } .ots-ready-date span { color: var(--ot-text-2); }
 .ots-ready-fix { min-height: 24px; padding: 0 4px; margin: 0 -4px; border: 0; background: none; color: var(--ot-link); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
 .ots-ready-text a, .ots-ready-fix { display: inline-block; padding-top: 4px; padding-bottom: 4px; margin-top: -4px; margin-bottom: -4px; min-height: 24px; box-sizing: border-box; }
 @media (pointer: coarse) { .ots-ready-text a, .ots-ready-fix { min-height: 44px; min-width: 44px; padding-top: 12px; padding-bottom: 12px; margin-top: -12px; margin-bottom: -12px; } .ots-ready li + li { margin-top: var(--ot-space-3); } }
-.ots-ready-remind label { display: flex; align-items: center; gap: var(--ot-space-3); min-height: 44px; font-weight: 700; }
-.ots-ready-remind input { width: 22px; height: 22px; flex: none; accent-color: var(--ot-accent-mark); }
-.ots-ready-remind input[aria-disabled="true"] { opacity: 0.6; }
-.ots-ready .ots-ready-remind .ots-ready-hint { margin-top: calc(-1 * var(--ot-space-2)); padding-left: calc(22px + var(--ot-space-3)); font-size: var(--ot-text-sm); color: var(--ot-muted); }
 .ots-ready ul { list-style: none; margin: 0 0 var(--ot-space-2); padding: 0; display: flex; flex-direction: column; gap: var(--ot-space-2); }
 .ots-ready li { display: flex; gap: var(--ot-space-2); font-size: var(--ot-text-base); }
 .ots-ready-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 1.5em; color: var(--ot-muted); }

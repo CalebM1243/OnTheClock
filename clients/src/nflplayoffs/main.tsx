@@ -1,4 +1,5 @@
 /** The NFL playoff bracket page: glue between the browser and `BracketApp`. */
+import { fetchEarly } from "../core/early";
 import { DASHBOARD_CSS } from "../dashboard/styles";
 import { mountPage } from "../site/Guard";
 import { browserStore } from "../site/browser-store";
@@ -12,11 +13,7 @@ if (host !== null) {
   style.textContent = DASHBOARD_CSS + PLAYER_PIC_CSS + BRACKET_CSS;
   document.head.append(style);
   mountPage(
-    <BracketApp
-      serverUrl={location.origin}
-      storage={browserStore()}
-      fetch={(url, init) => fetch(url, init)}
-    />,
+    <BracketApp serverUrl={location.origin} storage={browserStore()} fetch={fetchEarly} />,
     host,
   );
 }

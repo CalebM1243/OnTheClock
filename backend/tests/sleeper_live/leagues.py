@@ -69,8 +69,10 @@ ROUTE_LIMITS = {
     "lineup": 35.0,
     "matchup": 35.0,
     "trade-analysis": 35.0,
+    "trade-even": 35.0,
     "trade-ideas": 35.0,
     "trade-league": 35.0,
+    "trade-three": 35.0,
     "waivers": 45.0,
 }
 MAY_REFUSE = frozenset(
@@ -411,8 +413,9 @@ def league_routes(openapi: Mapping[str, Any]) -> list[tuple[str, str, str, bool]
                 continue  # a question about named players (swap, player), not a page read
             user = any(p["name"] == "user" for p in parameters)
             routes.append((route_name(path), method, path, user))
-    # The analysis takes its players from the trade league.
-    return sorted(routes, key=lambda r: r[0] == "trade-analysis")
+    # The trade checks take their players from the trade league.
+    checks = ("trade-analysis", "trade-even", "trade-three")
+    return sorted(routes, key=lambda r: r[0] in checks)
 
 
 def players_in(value: object) -> Iterator[dict[str, Any]]:
@@ -560,6 +563,23 @@ class Context:
                 (a, gives), (b, gets) = sides
                 return {"teamA": a, "teamB": b, "aGives": [gives], "bGives": [gets]}
         return None
+
+    def three_request(self) -> dict[str, Any] | None:
+        """One player from each of three teams to the next, or ``None`` without three."""
+        sides: list[tuple[str, str]] = []
+        for team in _dicts(self.trade.get("teams")):
+            away = set(team.get("reserve") or [])
+            players = [p for p in _dicts(team.get("players")) if p.get("playerId") not in away]
+            if players and len(sides) < 3:
+                sides.append((str(team.get("teamId")), str(players[0].get("playerId"))))
+        if len(sides) < 3:
+            return None
+        return {
+            "sides": [
+                {"team": team, "gives": [{"player": player, "to": sides[(i + 1) % 3][0]}]}
+                for i, (team, player) in enumerate(sides)
+            ]
+        }
 
     def trade_analysis(self, body: dict[str, Any]) -> None:
         self.week_is(body, "trade-analysis")
@@ -1012,6 +1032,13 @@ async def check_league(
         if method == "post":
             if name == "trade-analysis":
                 body = context.analysis = context.trade_request()
+            elif name == "trade-even":
+                asked = context.trade_request()
+                body = None if asked is None else {**asked, "team": asked["teamA"]}
+            elif name == "trade-three":
+                body = context.three_request()
+                if body is None:
+                    continue  # a league of two teams has no three-team trade
             elif name == "trade-ideas":
                 number = context.mine.get("roster_id")
                 body = None if number is None else {"team": str(number)}

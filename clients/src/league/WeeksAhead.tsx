@@ -108,7 +108,12 @@ function Tile(props: TileProps): JSX.Element {
   return (
     <li class={classes.filter(Boolean).join(" ")}>
       {/* Its ::after covers the tile; the people and Waivers stand above that. */}
-      <button type="button" class="otl-wk-press" aria-expanded={props.open} onClick={props.onPress}>
+      <button
+        type="button"
+        class="otl-wk-press ot-cover"
+        aria-expanded={props.open}
+        onClick={props.onPress}
+      >
         <span class="otl-wk-head">
           <strong>Week {week.week}</strong> <span class="otl-wk-date">{props.date}</span>
         </span>{" "}

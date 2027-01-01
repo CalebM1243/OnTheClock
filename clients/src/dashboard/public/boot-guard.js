@@ -124,6 +124,20 @@
     });
   });
 
+  // The front page's box and buttons are drawn before any code listens to them: what is
+  // pressed is marked, and the page does it once it is here (front/early.ts).
+  function mark(event) {
+    var target = event.target;
+    var part = target && target.closest ? target.closest("[data-boot] :is(button,input)") : null;
+    if (
+      part !== null &&
+      (event.type === "click" ? part.tagName === "BUTTON" : event.key === "Enter")
+    )
+      part.setAttribute("data-pressed", "");
+  }
+  document.addEventListener("click", mark);
+  document.addEventListener("keydown", mark);
+
   // Opened from the home screen (or a worker is already in place): app-mode.js, beside this
   // file, after the page has drawn. A browser tab without either loads nothing more.
   var me = document.currentScript;

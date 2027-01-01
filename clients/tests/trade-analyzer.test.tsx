@@ -9,8 +9,11 @@ import type {
   TradeLeagueOut,
   TradeSideOut,
 } from "../src/core/api.gen";
+import { CARRY_KEY } from "../src/core/trade-carry";
+import { differsFrom } from "../src/league/TradeAnswer";
+import { sendSteps } from "../src/league/TradeSend";
 import { TradeAnalyzer, deadlineNotice, teamName } from "../src/league/TradeAnalyzer";
-import { confidenceLine, verdictWords } from "../src/league/TradeAnswer";
+import { confidenceLine, verdictWords } from "../src/league/trade-words";
 import type { LeagueFetch } from "../src/league/load";
 import { whyNoIdeas } from "../src/league/TradeIdeas";
 import { offerSentence } from "../src/league/TradeSend";
@@ -315,13 +318,13 @@ describe("trade analyzer page", () => {
     await sidesReady();
     fireEvent.click(screen.getByLabelText(/Star Back/));
     fireEvent.click(screen.getByLabelText(/Other Back/));
-    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+    await waitFor(() => expect(waiting).toHaveLength(1));
     fireEvent.click(screen.getByLabelText(/Wide One/));
     waiting[0]?.();
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByText("What this trade changes")).toBeNull();
-    // Asked again, the second answer shows even though the first is still out.
-    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+    // Asked again by itself, and that answer shows.
+    await waitFor(() => expect(waiting).toHaveLength(2));
     waiting[1]?.();
     expect(await screen.findByText("What this trade changes")).toBeTruthy();
   });
@@ -348,16 +351,15 @@ describe("trade analyzer page", () => {
     await sidesReady();
     // What PlayerPoints.window() counts: the playoffs only once the regular season is over.
     expect(screen.getByText(/in the playoffs\s+once they start/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Analyze trade" })).toBeNull();
+    expect(document.querySelector("[data-analyze]")).toBeNull();
     fireEvent.click(screen.getByLabelText(/Star Back/));
-    fireEvent.click(screen.getByLabelText(/Other Back/));
-    const button = screen.getByRole("button", { name: "Analyze trade" });
-    expect(screen.getAllByText(/IR/).length).toBeGreaterThan(0);
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = scrolled;
-    fireEvent.click(button);
+    fireEvent.click(screen.getByLabelText(/Other Back/));
+    expect(screen.getAllByText(/IR/).length).toBeGreaterThan(0);
     await screen.findByText("What this trade changes");
-    await waitFor(() => expect(scrolled).toHaveBeenCalledWith({ block: "nearest" }));
+    // It came while picking: the page hasn't moved.
+    expect(scrolled).not.toHaveBeenCalled();
     expect(JSON.parse(posted[0] ?? "{}")).toEqual({
       teamA: "1",
       teamB: "2",
@@ -367,6 +369,7 @@ describe("trade analyzer page", () => {
     // the number is the lineup change alone: no split into parts
     expect(screen.getByText("Worse for you")).toBeTruthy();
     // points a week large, the whole stretch small under it; your own stand in the answer only
+    expect(document.querySelector("[data-analyze]")?.textContent).toContain("−5.0 a week");
     expect(screen.getAllByText("−5.0")).toHaveLength(1);
     expect(screen.getAllByText("−30.0, next 6 weeks")).toHaveLength(1);
     expect(screen.queryByText(/players' points/)).toBeNull();
@@ -380,9 +383,12 @@ describe("trade analyzer page", () => {
     expect(screen.getByText(/this number named the side that gained more 60% of the/)).toBeTruthy();
     expect(screen.getByText(/not advice on whether to accept/)).toBeTruthy();
     expect(screen.queryByText(/gains \d+ more/)).toBeNull();
-    // Changing a pick clears the old answer.
+    // Changing a pick dims the old answer, out of reach, until the new one is here.
     fireEvent.click(screen.getByLabelText(/Wide One/));
-    await waitFor(() => expect(screen.queryByText("What this trade changes")).toBeNull());
+    await screen.findByText("Checking…", { selector: ".otl-checking" });
+    expect(document.querySelector(".otl-answer-box > [inert]")).not.toBeNull();
+    await waitFor(() => expect(posted).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByText("Checking…")).toBeNull());
   });
 
   it("drops an answer that lands after the picks changed", async () => {
@@ -406,7 +412,7 @@ describe("trade analyzer page", () => {
     await sidesReady();
     fireEvent.click(screen.getByLabelText(/Star Back/));
     fireEvent.click(screen.getByLabelText(/Other Back/));
-    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+    await act(() => new Promise((done) => setTimeout(done, 750)));
     fireEvent.click(screen.getByLabelText(/Wide One/));
     await act(async () => {
       land();
@@ -445,8 +451,7 @@ describe("trade analyzer page", () => {
       expect(notes.some((note) => text.test(note))).toBe(true);
       fireEvent.click(screen.getByLabelText(/Star Back/));
       fireEvent.click(screen.getByLabelText(/Other Back/));
-      const button = screen.getByRole("button", { name: "Analyze trade" });
-      expect((button as HTMLButtonElement).disabled).toBe(false);
+      expect(document.querySelector("[data-analyze]")).not.toBeNull();
     } finally {
       vi.useRealTimers();
     }
@@ -735,6 +740,15 @@ describe("who tends to trade", () => {
     expect(screen.queryByText(/who to ask/)).toBeNull();
   });
 
+  it.each([
+    ["the deadline has passed", { deadlineWeek: 8 }],
+    ["trades are switched off", { tradesOff: true }],
+  ])("shows no label once %s, and the check stays (#3006)", async (_, extra) => {
+    show({ ...LABELLED, ...extra }, IDEAS);
+    await screen.findAllByRole("combobox");
+    expect(screen.queryByText(/Less likely to trade|More likely to trade/)).toBeNull();
+  });
+
   it("says how fast offers are accepted, under the ideas", async () => {
     show(TRADE_LEAGUE, IDEAS);
     await findView();
@@ -834,7 +848,6 @@ describe("who starts more or less", () => {
     await sidesReady();
     fireEvent.click(screen.getByLabelText(/Star Back/));
     fireEvent.click(screen.getByLabelText(/Other Back/));
-    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
     await screen.findByText("What this trade changes");
   }
 
@@ -875,6 +888,7 @@ describe("who starts more or less", () => {
     expect(screen.getByText(/Byes are in the numbers \(from the season's schedule\)/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/Byes after next week/);
     cleanup();
+    sessionStorage.clear();
     await shown({ ...ANALYSIS, byesKnown: false });
     expect(
       screen.getByText(/Byes are missing from the numbers: the season's schedule couldn't be read/),
@@ -1223,7 +1237,7 @@ describe("remembering offers", () => {
     await screen.findByText("What this trade changes");
     press(screen.getByRole("button", { name: /I offered this: Star Back for Other Back/ }));
     await waitFor(() => expect(calls.some((c) => c.startsWith("PUT"))).toBe(true));
-    await waitFor(() => expect(document.activeElement?.textContent).toBe("Next"));
+    await waitFor(() => expect(document.activeElement?.textContent).toMatch(/^Send it to /));
   });
 
   it("leaves the keyboard on the button when the mark can't be saved, and a tap alone", async () => {
@@ -1411,8 +1425,9 @@ describe("checking an offer you received (#946)", () => {
     );
     fireEvent.click(find);
     expect(find.getAttribute("aria-pressed")).toBe("true");
-    expect(screen.queryByRole("button", { name: "Analyze trade" })).toBeNull();
+    expect(document.querySelector("[data-analyze]")).toBeNull();
     cleanup();
+    sessionStorage.clear();
     open({ ...IDEAS, hidden: true, ideas: [] });
     await sidesReady();
     await findView();
@@ -1444,18 +1459,18 @@ describe("checking an offer you received (#946)", () => {
     expect(screen.queryByRole("button", { name: "Remove Wide One" })).toBeNull();
   });
 
-  it("shows what is picked beside Analyze trade once each side has a player", async () => {
+  it("shows what is picked over the answer once each side has a player", async () => {
     open(IDEAS);
     await sidesReady();
-    expect(screen.queryByText(/^You give .*, get /)).toBeNull();
+    expect(screen.queryByText(/ for /, { selector: ".otl-picked" })).toBeNull();
     fireEvent.click(screen.getByLabelText(/Star Back/));
-    expect(screen.queryByText(/^You give .*, get /)).toBeNull(); // only one side so far
+    expect(screen.queryByText(/ for /, { selector: ".otl-picked" })).toBeNull(); // only one side so far
     fireEvent.click(screen.getByLabelText(/Other Back/));
-    expect(screen.getByText("You give Star Back, get Other Back")).toBeTruthy();
+    expect(screen.getByText("Star Back for Other Back")).toBeTruthy();
     // The class the app bar lifts it over itself by (ui/SiteNav.tsx).
     expect(document.querySelector(".otl-analyze-bar.otl-picking")).not.toBeNull();
     fireEvent.click(screen.getByLabelText(/Hurt Guy/));
-    expect(screen.getByText("You give Star Back, get Other Back, Hurt Guy")).toBeTruthy();
+    expect(screen.getByText("Star Back for Other Back, Hurt Guy")).toBeTruthy();
   });
 
   it("starts the result with your side, named as yours", async () => {
@@ -1463,7 +1478,6 @@ describe("checking an offer you received (#946)", () => {
     await sidesReady();
     fireEvent.click(screen.getByLabelText(/Star Back/));
     fireEvent.click(screen.getByLabelText(/Other Back/));
-    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
     await screen.findByText("What this trade changes");
     expect(screen.getByText("Worse for you")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Little Lambs (you)" })).toBeTruthy();
@@ -1495,9 +1509,8 @@ describe("checking an offer you received (#946)", () => {
     await sidesReady();
     fireEvent.click(screen.getByLabelText(/Star Back/));
     fireEvent.click(screen.getByLabelText(/Other Back/));
-    expect(screen.getByText("Little Lambs gives Star Back, gets Other Back")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
-    await screen.findByText(/^Rams is ahead by 75 points/);
+    expect(screen.getByText("Little Lambs: Star Back for Other Back")).toBeTruthy();
+    await screen.findByText(/^Rams is ahead by 75 points/, { selector: ".otl-trade-confidence" });
     expect(screen.getByRole("heading", { name: "Little Lambs" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: /\(you\)/ })).toBeNull();
     expect(screen.getAllByText(/^Gets/).length).toBe(2);
@@ -1511,8 +1524,7 @@ describe("checking an offer you received (#946)", () => {
     fireEvent.change(screen.getAllByRole("combobox")[0]!, { target: { value: "2" } });
     fireEvent.click(screen.getByLabelText(/Other Back/));
     fireEvent.click(screen.getByLabelText(/Star Back/));
-    expect(screen.getByText("Rams gives Other Back, gets Star Back")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
+    expect(screen.getByText("Rams: Other Back for Star Back")).toBeTruthy();
     await screen.findByText("What this trade changes");
     expect(screen.getByText("Worse for you")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Little Lambs (you)" })).toBeTruthy();
@@ -1584,7 +1596,7 @@ describe("opening the tab (#1445)", () => {
     expect(screen.getByText("Pick who you'd give, then who you'd get")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Add a player: You get" })).toBeTruthy();
     expect(screen.getByRole("button", { name: ROW })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Analyze trade" })).toBeNull();
+    expect(document.querySelector("[data-analyze]")).toBeNull();
     await new Promise((r) => setTimeout(r, 20));
     expect(asked(urls)).toEqual([]);
   });
@@ -1596,7 +1608,7 @@ describe("opening the tab (#1445)", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("keeps the roster through the first pick, and shows Analyze once each side has one", async () => {
+  it("keeps the roster through the first pick, and shows the bar once each side has one", async () => {
     phone();
     open();
     await ready();
@@ -1604,7 +1616,7 @@ describe("opening the tab (#1445)", () => {
     expect(searches()).toEqual(["Search players: You give"]);
     expect(screen.queryByRole("button", { name: ROW })).toBeNull();
     expect(screen.queryByText("Pick who you'd give, then who you'd get")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Analyze trade" })).toBeNull();
+    expect(document.querySelector("[data-analyze]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     // What is still missing is said where it is added.
     expect(screen.getByText("Now pick who you'd get")).toBeTruthy();
@@ -1613,7 +1625,7 @@ describe("opening the tab (#1445)", () => {
     // a roster opened by a tap takes focus
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Search players: You get");
     fireEvent.click(screen.getByLabelText(/Other Back/));
-    expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
+    expect(document.querySelector("[data-analyze]")).not.toBeNull();
   });
 
   /** Three teams, the third holding a namesake of the second's back. */
@@ -1654,7 +1666,7 @@ describe("opening the tab (#1445)", () => {
     expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /Other Back/ }).checked).toBe(
       true,
     );
-    expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
+    expect(document.querySelector("[data-analyze]")).not.toBeNull();
     // "You give" is kept, the new team is said, and the keyboard stays in the search.
     expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /Star Back/ }).checked).toBe(
       true,
@@ -1752,7 +1764,6 @@ describe("opening the tab (#1445)", () => {
     await ready();
     fireEvent.click(screen.getByLabelText(/Star Back/));
     fireEvent.click(screen.getByLabelText(/Other Back/));
-    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
     await screen.findByRole("button", { name: /^I offered this/ });
     expect(asked(urls)).toEqual([]);
   });
@@ -1848,7 +1859,7 @@ describe("from a trade to an offer (#1471)", () => {
       check?: boolean;
     } = {},
   ) {
-    const { analysis = BETTER, platform = "sleeper", check = true } = opts;
+    const { analysis = BETTER, platform = "sleeper" } = opts;
     const fetch: LeagueFetch = (url, init) => {
       if (url.endsWith("/trade-analysis")) {
         return Promise.resolve(
@@ -1874,23 +1885,15 @@ describe("from a trade to an offer (#1471)", () => {
     );
     await sidesReady();
     choose("Star Back", "Other Back");
-    if (!check) return;
-    fireEvent.click(screen.getByRole("button", { name: "Analyze trade" }));
   }
 
   const shown = () => screen.findByText("What this trade changes");
 
-  it("keeps the button of a trade put together by hand until it is answered", async () => {
-    await open({ check: false });
-    expect(screen.getByRole("button", { name: "Analyze trade" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Next" })).toBeNull();
-  });
-
-  it("keeps the sides and offers the check again when it fails", async () => {
+  it("offers to check again only after a failure", async () => {
     await open({ analysis: 500 });
     await screen.findByRole("alert");
-    const again = screen.getByRole<HTMLButtonElement>("button", { name: "Analyze trade" });
-    expect(again.disabled).toBe(false);
+    expect(screen.getByRole("button", { name: "Check again" })).toBeTruthy();
+    expect(document.querySelector("[data-analyze]")?.textContent).toContain("Not checked");
     expect(screen.getByRole("button", { name: "Remove Star Back" })).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Next" })).toBeNull();
   });
@@ -1998,12 +2001,18 @@ describe("from a trade to an offer (#1471)", () => {
   it.each([
     ["sleeper", "Sleeper"],
     ["espn", "ESPN"],
-  ] as const)("says where an offer you were sent is answered (%s)", async (platform, site) => {
-    await open({ platform });
-    await shown();
-    expect(screen.getByRole("heading", { name: "Next" })).toBeTruthy();
-    expect(screen.getByText(`Is it their offer? Answer it in ${site}.`)).toBeTruthy();
-  });
+  ] as const)(
+    "says how to send it, and where one sent to you is answered (%s)",
+    async (platform, site) => {
+      await open({ platform });
+      await shown();
+      expect(screen.getByRole("heading", { name: /^Send it to / })).toBeTruthy();
+      expect(document.querySelector(".otl-send-lists")?.textContent).toContain("You get");
+      expect(document.querySelectorAll(".otl-send-steps li")).toHaveLength(3);
+      expect(screen.getByText("They sent you this? How to answer it")).toBeTruthy();
+      expect(screen.getByText(`Answer it in ${site}.`)).toBeTruthy();
+    },
+  );
 
   it.each([
     ["better", 17.4],
@@ -2068,7 +2077,7 @@ describe("an ESPN league's teams", () => {
 });
 
 describe("the links under the offers (#2643)", () => {
-  const chart = { name: "What everyone is worth" };
+  const chart = { name: "Trade values" };
 
   function show(platform: "sleeper" | "espn", status: number, body: unknown) {
     const fetch: LeagueFetch = () => Promise.resolve(answer(status, body));
@@ -2094,5 +2103,120 @@ describe("the links under the offers (#2643)", () => {
     show("sleeper", 409, { detail: "The season is over." });
     await screen.findByText("The season is over.", { exact: false });
     expect(screen.queryByRole("link", chart)).toBeNull();
+  });
+});
+
+describe("why an ESPN check differs from its idea", () => {
+  const idea = IDEAS.ideas[0]!;
+  const analysis = (value: number, dropped: readonly string[] = []): TradeAnalysisOut => ({
+    ...ANALYSIS,
+    weeksCounted: 1,
+    sides: [
+      { ...ANALYSIS.sides[0]!, value, dropped: dropped.map((id) => p(id, id, "RB", 1)) },
+      ANALYSIS.sides[1]!,
+    ],
+  });
+  const mixed = "The idea mixed in our own estimate. This check uses ESPN's numbers alone.";
+
+  it("says nothing when they agree, or when no idea led there", () => {
+    expect(differsFrom(idea, analysis(idea.yourWeekly))).toBeNull();
+    expect(differsFrom(null, analysis(99))).toBeNull();
+  });
+
+  it("says so at 0.1 or more, and that you choose the drop when that differs", () => {
+    expect(differsFrom(idea, analysis(idea.yourWeekly + 0.1))).toBe(mixed);
+    expect(differsFrom(idea, analysis(idea.yourWeekly, ["x"]))).toBe(
+      `${mixed} You choose who to drop.`,
+    );
+  });
+});
+
+describe("the steps for sending", () => {
+  it.each(["sleeper", "espn", "yahoo"] as const)("names the other team (%s)", (platform) => {
+    const steps = sendSteps(platform, "Rams");
+    expect(steps).toHaveLength(3);
+    expect(steps.join(" ")).toContain("Rams");
+  });
+});
+
+describe("sending a checked trade (#3177)", () => {
+  function open(platform: "sleeper" | "espn", league: TradeLeagueOut = TRADE_LEAGUE) {
+    const fetchFn: LeagueFetch = (url) => {
+      if (url.endsWith("/trade-ideas")) return Promise.resolve(answer(200, IDEAS));
+      if (url.endsWith("/trade-analysis")) return Promise.resolve(answer(200, ANALYSIS));
+      return Promise.resolve(answer(200, league));
+    };
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={fetchFn}
+        token={TOKEN}
+        platform={platform}
+        leagueId={LEAGUE}
+        username="me_user"
+      />,
+    );
+  }
+  async function checkIdea() {
+    await findView();
+    fireEvent.click(await screen.findByRole("button", { name: /^Check this trade:/ }));
+    await screen.findByText("What this trade changes");
+  }
+
+  it("says why an ESPN check differs from the idea it came from", async () => {
+    open("espn");
+    await checkIdea();
+    expect(await screen.findByRole("heading", { name: "Send it to Rams" })).toBeTruthy();
+    expect(screen.getByText(/^The idea mixed in our own estimate/)).toBeTruthy();
+  });
+
+  it("says nothing of it on Sleeper", async () => {
+    open("sleeper");
+    await checkIdea();
+    expect(await screen.findByRole("heading", { name: "Send it to Rams" })).toBeTruthy();
+    expect(screen.queryByText(/The idea mixed/)).toBeNull();
+  });
+
+  it("gives no steps after the trade deadline", async () => {
+    open("espn", { ...TRADE_LEAGUE, deadlineAt: "2020-11-01T00:00:00Z" });
+    await sidesReady();
+    choose("Star Back", "Other Back");
+    await screen.findByText("What this trade changes");
+    expect(await screen.findByRole("heading", { name: "Next" })).toBeTruthy();
+    expect(document.querySelector(".otl-send-steps")).toBeNull();
+    expect(screen.getByText("Is it their offer? Answer it in ESPN.")).toBeTruthy();
+  });
+});
+
+describe("the way to Dynasty values takes the trade along (#3200)", () => {
+  /** Sleeper's ids are numbers. */
+  const numbered: TradeLeagueOut = {
+    ...TRADE_LEAGUE,
+    keepsPlayers: true,
+    teams: TRADE_LEAGUE.teams.map((team, t) => ({
+      ...team,
+      players: team.players.map((player, i) => ({ ...player, playerId: `${t + 1}0${i}` })),
+    })),
+  };
+
+  it("puts both sides in the link", async () => {
+    render(
+      <TradeAnalyzer
+        serverUrl={SERVER}
+        fetch={() => Promise.resolve(answer(200, numbered))}
+        token={TOKEN}
+        platform="sleeper"
+        leagueId={LEAGUE}
+        username="me_user"
+        dynasty
+      />,
+    );
+    await sidesReady();
+    choose("Star Back", "Other Back");
+    const link = await screen.findByRole("link", { name: "Check it with dynasty values" });
+    await waitFor(() =>
+      expect(link.getAttribute("href")).toMatch(/^\/app\/dynasty\/\?give=\d+&get=\d+#trade$/),
+    );
+    expect(sessionStorage.getItem(CARRY_KEY)).toContain("Star Back");
   });
 });

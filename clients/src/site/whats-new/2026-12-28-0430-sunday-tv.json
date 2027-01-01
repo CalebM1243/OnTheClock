@@ -1,5 +1,6 @@
 {
   "title": "Sunday scores on your TV",
   "text": "See every matchup of your league live on a big screen.",
-  "href": "/app/sunday/"
+  "href": "/app/sunday/",
+  "adds": true
 }

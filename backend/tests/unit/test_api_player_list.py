@@ -279,3 +279,70 @@ async def test_a_kept_league_is_let_go_in_time_and_the_oldest_first() -> None:
     assert kept.get((1,)) is league
     now[0] = KEPT_SECONDS
     assert kept.get((1,)) is None
+
+
+_COLUMNS = [
+    ("points", "points", False),
+    ("per_game", "perGame", False),
+    ("games", "games", False),
+    ("last", "last", False),
+    ("ahead", "expected", False),
+    ("owned", "owned", False),
+    ("started", "started", False),
+    ("change", "change", False),
+    ("bye", "bye", True),
+    ("opponent", "opponent", True),
+]
+
+
+def _figure_of(row: dict[str, Any], field: str) -> Any:
+    if field == "opponent":
+        return (row.get("meets") or {}).get("opponent")
+    if field == "games":
+        return row["games"] or None
+    return row.get(field)
+
+
+def _shares(fake: FakeSleeperAPI) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        week = int(request.url.path.rsplit("/", 1)[-1])
+        owned = {"fa": 40 + week, "q1": 90, "theirs": 70}
+        return httpx.Response(
+            200, json={p: {"owned": share, "started": share / 2} for p, share in owned.items()}
+        )
+
+    fake.router.get(url__startswith="https://api.sleeper.app/players/nfl/research/").mock(
+        side_effect=answer
+    )
+
+
+@pytest.mark.parametrize(("sort", "field", "least_first"), _COLUMNS)
+@pytest.mark.parametrize("reverse", [False, True])
+def test_every_column_sorts_both_ways_with_the_unknown_last(
+    league: FakeSleeperAPI, sort: str, field: str, least_first: bool, reverse: bool
+) -> None:
+    _many(league)
+    _shares(league)
+    with _api(Lines(SCHEDULE)) as api:
+        _named(api)
+        found = _every(api, sort=sort, reverse=reverse, over="4")
+    figures = [_figure_of(p, field) for p in found]
+    known = [f for f in figures if f is not None]
+    most_first = least_first == reverse
+    assert figures == sorted(known, reverse=most_first) + [None] * (len(figures) - len(known))
+
+
+def test_the_rows_say_the_latest_week_and_how_many_have_him(league: FakeSleeperAPI) -> None:
+    _shares(league)
+    with _api(Lines(SCHEDULE)) as api:
+        by_id = {p["playerId"]: p for p in _every(api, show="all")}
+    assert by_id["fa"]["last"] == 10.0
+    assert (by_id["fa"]["owned"], by_id["fa"]["started"], by_id["fa"]["change"]) == (51, 26, 1)
+    assert "owned" not in by_id["w1"]
+
+
+def test_names_turn_round_too(league: FakeSleeperAPI) -> None:
+    with _api() as api:
+        forward = [p["playerId"] for p in _every(api, sort="name")]
+        back = [p["playerId"] for p in _every(api, sort="name", reverse=True)]
+    assert back == forward[::-1]

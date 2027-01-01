@@ -42,6 +42,7 @@ router = APIRouter(
 )
 MAX_SIDE = 5
 NOT_OPEN = "The trade check opens with week 1 of the season."
+ENDED = "The fantasy season is over. The trade check opens again with week 1 of the next."
 PlayerId = Annotated[str, Field(pattern=r"^[A-Za-z0-9]{1,12}$")]
 Side = Annotated[list[PlayerId], Field(min_length=1, max_length=MAX_SIDE)]
 
@@ -97,10 +98,11 @@ class TradeCheckOut(DomainModel):
 async def _week(service: WaiverService) -> tuple[str, int]:
     state = obj(await service.client.get_raw_nfl_state())
     season, week = str(state.get("season") or ""), state.get("week")
-    if state.get("season_type") != "regular" or not isinstance(week, int):
+    kind, last = state.get("season_type"), REGULAR_WEEKS + PLAYOFF_WEEKS
+    if kind == "post" or (kind == "regular" and isinstance(week, int) and week > last):
+        raise HTTPException(409, ENDED)
+    if kind != "regular" or not isinstance(week, int) or week < 1:
         raise HTTPException(409, NOT_OPEN)
-    if not 1 <= week <= REGULAR_WEEKS + PLAYOFF_WEEKS:
-        raise HTTPException(409, "The fantasy season is over.")
     return season, week
 
 

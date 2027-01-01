@@ -100,8 +100,9 @@ async function phone(browser, base) {
         );
         const skipped = await page.evaluate(
             () =>
-                globalThis.getComputedStyle(globalThis.document.querySelector(".otb-tier"))
-                    .contentVisibility,
+                globalThis.getComputedStyle(
+                    [...globalThis.document.querySelectorAll(".otb-tier")].at(-1),
+                ).contentVisibility,
         );
         check(skipped === "auto", `phone: a tier off the screen is not laid out (${skipped})`);
         await page.waitForFunction(
@@ -197,7 +198,7 @@ async function desktop(browser, base) {
     }
 }
 
-/** A star on a row: one tap, still there after a reload, under My notes; no name is cut
+/** A star on a row: one tap, still there after a reload, under My list; no name is cut
  * off and nothing scrolls sideways at any width. */
 async function starred(browser, base, width) {
     const size = { viewport: { width, height: 844 } };
@@ -229,9 +230,9 @@ async function starred(browser, base, width) {
         await page.reload();
         await page.locator('.otc-star[aria-pressed="true"]').waitFor();
         check((await star.getAttribute("aria-pressed")) === "true", `${width}: still starred`);
-        await page.getByRole("button", { name: "My notes", exact: true }).click();
+        await page.getByRole("button", { name: "My list", exact: true }).click();
         await star.waitFor();
-        check((await page.locator(".otb-row").count()) === 1, `${width}: he is in My notes`);
+        check((await page.locator(".otb-row").count()) === 1, `${width}: he is in My list`);
         await page.getByRole("button", { name: "Tiers", exact: true }).click();
         const fit = await page.evaluate(() => {
             const names = [...globalThis.document.querySelectorAll(".otb-row .otb-name")];
@@ -307,6 +308,21 @@ async function toolbar(browser, base) {
             );
         });
         check(true, "toolbar: from the middle, RB shows running backs from the top");
+        // With one position the tier buttons follow the second tier, and the tiers above them
+        // are drawn from the start. When one took its real height as it came near, the buttons
+        // slid under the finger in Safari, and a tap on them opened a player instead.
+        const above = await page.evaluate(() => {
+            const found = [];
+            let at = globalThis.document.querySelector(".otb-strip").previousElementSibling;
+            for (; at !== null; at = at.previousElementSibling)
+                if (at.matches(".otb-tier"))
+                    found.push(globalThis.getComputedStyle(at).contentVisibility);
+            return found;
+        });
+        check(
+            above.length === 2 && above.every((how) => how === "visible"),
+            `toolbar: the tiers above the tier buttons are drawn from the start (${above})`,
+        );
         // The search opens over the positions, and closes again.
         const field = page.getByRole("searchbox");
         await field.click();
@@ -315,12 +331,30 @@ async function toolbar(browser, base) {
         await page.getByRole("button", { name: "Close the search" }).click();
         check((await field.boundingBox()).width <= 44, "toolbar: and closes to its button");
         await page.getByRole("button", { name: /^Tier 2,/ }).click();
-        await page.waitForFunction(() => {
-            const head = globalThis.document.getElementById("otb-tier-head-2");
-            const bar = globalThis.document.querySelector(".otb-filters");
-            const at = head.getBoundingClientRect().top;
-            return at >= bar.getBoundingClientRect().bottom - 1 && at < globalThis.innerHeight / 2;
-        });
+        await page
+            .waitForFunction(() => {
+                const head = globalThis.document.getElementById("otb-tier-head-2");
+                const bar = globalThis.document.querySelector(".otb-filters");
+                const at = head.getBoundingClientRect().top;
+                return (
+                    at >= bar.getBoundingClientRect().bottom - 1 && at < globalThis.innerHeight / 2
+                );
+            })
+            .catch(async (error) => {
+                // Where it did land: Safari's engine can't be run everywhere.
+                const where = await page.evaluate(() => {
+                    const box = (at) =>
+                        globalThis.document.querySelector(at).getBoundingClientRect();
+                    return {
+                        head: box("#otb-tier-head-2").top,
+                        bar: [box(".otb-filters").top, box(".otb-filters").bottom],
+                        scroll: globalThis.scrollY,
+                        height: globalThis.innerHeight,
+                    };
+                });
+                console.log(`toolbar: the tier jump landed at ${JSON.stringify(where)}`);
+                throw error;
+            });
         check(true, "toolbar: a tier jump lands with its heading in view");
     } finally {
         await context.close();

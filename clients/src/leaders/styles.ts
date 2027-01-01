@@ -20,7 +20,7 @@ export const LEADERS_CSS = `${NARROW_CSS}
 .onl-who small { display: block; font-size: var(--ot-text-xs); color: var(--ot-muted); }
 .onl-end { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
 .onl-holder[data-status="yours"] { color: var(--ot-text); font-weight: 700; }
-.onl-total { display: flex; justify-content: space-between; margin: var(--ot-space-2) 0 0; font-size: var(--ot-text-lg); }
+.onl-total { max-width: none; display: flex; justify-content: space-between; margin: var(--ot-space-2) 0 0; font-size: var(--ot-text-lg); }
 .onl-said { margin: var(--ot-space-2) 0 0; }
 @media (max-width: 400px) {
   .onl-face { display: flex; flex: none; flex-direction: column-reverse; align-items: center; }

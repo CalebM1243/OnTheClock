@@ -12,6 +12,7 @@ import type { LeagueFetch } from "../league/load";
 import { PlayerOpener, Tap } from "../player/Tap";
 import { loadSetup } from "../site/league-setup";
 import { PageHeader } from "../site/PageHeader";
+import { Problem } from "../site/Problem";
 import { Locked, SignInPage, useSignedOut } from "../site/SignInGate";
 import { Skeleton } from "../site/Skeleton";
 import { PlayerPic } from "../ui/PlayerPic";
@@ -94,19 +95,15 @@ function Charts(
       <Controls cut={cut} scoring={scoring} onCut={setCut} onScoring={setScoring} />
       {read === null && <Skeleton shape="rows" />}
       {read?.kind === "problem" && (
-        <section class="ots-card">
-          <p role="alert">{read.message}</p>
-          <button
-            type="button"
-            class="ot-btn"
-            onClick={() => {
-              setHeld(null);
-              setAttempt(attempt + 1);
-            }}
-          >
-            Try again
-          </button>
-        </section>
+        <Problem
+          page
+          what="how old the best are"
+          message={read.message}
+          onRetry={() => {
+            setHeld(null);
+            setAttempt(attempt + 1);
+          }}
+        />
       )}
       {read?.kind === "ok" && held !== null && (
         <Result answer={read.answer} cut={cut} yours={yours} page={props} scoring={held.scoring} />

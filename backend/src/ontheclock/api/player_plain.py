@@ -27,8 +27,9 @@ from ontheclock.api.standsout import stands_out
 from ontheclock.api.waivers import Lines, get_waivers
 from ontheclock.backtest.scoring import league_scoring
 from ontheclock.usage.features import ON_THE_WAY, not_counted
+from ontheclock.waivers.live_form import SEASON_OVER, week_to_read
 from ontheclock.waivers.matchup import WeekLines
-from ontheclock.waivers.service import MAX_WEEK, WaiverService
+from ontheclock.waivers.service import WaiverService
 
 _log = logging.getLogger(__name__)
 
@@ -51,14 +52,10 @@ async def _calendar(service: WaiverService) -> tuple[int | None, int | None, int
         _log.warning("the NFL week couldn't be read (%s)", type(exc).__name__)
         return None, None, None
     season = str(state.get("season") or "")
-    if not season.isdecimal() or state.get("season_type") == "pre":
-        return (int(season) if season.isdecimal() else None), None, None
-    week = state.get("week")
-    if state.get("season_type") != "regular":
-        return int(season), MAX_WEEK, None
-    if not isinstance(week, int) or not 1 <= week <= MAX_WEEK:
-        return int(season), None, None
-    return int(season), week, week
+    if not season.isdecimal():
+        return None, None, None
+    through = week_to_read(state)
+    return int(season), through, None if through == SEASON_OVER else through
 
 
 @router.get("/players/{player_id}", response_model=PlayerView)

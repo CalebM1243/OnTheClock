@@ -113,6 +113,13 @@ def set_status(status: str) -> Change:
     return apply
 
 
+def redraft(fake: FakeSleeperAPI) -> None:
+    """The recorded league keeps players; now it doesn't."""
+    league = fake.responses[LEAGUE]
+    fake.responses[LEAGUE] = league | {"settings": league["settings"] | {"type": 0}}
+    fake.responses[ROSTERS] = [r | {"keepers": None} for r in fake.responses[ROSTERS]]
+
+
 def set_picks(picks: list[dict[str, Any]]) -> Change:
     def apply(fake: FakeSleeperAPI) -> None:
         fake.responses[PICKS] = picks
@@ -312,6 +319,7 @@ async def test_thirty_drafts_slowed_to_the_share_stay_inside_the_live_calls_a_mi
 async def test_waits_quietly_before_the_draft_starts(
     driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
 ) -> None:
+    redraft(driver.fake)
     draft = driver.fake.responses[DRAFT]
     driver.fake.responses[DRAFT] = draft | {
         "status": "pre_draft",
@@ -1290,6 +1298,7 @@ async def test_hints_can_be_turned_off(
 async def test_a_hint_before_the_draft_starts_checks_the_draft(
     hinted: HintDriver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
 ) -> None:
+    redraft(hinted.fake)
     hinted.fake.responses[DRAFT] = hinted.fake.responses[DRAFT] | {"status": "pre_draft"}
     hinted.fake.responses[PICKS] = []
     hinted.at(2.0, set_status("drafting"))
@@ -1377,6 +1386,37 @@ async def test_late_league_changes_arrive_when_the_draft_starts(
     assert "5020" in [k.player_platform_id for k in last.keepers]
     owner = driver.fake.responses[ROSTERS][0]
     assert last.manager(str(owner["roster_id"])).display_name == "New Manager"
+
+
+async def test_kept_players_are_on_the_board_before_a_keeper_draft_starts(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    pre_draft(driver)
+    league = driver.fake.responses[LEAGUE]
+    driver.fake.responses[LEAGUE] = league | {"settings": league["settings"] | {"type": 1}}
+    kept = [all_picks[n] | {"is_keeper": True} for n in (13, 29)]
+    driver.fake.responses[PICKS] = kept[:1]
+    driver.at(100, set_picks(kept))  # the commissioner places another
+    driver.at(400, set_status("drafting"))
+    driver.at(430, set_picks([*all_picks[:1], *kept]))
+    driver.at(500, set_status("complete"))
+    events = await collect(driver.source(sleeper_client))
+
+    started = next(n for n, e in enumerate(events) if isinstance(e, StatusChanged))
+    assert picks_made(events[:started]) == [14, 30]
+    assert picks_made(events) == [14, 30, 1]
+
+
+async def test_a_draft_without_keepers_reads_no_picks_before_it_starts(
+    driver: Driver, sleeper_client: SleeperClient
+) -> None:
+    pre_draft(driver)
+    redraft(driver.fake)
+    reads: list[int] = []
+    driver.at(600, lambda f: reads.append(f.calls.count(PICKS)))
+    driver.at(610, set_status("complete"))
+    await collect(driver.source(sleeper_client))
+    assert reads == [0]
 
 
 async def test_a_failed_league_read_at_the_start_keeps_the_old_copy_and_tries_again(

@@ -3,12 +3,13 @@
  * its own file in whats-new/ (docs/BACKLOG.md), so two pull requests never write to the same
  * place. The file is named `YYYY-MM-DD-HHMM-a-few-words.json`, the day it went in and the
  * time (UTC) it was written, and holds `title`, `text`, `href`, `big` if it is and `group` if
- * the address doesn't say it (`groupOf`), and `page` if it adds one. One that
+ * the address doesn't say it (`groupOf`), `adds` if it adds a page, and
+ * `page` if site search is to call that page new. One that
  * is `big` also puts its day in `BIG_NEWS` (whats-new.ts), which is all that the other pages
  * load of it.
  * Every line follows docs/CLAIMS.md. No version numbers and no fixes nobody noticed.
  */
-export const GROUPS = ["Your league", "NFL", "Draft", "Alerts", "Small things"] as const;
+export const GROUPS = ["Your league", "Players", "NFL", "Draft", "Alerts", "Small things"] as const;
 export type Group = (typeof GROUPS)[number];
 
 export interface WhatsNew {
@@ -25,6 +26,8 @@ export interface WhatsNew {
    * "New" beside its page in site search, each for two weeks. */
   readonly big?: boolean;
   readonly group?: Group;
+  /** It adds a page: listed in full, where a change to an old page is folded away. */
+  readonly adds?: boolean;
   /** A page it adds, as site search knows it: "New" beside that page's name for two weeks. */
   readonly page?: string;
 }
@@ -50,17 +53,36 @@ export const WHATS_NEW_FILES = import.meta.glob<WhatsNewFile>("./whats-new/*.jso
   import: "default",
 });
 
+/** The pages of each group, by their folders; the rest are "Small things". */
+const PAGES: readonly (readonly [Group, string])[] = [
+  ["Your league", "league guillotine career season yearbook record sunday sunday-plan team-names"],
+  [
+    "Players",
+    "rankings start trending roles touchdowns near-the-goal steady leaders corrections " +
+      "trade-chart trade-check player-stats seasons ages with-without how-long-out season-values " +
+      "handcuffs streamers injuries today who-is-it",
+  ],
+  [
+    "NFL",
+    "teams schedule standings nfl-playoffs offenses depth-watch moves outlook preseason " +
+      "milestones picks playoff-pool survivor",
+  ],
+  [
+    "Draft",
+    "board practice cheatsheet scouting keepers rewind dynasty draft-order host away hindsight " +
+      "draft-class rookies this-or-that rounds next-season scoring try",
+  ],
+];
+
 /** Where a change is listed: as its file says, else by the page it opens. */
 export function groupOf(entry: WhatsNew): Group {
   if (entry.group !== undefined) return entry.group;
   const { href } = entry;
   if (href.includes("#alert")) return "Alerts";
   if (href.includes("#nfl")) return "NFL";
-  if (/^\/app\/(league|guillotine)\//.test(href)) return "Your league";
-  if (/^\/app\/((board|practice|cheatsheet|scouting|keepers|rewind|dynasty)\/.*)?$/.test(href)) {
-    return "Draft";
-  }
-  return "Small things";
+  if (/^\/app\/(#|$)/.test(href)) return "Draft";
+  const folder = /^\/app\/([^/]+)\//.exec(href)?.[1] ?? "";
+  return PAGES.find(([, folders]) => folders.split(" ").includes(folder))?.[0] ?? "Small things";
 }
 
 const DAY_MS = 86_400_000;

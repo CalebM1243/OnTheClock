@@ -151,13 +151,20 @@ async function main() {
         await context.routeWebSocket(/\/channel$/, (ws) => {
             if (ws.url().includes(`/sleeper/drafts/${SLEEPER}/`)) behindChannel(ws);
         });
+        // Where the key leads: a page this check has no answers for.
+        await context.route("**/league/", (route) =>
+            route.fulfill({
+                contentType: "text/html",
+                body: "<meta name=viewport content=width=device-width><title>League</title><style>@view-transition { navigation: auto }</style>",
+            }),
+        );
         const page = await context.newPage();
         // The 20 seconds behind are passed on the page's own clock, not waited out.
         await page.clock.install();
         const errors = [];
         page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
         await page.goto(`${base}/`);
-        // A stranger opens on the front page: give it the key, which opens the draft page.
+        // A stranger opens on the front page: give it the key, which opens League.
         // The front page opens the key box by itself once the server says it has no Google sign-in.
         await page.getByRole("heading", { level: 1 }).waitFor();
         await page.waitForLoadState("networkidle");
@@ -166,6 +173,8 @@ async function main() {
         }
         await page.getByLabel("Access key").fill(TOKEN);
         await page.getByRole("button", { name: "Use this key" }).tap();
+        await page.waitForURL(/\/league\//);
+        await page.goto(`${base}/`);
         await page.getByLabel("Draft link or number").fill(SLEEPER);
         await page.getByRole("button", { name: "Follow the draft" }).tap();
         await page.getByText("Which team is yours?").waitFor();

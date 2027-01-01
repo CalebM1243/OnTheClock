@@ -11,5 +11,6 @@
     "icon": "clock",
     "added": "2026-12-28"
   },
-  "description": "Which NFL game to watch this week, hour by hour, with your starters and your opponents' in all your fantasy leagues."
+  "description": "Which NFL game to watch this week, hour by hour, with your starters and your opponents' in all your fantasy leagues.",
+  "early": ["/api/v1/nfl/games"]
 }

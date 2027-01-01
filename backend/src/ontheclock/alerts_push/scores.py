@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -95,7 +95,8 @@ class ScoreAlerts:
         self._reads: dict[tuple[int, str, str], tuple[datetime, _Read]] = {}
         """By account and league: the latest kickoff it was read after, and the read."""
         self._last: Mapping[str, Stats] = {}
-        """The totals of the run before, for what a play added."""
+        """The last totals seen of each player, for what a play added. Empty until the
+        first read of a week, and after a restart."""
         self._week = 0
 
     async def run(self) -> None:
@@ -164,7 +165,7 @@ class ScoreAlerts:
                 await self._check(account, leagues, rows, stamp, now)
             except Exception:
                 log.exception("phone alerts: an account's touchdown check failed")
-        self._last = rows
+        self._last = {**self._last, **rows}
 
     async def _read_lineups(
         self, accounts: list[tuple[int, list[League]]], slate: Slate, kickoff: datetime
@@ -293,6 +294,9 @@ class ScoreAlerts:
                 continue
             count = touchdowns(stats or {}, defense=who.defense)
             mark = tens_of(most.get(pid, 0.0))
+            if old is not None and who.defense and pid not in self._last:
+                # At kickoff a defense has points for having allowed none yet: not news.
+                old = replace(old, tens=max(old.tens, mark))
             new, scored, passed = step(old, count, mark, now.timestamp())
             seen[pid] = new.kept()
             if scored:
@@ -303,8 +307,13 @@ class ScoreAlerts:
         caught = {p for p, s in rows.items() if self._added(p, s, "rec_td")}
         return paired(plays, passed_to, caught), seen
 
+    def _before(self, player_id: str) -> Stats | None:
+        """His totals of the run before: none yet for a player who had no row in it, whose
+        first catch may be a touchdown. ``None`` when nobody's are known."""
+        return self._last.get(player_id, {}) if self._last else None
+
     def _added(self, player_id: str, stats: Stats, key: str) -> bool:
-        before = self._last.get(player_id)
+        before = self._before(player_id)
         return before is not None and stats.get(key, 0.0) > before.get(key, 0.0)
 
     def _item(
@@ -339,7 +348,7 @@ class ScoreAlerts:
 
     def _gained(self, side: Side, rows: Mapping[str, Stats]) -> Callable[[Starter], float | None]:
         def gained(who: Starter) -> float | None:
-            before = self._last.get(who.sleeper_id)
+            before = self._before(who.sleeper_id)
             if side.score is None or before is None:
                 return None
             after = side.score(who.sleeper_id, rows.get(who.sleeper_id, {}))

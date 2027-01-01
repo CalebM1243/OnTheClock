@@ -120,7 +120,10 @@ def test_a_bye_is_said(league: FakeSleeperAPI, monkeypatch: pytest.MonkeyPatch) 
 
     monkeypatch.setattr("ontheclock.waivers.service._byes", byes)
     _sleeper_says(monkeypatch, [_row("9001")])
-    assert _out(_week(league, BEFORE)) == [("LB", "9001", "on a bye")]
+    body = _week(league, BEFORE)
+    assert _out(body) == [("LB", "9001", "on a bye")]
+    # The page's locked-drop line goes by this, for him as for anyone (#3006).
+    assert [h.get("onBye", False) for h in body["holes"] if h["player"] is not None] == [True]
 
 
 def test_a_zero_counts_only_once_his_game_has_begun(

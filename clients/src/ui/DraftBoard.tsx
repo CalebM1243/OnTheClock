@@ -76,6 +76,59 @@ function tapped({ player, round, roundPick, auctionAmount }: DraftPick): TapPlay
   };
 }
 
+/** What an open square says before its pick: a guess, or the person's own plan. */
+export interface Guess {
+  readonly kind: "likely" | "plan";
+  readonly name: string;
+  /** The second line ("RB · 22%"); null without one. */
+  readonly detail: string | null;
+}
+
+function GuessWords(props: {
+  readonly guess: Guess;
+  readonly now: string | null;
+  readonly onOpen?: (() => void) | undefined;
+}): JSX.Element {
+  const { guess, now, onOpen } = props;
+  const words = (
+    <>
+      {now === null ? null : <span class="otp-cell-now">{now}</span>}
+      <span class="otp-sr">{guess.kind === "plan" ? "Your plan: " : "Likely: "}</span>
+      <span class="otp-guess-name">{guess.name}</span>
+      {guess.detail === null ? null : (
+        <>
+          <span class="otp-sr">, </span>
+          <span class="otp-guess-detail">{guess.detail}</span>
+        </>
+      )}
+    </>
+  );
+  if (onOpen === undefined) return <span class="otp-guess">{words}</span>;
+  return (
+    <button type="button" class="otp-guess" onClick={onOpen}>
+      {words}
+    </button>
+  );
+}
+
+/** A square whose pick is not made: who is picking, a guess, or nothing. */
+function Open(props: {
+  readonly now: boolean;
+  readonly nowWords: string;
+  readonly guess?: Guess | undefined;
+  readonly onGuess?: (() => void) | undefined;
+}): JSX.Element | null {
+  const { now, nowWords, guess, onGuess } = props;
+  if (guess === undefined) return now ? <span class="otp-cell-now">{nowWords}</span> : null;
+  return (
+    <GuessWords
+      guess={guess}
+      now={now ? nowWords : null}
+      onOpen={guess.kind === "likely" ? onGuess : undefined}
+    />
+  );
+}
+
 function Cell(props: {
   readonly pick: DraftPick | undefined;
   readonly mine: boolean;
@@ -88,6 +141,9 @@ function Cell(props: {
   readonly nowWords: string;
   /** The team that made a traded pick, when it is not the column's own. */
   readonly to?: string | undefined;
+  /** What the square says while it is open. */
+  readonly guess?: Guess | undefined;
+  readonly onGuess?: (() => void) | undefined;
 }): JSX.Element {
   const { pick, mine, now, next, to } = props;
   const position = pick?.player.position ?? null;
@@ -100,11 +156,10 @@ function Cell(props: {
       data-mine={mine ? "" : undefined}
       data-now={now || undefined}
       data-next={next || undefined}
+      data-guess={props.guess?.kind}
     >
       {pick === undefined ? (
-        now ? (
-          <span class="otp-cell-now">{props.nowWords}</span>
-        ) : null
+        <Open now={now} nowWords={props.nowWords} guess={props.guess} onGuess={props.onGuess} />
       ) : (
         <>
           <span class="otp-cell-name">
@@ -188,6 +243,12 @@ export interface DraftGridProps {
   readonly picks: readonly DraftPick[];
   /** A traded pick: who made it, and whether that is the person. */
   readonly traded?: (pick: DraftPick) => { readonly name: string; readonly mine: boolean } | null;
+  /** What an open square says (the person's own tab only: never a shared board), and what
+   * a tap on a likely one does. */
+  readonly guess?: ((round: number, column: number) => Guess | undefined) | undefined;
+  readonly onGuess?: ((round: number, column: number) => void) | undefined;
+  /** Makes each team's name a button (the Monday mock lists its picks). */
+  readonly onTeam?: (slot: number) => void;
   /** The live page's board: a quieter mark for the pick on the clock, and only the
    * person's next pick outlined. `opensAt`: the round to open on while no pick is on the
    * clock. */
@@ -225,7 +286,13 @@ export function DraftGrid(props: DraftGridProps): JSX.Element {
                 data-mine={team.slot === slot ? "" : undefined}
                 title={team.name}
               >
-                {team.name}
+                {props.onTeam === undefined ? (
+                  team.name
+                ) : (
+                  <button type="button" onClick={() => props.onTeam?.(team.slot)}>
+                    {team.name}
+                  </button>
+                )}
               </th>
             ))}
           </tr>
@@ -246,6 +313,8 @@ export function DraftGrid(props: DraftGridProps): JSX.Element {
                     latest={pick?.pickNo === latest}
                     nowWords={props.live === undefined ? "On the clock" : "picking"}
                     to={trade?.name}
+                    guess={pick === undefined ? props.guess?.(i + 1, j + 1) : undefined}
+                    onGuess={() => props.onGuess?.(i + 1, j + 1)}
                   />
                 );
               })}

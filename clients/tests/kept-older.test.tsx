@@ -14,6 +14,7 @@ import { Lineup } from "../src/league/Lineup";
 import type { LeagueFetch } from "../src/league/load";
 import { keepLines, linesNow } from "../src/league/more-facts";
 import { waiversPage } from "../src/league/Waivers";
+import { soonLine } from "../src/league/season-soon";
 import { StandingsApp } from "../src/nflstandings/StandingsApp";
 import { ScheduleApp } from "../src/schedule/ScheduleApp";
 import { forgetAccountProbe } from "../src/site/account-probe";
@@ -89,6 +90,7 @@ const KINDS: Record<
     answer: answers.schedule as unknown as Json,
   },
   more: null,
+  "season-dates": null,
 };
 
 beforeEach(() => vi.useFakeTimers({ now: NOW, toFake: ["setTimeout", "clearTimeout", "Date"] }));
@@ -189,6 +191,25 @@ it("leaves out a kept headline that lacks its line or its time", () => {
   delete record[0]!.body["power"]!["at"];
   storage.setItem(LAST_ANSWER_KEY, JSON.stringify(record));
   expect(linesNow(league, NOW)).toEqual({ regret: "4 pts left" });
+});
+
+it("words the kept season dates with any one field of a date gone", () => {
+  const row = {
+    key: "deadline",
+    label: "Trade deadline",
+    at: null,
+    firstWeek: null,
+    lastWeek: 11,
+    weekEnds: "2026-11-23T20:15:00-05:00",
+    note: null,
+  };
+  for (const field of Object.keys(row)) {
+    const older: Json = { ...row };
+    delete older[field];
+    expect(() =>
+      soonLine([older as unknown as Parameters<typeof soonLine>[0][number]], NOW),
+    ).not.toThrow();
+  }
 });
 
 /** The kinds a source file keeps: what it names to ``keepId`` where it calls ``keepAnswer``.

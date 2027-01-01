@@ -200,7 +200,7 @@ def lineup_regret(
         best: dict[int, tuple[float, frozenset[str]]] = {}
         for team, roster in data.rosters[week].items():
             if team in started:  # a starter missing from the roster list still counts
-                best[team] = _best(data, week, roster | started[team], started[team])
+                best[team] = best_lineup(data, week, roster | started[team], started[team])
         for team, (best_points, best_set) in best.items():
             real = actual[team]
             # A week's best is never less than what was started (a starter whose position
@@ -249,7 +249,7 @@ def _best_man(
     return BestMan(player, name, round(total, 1), len(started[player]), *about(player))
 
 
-def _best(
+def best_lineup(
     data: SeasonData, week: int, roster: frozenset[str], started: frozenset[str]
 ) -> tuple[float, frozenset[str]]:
     """The best lineup of ``roster``, individual defenders included. In a league that starts

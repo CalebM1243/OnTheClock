@@ -4,6 +4,7 @@ import { RESET_CSS, TOKENS_CSS } from "../../site/tokens";
 import { SITE_NAV_CSS } from "../../ui/SiteNav";
 import { loadRemembered, saveRemembered } from "../remembered";
 import { Front, FRONT_CSS } from "./FrontPage";
+import { takeEarly } from "./early";
 import { noteSignedIn, peekLeagueOf, peekOf } from "./stranger";
 import { mountPage } from "../../site/Guard";
 import { browserStore } from "../../site/browser-store";
@@ -40,9 +41,12 @@ export function openFront(host: HTMLElement): void {
     style.remove();
     piece.bootApp(host);
   };
+  // Read before the app takes the first drawing's place.
+  const early = takeEarly(host);
   mountPage(
     <Front
       picture="front-panel.jpg"
+      early={early}
       peek={peekOf(location.hash) || undefined}
       peekLeague={peekLeagueOf(location.hash) || undefined}
       onSignedIn={() => {
@@ -51,7 +55,8 @@ export function openFront(host: HTMLElement): void {
       }}
       onKey={(token) => {
         saveRemembered(browserStore(), { ...loadRemembered(browserStore()), token });
-        void toApp();
+        // Where Google's sign-in comes back to as well: their own team, not a draft's link.
+        location.assign("league/");
       }}
     />,
     host,

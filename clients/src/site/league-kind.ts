@@ -6,6 +6,7 @@
  */
 const KINDS_KEY = "ontheclock.league.kind.v1";
 const ANYWAY_KEY = "ontheclock.keepers.anyway.v1";
+const DONE_KEY = "ontheclock.keepers.done.v1";
 const KEEP = 20;
 const ID = /^(espn:)?\d{1,25}$/;
 
@@ -45,6 +46,83 @@ export function rememberKind(store: Store, leagueId: string, kind: Kind): void {
   if (!ID.test(leagueId)) return;
   const rest = Object.entries(kinds(store)).filter(([id]) => id !== leagueId);
   write(store, KINDS_KEY, Object.fromEntries([...rest, [leagueId, kind]].slice(-KEEP)));
+}
+
+/** Where a chosen league's kind and keepers are kept: Sleeper and ESPN ones only. */
+export function kindKeyOf(source: { readonly kind: string; readonly id?: string }): string | null {
+  if (source.id === undefined) return null;
+  if (source.kind === "sleeper") return source.id;
+  return source.kind === "espn" ? espnKindKey(source.id) : null;
+}
+
+/** What a list of Sleeper leagues says of one by its name ("best ball dynasty"): nothing for
+ * a league it names no keeping for. */
+export function rememberFormat(store: Store, leagueId: string, formatName: string): void {
+  if (formatName.includes("dynasty")) rememberKind(store, leagueId, "dynasty");
+  else if (formatName === "keeper") rememberKind(store, leagueId, "keeper");
+}
+
+/** What is known of a keeper league's keepers: how many its own site lists as kept, and when
+ * they were last worked out here. */
+export interface KeepersDone {
+  readonly kept?: number;
+  readonly at?: number;
+}
+
+function doneList(store: Store): Partial<Record<string, KeepersDone>> {
+  const all = json(store, DONE_KEY);
+  return typeof all === "object" && all !== null ? all : {};
+}
+
+const count = (v: unknown): number | undefined =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined;
+
+export function keepersDone(store: Store, key: string): KeepersDone {
+  const one = doneList(store)[key];
+  const kept = count(one?.kept);
+  const at = count(one?.at);
+  return { ...(kept === undefined ? {} : { kept }), ...(at === undefined ? {} : { at }) };
+}
+
+function keepDone(store: Store, key: string, one: KeepersDone): void {
+  if (!ID.test(key)) return;
+  const rest = Object.entries(doneList(store)).filter(([id]) => id !== key);
+  write(store, DONE_KEY, Object.fromEntries([...rest, [key, one]].slice(-KEEP)));
+}
+
+/** What the league's own answer lists as kept; none (or not set yet) clears it. */
+export function rememberKept(store: Store, key: string, kept: number): void {
+  const { at } = keepersDone(store, key);
+  if (kept === 0 && keepersDone(store, key).kept === undefined) return;
+  keepDone(store, key, { ...(at === undefined ? {} : { at }), ...(kept > 0 ? { kept } : {}) });
+}
+
+/** Keepers were worked out for this league in this browser. */
+export function rememberWorkedOut(store: Store, key: string, at: number): void {
+  keepDone(store, key, { ...keepersDone(store, key), at });
+}
+
+/** The kind remembered of a chosen league; `undefined`: not known. */
+export function kindOfSource(
+  store: Store,
+  source: { readonly kind: string; readonly id?: string },
+): Kind | undefined {
+  const key = kindKeyOf(source);
+  const kind = key === null ? undefined : kinds(store)[key];
+  return kind === "redraft" || kind === "keeper" || kind === "dynasty" || kind === "guillotine"
+    ? kind
+    : undefined;
+}
+
+/** What one read of a league said of its keeping, under its key ({@link kindKeyOf}). */
+export function rememberRead(
+  store: Store,
+  key: string,
+  read: { readonly leagueKind?: Kind | null | undefined; readonly kept?: number | undefined },
+): void {
+  if (!read.leagueKind) return;
+  rememberKind(store, key, read.leagueKind);
+  if (read.leagueKind === "keeper") rememberKept(store, key, read.kept ?? 0);
 }
 
 /** True only for a league Sleeper calls a dynasty one. */
@@ -117,11 +195,25 @@ function currentKindKey(store: Store): string | null {
   return typeof choice?.leagueId === "string" ? choice.leagueId : null;
 }
 
-/** Whether Prep lists Keepers last: its league keeps nobody. */
-export function keepersLast(store: Store): boolean {
+/** Where the Keepers page's advice and the practice page's typed keepers are saved, each
+ * by `sleeper:<id>` or `espn:<id>` (site/keepers-mine.ts, practice/kept-typed.ts). */
+const TYPED_KEYS = ["ontheclock.keepers.mine.v1", "ontheclock.practice.kept.v1"];
+
+function typedBefore(store: Store, key: string): boolean {
+  const saved = key.startsWith("espn:") ? key : `sleeper:${key}`;
+  return TYPED_KEYS.some((at) => {
+    const all = json(store, at);
+    return typeof all === "object" && all !== null && saved in all;
+  });
+}
+
+/** Whether Prep leaves Keepers out: its league keeps nobody, none were typed for it and the
+ * person never asked for the page all the same. Not known counts as shown. */
+export function keepersHidden(store: Store): boolean {
   try {
     const id = currentKindKey(store);
-    return id !== null && startsFresh(store, id);
+    if (id === null || !startsFresh(store, id)) return false;
+    return !typedBefore(store, id) && !saidAnyway(store, id);
   } catch {
     return false; // Blocked storage: nothing is known.
   }
