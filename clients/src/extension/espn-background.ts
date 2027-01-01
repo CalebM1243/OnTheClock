@@ -184,6 +184,12 @@ export class BackgroundLeagues {
     await this.deps.session.set({ [BUSY_KEY]: this.deps.now() + MAX_BUSY_MS });
   }
 
+  /** Called when a lineup change is over: takes back the mark of {@link progress}, unless a
+   * read of ours is going on. */
+  async rest(): Promise<void> {
+    if (this.running === null) await this.deps.session.set({ [BUSY_KEY]: 0 });
+  }
+
   async enabled(): Promise<boolean> {
     const kept = await this.deps.local.get([ENABLED_KEY]);
     return kept[ENABLED_KEY] !== false;

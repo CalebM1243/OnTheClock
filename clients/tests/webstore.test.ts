@@ -12,6 +12,7 @@ import { encodePng, readPng } from "../scripts/png.mjs";
 import {
   codeProblems,
   ESPN_API_HOST,
+  ESPN_WRITE_HOST,
   forWebStore,
   STORE_TITLE,
   MAX_DESCRIPTION,
@@ -129,7 +130,12 @@ describe("the Chrome Web Store build's manifest", () => {
     expect("key" in store).toBe(false);
     expect(store.host_permissions).toEqual([`https://${SERVER_HOST}/*`]);
     // No server of one's own, and so no "any website": only ESPN's data host, later.
-    expect(store.optional_host_permissions).toEqual([`https://${ESPN_API_HOST}/*`]);
+    expect(store.optional_host_permissions).toEqual([
+      `https://${ESPN_API_HOST}/*`,
+      `https://${ESPN_WRITE_HOST}/*`,
+    ]);
+    // Only our own app's pages may message it, and no other extension.
+    expect(store.externally_connectable).toEqual({ matches: [`https://${SERVER_HOST}/app/*`] });
     // The hand-installed copy keeps reading ESPN from install, as before.
     expect(MANIFEST.host_permissions).toContain(`https://${ESPN_API_HOST}/*`);
     expect("key" in MANIFEST).toBe(true); // unpacked installs keep their fixed id
@@ -207,7 +213,16 @@ describe("the store's rules catch", () => {
     ["a missing icon", (m) => delete m.icons["48"], /no 48 px icon/],
     ["no toolbar icon", (m) => (m.action = { default_icon: {} } as never), /toolbar/],
     ["its own CSP", (m) => (m.content_security_policy = {}), /content security policy/],
-    ["web pages messaging it", (m) => (m.externally_connectable = {}), /no web page/],
+    [
+      "another site's pages messaging it",
+      (m) => (m.externally_connectable = { matches: ["https://example.com/*"] }),
+      /no web page but our own/,
+    ],
+    [
+      "other extensions messaging it",
+      (m) => (m.externally_connectable = { ids: ["*"] }),
+      /no web page but our own/,
+    ],
   ])("%s", (_what, change, expected) => {
     expect(problemsWith(change).join("\n")).toMatch(expected);
   });

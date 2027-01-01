@@ -159,6 +159,12 @@ describe("what the version covers", () => {
     "/healthz",
   ];
 
+  // What has a yes of its own: a lineup change needs the note agreed to on the Lineup page, the
+  // box on the settings page and Chrome's own question, then a tap for every change (#2010).
+  const ROUTES_WITH_THEIR_OWN_YES: readonly string[] = [
+    "/api/v1/espn/leagues/{}/lineup/orders/{}{}",
+  ];
+
   it("lists every server route the extension's code names", () => {
     const routes = new Set<string>();
     for (const file of extensionSources()) {
@@ -166,7 +172,9 @@ describe("what the version covers", () => {
       for (const [, route] of code.matchAll(/[`"'}](\/(?:api\/v1|auth|healthz)[^`"'?\s]*)/g))
         routes.add((route as string).replace(/\$\{[^}]*\}/g, "{}"));
     }
-    expect([...routes].sort()).toEqual(ROUTES_AT_VERSION_1);
+    expect([...routes].sort()).toEqual(
+      [...ROUTES_AT_VERSION_1, ...ROUTES_WITH_THEIR_OWN_YES].sort(),
+    );
     expect(CONSENT_VERSION).toBe(1);
   });
 });

@@ -119,6 +119,7 @@ function fakeChrome() {
       onInstalled: new Happening(),
       onConnect: new Happening(),
       onMessage: new Happening(),
+      onMessageExternal: new Happening(),
     },
     permissions: {
       contains: vi.fn(() => Promise.resolve(true)),
@@ -676,5 +677,43 @@ describe("a development build", () => {
     await settle();
     expect(askedFor(HOME)).toEqual([]);
     expect(browser.runtime.reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("our own Lineup page (#2010)", () => {
+  const page = { url: `${SERVER}/app/league/`, origin: SERVER, frameId: 0, tab: {} };
+  const hello = { kind: "handcuff-espn-lineup", action: "hello" };
+  const order = { ...hello, action: "set", leagueId: "123", order: "a".repeat(32) };
+  async function ask(message: object, sender: object): Promise<unknown> {
+    const reply = vi.fn();
+    browser.runtime.onMessageExternal.emit(message, sender, reply);
+    await vi.waitFor(() => expect(reply).toHaveBeenCalledTimes(1));
+    return reply.mock.calls[0]?.[0] as unknown;
+  }
+
+  it("is told whether a lineup may be set, and can open the box for it", async () => {
+    await start();
+    expect(await ask(hello, page)).toEqual({ signedIn: true, allowed: true });
+    await browser.storage.local.set({ espnBackgroundOn: false });
+    expect(await ask(hello, page)).toEqual({ signedIn: true, allowed: false });
+    expect(await ask(order, page)).toEqual({ state: "not-allowed" });
+    await ask({ ...hello, action: "allow" }, page);
+    await vi.waitFor(() => expect(browser.runtime.openOptionsPage).toHaveBeenCalled());
+  });
+
+  it("is the only one answered, and nothing is asked for another site", async () => {
+    await start();
+    asked.length = 0;
+    const evil = { ...page, url: "https://evil.test/app/", origin: "https://evil.test" };
+    expect(await ask(order, evil)).toBeUndefined();
+    expect(asked).toEqual([]);
+  });
+
+  it("gets nothing changed once the agreement is taken back", async () => {
+    await start();
+    await browser.storage.local.set({ [CONSENT_KEY]: undefined });
+    asked.length = 0;
+    expect(await ask(order, page)).toEqual({ state: "signed-out" });
+    expect(asked).toEqual([]);
   });
 });

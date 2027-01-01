@@ -31,15 +31,23 @@ export const SERVER_HOST = "ontheclock-production.up.railway.app";
  * person's ESPN login, so a league they opened stays current with no tab open. */
 export const ESPN_API_HOST = "lm-api-reads.fantasy.espn.com";
 
+/** Where ESPN takes a lineup change the person tapped and confirmed (issue #2010). */
+export const ESPN_WRITE_HOST = "lm-api-writes.fantasy.espn.com";
+
+/** The only web pages that may message the extension: our own app's (the Lineup page asks for
+ * a change by its number; src/extension/lineup-site.ts checks again who asks). */
+export const SITE_PAGES = [`https://${SERVER_HOST}/app/*`];
+
 /** The hosts the Web Store build may reach from install on. */
 export const INSTALL_HOSTS = [SERVER_HOST];
 
 /** Addresses only a developer's own server uses: not in the store build at all. */
 const LOCAL_HOSTS = ["http://localhost/*", "http://127.0.0.1/*"];
 
-/** The one host the store build may ask for later: ESPN's data host, from the switch that
- * keeps opened leagues current. It has no permission for a server of one's own. */
-export const LATER_HOSTS = [`https://${ESPN_API_HOST}/*`];
+/** The two hosts the store build may ask for later, each from its own box on the settings
+ * page: ESPN's data host (keeps opened leagues current) and the one that takes a lineup
+ * change. It has no permission for a server of one's own. */
+export const LATER_HOSTS = [`https://${ESPN_API_HOST}/*`, `https://${ESPN_WRITE_HOST}/*`];
 
 export const MAX_NAME = 75;
 export const MAX_SHORT_NAME = 12;
@@ -55,11 +63,13 @@ export function forWebStore(manifest) {
     delete out.key;
     out.short_name = out.name;
     out.name = STORE_TITLE;
-    const later = (out.host_permissions ?? []).filter((host) => LATER_HOSTS.includes(host));
     out.host_permissions = (out.host_permissions ?? []).filter(
         (host) => !LATER_HOSTS.includes(host) && !LOCAL_HOSTS.includes(host),
     );
-    out.optional_host_permissions = later;
+    out.optional_host_permissions = [...LATER_HOSTS];
+    out.externally_connectable = {
+        matches: (out.externally_connectable?.matches ?? []).filter((m) => SITE_PAGES.includes(m)),
+    };
     return out;
 }
 
@@ -164,8 +174,9 @@ export function storeProblems(manifest, files, iconSizes = {}) {
         problems.push("the service worker is not in the build");
     if (manifest.content_security_policy !== undefined)
         problems.push("keep Chrome's default content security policy (no remote or eval'd code)");
-    if (manifest.externally_connectable !== undefined)
-        problems.push("no web page may message the extension");
+    const { matches: pages = [], ...others } = manifest.externally_connectable ?? {};
+    if (Object.keys(others).length > 0 || pages.some((page) => !SITE_PAGES.includes(page)))
+        problems.push("no web page but our own app's may message the extension");
     if (files.some((name) => name === "dev-build.txt"))
         problems.push("a development build was packaged");
     return problems;

@@ -100,7 +100,10 @@ async function main() {
     const manifest = JSON.parse(readFileSync(join(extension, "manifest.json"), "utf8"));
     check(
         JSON.stringify(manifest.optional_host_permissions) ===
-            JSON.stringify(["https://lm-api-reads.fantasy.espn.com/*"]),
+            JSON.stringify([
+                "https://lm-api-reads.fantasy.espn.com/*",
+                "https://lm-api-writes.fantasy.espn.com/*",
+            ]),
         "the store version can never ask for any website",
     );
     const heard = [];
