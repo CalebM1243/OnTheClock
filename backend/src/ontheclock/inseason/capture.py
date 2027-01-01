@@ -62,6 +62,7 @@ from ontheclock.adapters.epoch import from_epoch_ms
 from ontheclock.adapters.espn.rankers import parse as parse_rankers
 from ontheclock.adapters.sleeper.projections import MAX_ROWS
 from ontheclock.adapters.sleeper.snapshots import in_window
+from ontheclock.ffc import snapshot as ffc
 from ontheclock.inseason.store import CaptureError, CaptureStore, Kind, utc
 
 DEFAULT_WINDOW = ("08-01", "02-15")
@@ -73,6 +74,11 @@ projections are saved daily, whatever the calendar says (:func:`capture_once`)."
 RANKERS_WINDOW_START = (8, 1)
 RANKERS_LAST_LOOK = (9, 20)
 """After this day the schedule isn't even asked: no season starts later."""
+PRICES_WINDOW = ("07-01", "09-15")
+"""When Fantasy Football Calculator's draft prices are kept daily (issue #955). It keeps one
+window a year, so the prices of the days before the season are gone unless saved then."""
+PRICES_RETRY = timedelta(hours=6)
+"""A read that kept nothing is not asked again sooner: the site asks not to be called often."""
 RANKERS_LAST_DAY = (9, 10)
 """Without a schedule, the last day ESPN's analysts' ranks are read."""
 DYNASTY_LISTS = ("adp_dynasty_ppr", "adp_dynasty_2qb")
@@ -772,6 +778,74 @@ def _reason(exc: BaseException, timeout_seconds: float) -> str:
     return f"{type(exc).__name__}: {exc}"[:200]
 
 
+class Prices:
+    """The daily copy of Fantasy Football Calculator's draft prices, one per format.
+    ``fetch`` is one bounded GET, as in :mod:`ontheclock.ffc.snapshot`."""
+
+    def __init__(self, fetch: ffc.Fetch, *, call_gap: float = ffc.CALL_GAP_SECONDS) -> None:
+        self.fetch = fetch
+        self.call_gap = call_gap
+        self._tried: dict[str, datetime] = {}
+
+    async def outcomes(
+        self, store: CaptureStore, clock: Callable[[], datetime], timeout_seconds: float
+    ) -> list[Outcome]:
+        """What this run read; nothing outside :data:`PRICES_WINDOW`. Never raises."""
+        now = utc(clock())
+        if not in_window(now.date(), PRICES_WINDOW):
+            return []
+        found: list[Outcome] = []
+        for fmt in ffc.FORMATS:
+            key = f"{now.year}/{fmt.replace('-', '')}"
+            try:
+                last = await asyncio.to_thread(store.last, "ffc-adp", key)
+                tried = self._tried.get(key)
+                if (last is not None and now - last.taken_at < ffc.MIN_GAP) or (
+                    tried is not None and now - tried < PRICES_RETRY
+                ):
+                    continue
+                if found:
+                    await asyncio.sleep(self.call_gap)
+                self._tried[key] = now
+                found.append(await self._one(store, fmt, key, clock, timeout_seconds))
+            except Exception as exc:  # an extra: never touches another kind
+                found.append(Outcome("ffc-adp", key, "failed", _reason(exc, timeout_seconds)))
+        return found
+
+    async def _one(
+        self,
+        store: CaptureStore,
+        fmt: str,
+        key: str,
+        clock: Callable[[], datetime],
+        timeout_seconds: float,
+    ) -> Outcome:
+        year = utc(clock()).year
+        url = f"{ffc.BASE_URL}/{fmt}?teams=12&year={year}&position=all"
+        _, body = await asyncio.wait_for(asyncio.to_thread(self.fetch, url), timeout_seconds)
+        try:
+            raw, players = await asyncio.to_thread(ffc.check_answer, body)
+        except ffc.NotOpenError:
+            # Fine in July; from August the season should be there, so someone looks.
+            status: Literal["too soon", "failed"] = (
+                "failed" if utc(clock()).month >= 8 else "too soon"
+            )
+            return Outcome("ffc-adp", key, status, f"{year} is not served yet")
+        capture = await asyncio.to_thread(
+            store.record, "ffc-adp", key, raw, utc(clock()), rows=players, info=_price_days(raw)
+        )
+        return Outcome("ffc-adp", key, capture.status, f"{players} players, {capture.file}")
+
+
+def _price_days(raw: Any) -> str:
+    """The days the prices were drawn from: a test takes the last copy ending before the
+    season's first game."""
+    meta = raw.get("meta") if isinstance(raw, dict) else None
+    if not isinstance(meta, dict):
+        return ""
+    return f"{str(meta.get('start_date'))[:10]} to {str(meta.get('end_date'))[:10]}"
+
+
 async def capture_once(
     reader: Reader,
     store: CaptureStore,
@@ -782,8 +856,10 @@ async def capture_once(
     timeout_seconds: float = FETCH_TIMEOUT_SECONDS,
     kickoffs: Kickoffs | None = None,
     rankers: RankersFetch | None = None,
+    prices: Prices | None = None,
 ) -> list[Outcome]:
-    """Fetch and keep whatever is due (:func:`_capture_sleeper`), then, if ``rankers``
+    """Fetch and keep whatever is due (:func:`_capture_sleeper`), then the draft prices of
+    ``prices`` (on their own days), then, if ``rankers``
     reads ESPN's analysts' lists, the day's copy of them. That read follows Sleeper's, in
     its own step: its failure or its shape changing can't touch another kind."""
     gaps = gaps or Gaps()
@@ -796,6 +872,9 @@ async def capture_once(
         timeout_seconds=timeout_seconds,
         kickoffs=kickoffs,
     )
+    if prices is not None:
+        with store.locked():
+            outcomes += await prices.outcomes(store, clock, timeout_seconds)
     if rankers is None or (window is not None and not in_window(utc(clock()).date(), window)):
         return outcomes
     with store.locked():

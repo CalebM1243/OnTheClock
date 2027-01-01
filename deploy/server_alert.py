@@ -30,8 +30,9 @@ Each kind of alert (and each job) keeps ONE open issue (label ``server-alert``,
 opened when trouble starts, commented on when what is wrong changes, and closed once all
 is well again. Most trouble clears by itself, so the repository's owner is not told at
 first: the issue is assigned to them (which mails them) only if it is still open after
-``TELL_AFTER``. A live site that is down is assigned at once. After that the only further
-mail is the closing, or the site going down. Needs ``GITHUB_TOKEN`` (issues: write) and ``GITHUB_REPOSITORY``.
+``TELL_AFTER``. A live site that is down, or a Sunday of live scores not being saved, is
+assigned at once. After that the only further mail is the closing, or one of those two
+starting. Needs ``GITHUB_TOKEN`` (issues: write) and ``GITHUB_REPOSITORY``.
 
 Standard library only, so a workflow runs it without installing anything.
 """
@@ -165,8 +166,10 @@ TELL_AFTER = timedelta(hours=3)
 """How long an alert stays open before the owner is told. Of the first 17 alerts, 16
 closed by themselves within 2 hours."""
 TOLD_MARKER = "<!-- otc-told -->"
-URGENT = "Down"
-"""The one trouble (:func:`trouble` name) the owner is told of at once."""
+LOST_SUNDAY = "Sunday scores are not being saved"
+URGENT = ("Down", LOST_SUNDAY)
+"""The troubles (:func:`trouble` names) the owner is told of at once: the site being
+down, and data that can't be fetched later not being saved."""
 
 REMINDER = Kind("reminder", "Reminder", "1d76db", "Something only you can do, on its day")
 REMINDERS = Path(__file__).with_name("reminders.json")
@@ -267,6 +270,7 @@ def problems_in(body: dict[str, Any] | None, now: datetime | None = None) -> lis
     found.extend(_signup_alerts(body))
     found.extend(_store_alerts(body))
     found.extend(_live_day_alerts(body))
+    found.extend(_keeping_alerts(body, now or datetime.now(UTC)))
     alerts = body.get("alerts")
     if isinstance(alerts, list):
         for alert in alerts:
@@ -483,20 +487,85 @@ def _store_alerts(body: dict[str, Any]) -> list[str]:
 
 
 def _live_day_alerts(body: dict[str, Any]) -> list[str]:
-    """A Sunday of live scores (docs/CAPTURES.md) due today or tomorrow has no room."""
+    """A Sunday of live scores (docs/CAPTURES.md) due today or tomorrow has no room, or
+    the one due today is not being saved."""
+    found: list[str] = []
     short = body.get("liveDayShort")
-    if not isinstance(short, dict):
-        return []
-    day, free = short.get("day"), short.get("freeMb")
-    if not isinstance(day, str) or not isinstance(free, int):
+    if isinstance(short, dict):
+        day, free = short.get("day"), short.get("freeMb")
+        if isinstance(day, str) and isinstance(free, int):
+            found.append(
+                trouble(
+                    "Sunday scores will not be saved",
+                    f"Nobody notices, but the live scores of {day} can't be fetched later, and "
+                    f"with {free} MB free they will not be kept (180 MB is needed to start).",
+                    "Before the first kickoff, make the volume bigger in Railway "
+                    "(docs/CAPACITY.md) or start a Claude thread with this issue's link.",
+                )
+            )
+    lost = body.get("liveDayFailing")
+    if isinstance(lost, dict):
+        day, why = lost.get("day"), lost.get("why")
+        if isinstance(day, str) and isinstance(why, str):
+            found.append(
+                trouble(
+                    LOST_SUNDAY,
+                    f"Nobody notices, but the live scores of {day} can't be fetched later, and "
+                    f"right now they are not being saved: {why[:80]}.",
+                    "Start a Claude thread with this issue's link today.",
+                )
+            )
+    return found
+
+
+LINES_STALE_HOURS = 48
+RANKS_STALE_HOURS = 72
+RANKS_DAYS = ((8, 5), (9, 5))
+"""When ESPN's analysts' ranks are surely owed: read daily from 1 August to the first
+kickoff (about 9 September)."""
+PRICES_DAYS = ((8, 5), (9, 15))
+"""When draft prices are surely owed. In July the site may not serve the season yet."""
+_IN_SEASON = re.compile(r"\d{4} week \d+")
+
+
+def _hours_old(text: object, now: datetime) -> float | None:
+    """How old a time on /healthz is; ``None`` if it is empty or unreadable."""
+    found = _when(text)
+    return None if found is None else (now - found).total_seconds() / 3600
+
+
+def _keeping_alerts(body: dict[str, Any], now: datetime) -> list[str]:
+    """Something saved day by day has stopped without failing any other check."""
+    lost: list[str] = []
+    stopped = body.get("keepersStopped")
+    if isinstance(stopped, list):
+        lost.extend(str(name)[:40] for name in stopped[:10])
+    note = body.get("capturesNote")
+    if body.get("captures") == "ok" and isinstance(note, str) and _IN_SEASON.fullmatch(note):
+        age = _hours_old(body.get("capturesLinesAt"), now)
+        if age is not None and age >= LINES_STALE_HOURS:
+            lost.append("player betting lines")
+    first, last = RANKS_DAYS
+    if "capturesRankersAt" in body and first <= (now.month, now.day) <= last:
+        age = _hours_old(body.get("capturesRankersAt"), now)
+        if age is None or age >= RANKS_STALE_HOURS:
+            lost.append("ESPN analysts' ranks")
+    if "capturesPricesAt" in body:
+        today = (now.month, now.day)
+        age = _hours_old(body.get("capturesPricesAt"), now)
+        # Once a copy was made, it must go on; from 5 August there must be one.
+        owed = PRICES_DAYS[0] <= today <= PRICES_DAYS[1]
+        began = (7, 1) <= today <= PRICES_DAYS[1] and body.get("capturesPricesAt")
+        if (began and (age is None or age >= RANKS_STALE_HOURS)) or (owed and age is None):
+            lost.append("draft prices (Fantasy Football Calculator)")
+    if not lost:
         return []
     return [
         trouble(
-            "Sunday scores will not be saved",
-            f"Nobody notices, but the live scores of {day} can't be fetched later, and with "
-            f"{free} MB free they will not be kept (180 MB is needed to start).",
-            "Before the first kickoff, make the volume bigger in Railway (docs/CAPACITY.md) "
-            "or start a Claude thread with this issue's link.",
+            "Daily saving stopped",
+            f"Nobody notices, but these are not being saved and can't be fetched later: "
+            f"{', '.join(lost)}.",
+            "Start a Claude thread with this issue's link this week.",
         )
     ]
 
@@ -634,8 +703,8 @@ def told(issue: dict[str, Any]) -> bool:
     return TOLD_MARKER in (issue.get("body") or "") or bool(issue.get("assignees"))
 
 
-def is_urgent(problems: list[str]) -> bool:
-    return any(p.split(":", 1)[0] == URGENT for p in problems)
+def urgent_in(problems: list[str]) -> set[str]:
+    return {p.split(":", 1)[0] for p in problems} & set(URGENT)
 
 
 def tell(github: GitHub, issue: dict[str, Any]) -> None:
@@ -701,7 +770,7 @@ def sync(
         title = f"{kind.title}: {', '.join(p.split(':', 1)[0] for p in problems)}"[:120]
         body = body_for(github.repo, problems, f"Since {stamp}. {detail}", key) + mark
         issue = {"title": title, "body": body, "labels": [kind.label]}
-        if kind == TEST or is_urgent(problems):
+        if kind == TEST or urgent_in(problems):
             create_issue(github, {**issue, "body": f"{body}\n{TOLD_MARKER}"})
         else:
             github.call("POST", "/issues", issue)
@@ -713,8 +782,8 @@ def sync(
     number = issue["number"]
     before = found.group(1).split("|") if found is not None else []
     body = body_for(github.repo, problems, f"Changed at {stamp}. {detail}", key) + mark
-    worse = is_urgent(problems) and URGENT not in before
-    # An owner who already hears about it gets no more comments, unless the site went down.
+    worse = bool(urgent_in(problems) - set(before))
+    # An owner who already hears about it gets no more comments, unless something urgent is new.
     if not told(issue) or worse:
         said = "Now, at " + stamp + ":\n\n" + "\n\n".join(problems)
         if worse and told(issue):

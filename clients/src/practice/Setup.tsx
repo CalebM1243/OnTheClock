@@ -1145,16 +1145,15 @@ function Copied(props: {
       {words.auctionNote ? (
         <p class="otp-note">An auction league practices as an auction.</p>
       ) : null}
-      {choices.byHand ? null : (
-        <KeptPlayers
-          api={props.api}
-          league={keptOf(choices.place, choices.sleeper, choices.espn)}
-          typed={choices.typed}
-          onTyped={choices.setTyped}
-          without={choices.without}
-          onWithout={choices.setWithout}
-        />
-      )}
+      <KeptPlayers
+        api={props.api}
+        league={keptOf(choices.place, choices.sleeper, choices.espn)}
+        typed={choices.typed}
+        onTyped={choices.setTyped}
+        without={choices.without}
+        onWithout={choices.setWithout}
+        byHand={choices.byHand}
+      />
       {props.spot}
       {choices.byHand ? <p class="otp-note">{BY_HAND}</p> : null}
     </>

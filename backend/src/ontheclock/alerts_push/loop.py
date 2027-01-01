@@ -768,6 +768,7 @@ class AlertLoop:
         self._pickup_left.clear()
         slate = await self.lines.upcoming()
         if slate is None:
+            await self._last_finals()
             return
         playing = bool(due_kickoffs(slate, now) or late_look(slate, now))
         accounts: list[int] = []
@@ -799,6 +800,25 @@ class AlertLoop:
         await asyncio.gather(
             self._shared(slate, accounts, leagues, apart), self._apart(slate, apart)
         )
+
+    async def _last_finals(self) -> None:
+        """The season's last week has all kicked off: no kickoff is left to alert for, but
+        its final scores are still to be said."""
+        slate = await self.lines.ended()
+        if slate is None:
+            return
+        accounts = await asyncio.to_thread(self.store.listening)
+        try:
+            async with asyncio.timeout(RUN_SECONDS):
+                for account in self._send_turns.order(accounts):
+                    try:
+                        if self.active(account):
+                            self._send_turns.begun(account)
+                            await self.finals.check(account, slate)
+                    except Exception:
+                        log.exception("phone alerts: an account's final score check failed")
+        except TimeoutError:
+            log.warning("phone alerts: the final scores ran out of time")
 
     async def _shared(
         self,

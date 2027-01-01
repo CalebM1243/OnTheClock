@@ -61,10 +61,11 @@ describe("who was taken in each round", () => {
     expect(pressed(both, { round: 1, playerId: "2" })).toEqual([{ round: 1, playerId: "2" }]);
   });
 
-  it("waits longer each time, at most fifteen seconds", () => {
-    expect(pauseAfter(0)).toBe(2_000);
-    expect(pauseAfter(1)).toBeGreaterThan(pauseAfter(0));
-    expect(pauseAfter(40)).toBe(15_000);
+  it("asks often for the first half minute, then less and less, at most every 15 seconds", () => {
+    expect(pauseAfter(0)).toBe(1_500);
+    expect(pauseAfter(19)).toBe(1_500);
+    expect(pauseAfter(20)).toBeGreaterThan(pauseAfter(19));
+    expect(pauseAfter(60)).toBe(15_000);
   });
 });
 
@@ -246,7 +247,7 @@ describe("the card", () => {
     await pass(GIVE_UP_MS + 60_000);
     expect(screen.getByRole("alert").textContent).toContain("taking longer");
     const asked = firstRounds(sent).length;
-    expect(asked).toBeLessThan(30);
+    expect(asked).toBeLessThan(50);
     await pass(60_000);
     expect(firstRounds(sent)).toHaveLength(asked);
   });

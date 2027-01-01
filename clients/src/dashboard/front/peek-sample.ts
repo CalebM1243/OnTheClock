@@ -99,6 +99,7 @@ export function sampleLeague(seed = SEED): PeekLeagueData {
       playoffStart: 15,
       lastScored: WEEKS_DONE,
       bestBall: false,
+      chopped: false,
       winnerRoster: null,
       spots: [],
     },
@@ -111,6 +112,7 @@ export function sampleLeague(seed = SEED): PeekLeagueData {
       ties: 0,
       points: Math.round(row.points * 100) / 100,
       possible: Math.round(row.possible * 100) / 100,
+      out: null,
     })),
     managers: TEAMS.map((name, at) => ({
       userId: sampleId(at),

@@ -104,7 +104,8 @@ days.
 * **For 2026 it covers 8 to 15 September, and the first game was on 9 September** (read
   23 December 2026). 2026's clean August prices are gone.
 
-So from July 2027 a daily copy is kept:
+So from July 2027 a daily copy is kept. The live server keeps its own by itself
+([CAPTURES.md](CAPTURES.md), `ffc-adp`); the same can be run by hand:
 
 ```bash
 uv run ontheclock ffc snapshot --out data/ffc --season 2027            # inside the window

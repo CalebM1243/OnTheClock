@@ -1,4 +1,4 @@
-/** What the page's numbers mean, and its two choices. Its own file, so the build's first
+/** The page's two choices, with nothing over the tables but them (#2265). Their own file, so the build's first
  * screen can draw it too (site/first-screen.tsx). */
 import type { JSX } from "preact";
 
@@ -14,11 +14,6 @@ interface IntroProps {
 export function TouchdownsIntro(props: IntroProps): JSX.Element {
   return (
     <section class="ots-card">
-      <p>
-        Expected is what an average player scores from the same spots on the field. A gap often
-        evens out. It doesn&apos;t say when, and our projections don&apos;t use it. Good players can
-        beat the average for years.
-      </p>
       <Choices {...props} />
     </section>
   );

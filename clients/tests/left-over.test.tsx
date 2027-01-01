@@ -57,6 +57,7 @@ describe("the list", () => {
   it("shows ten, then all, and filters by position", () => {
     render(<LeftOver rows={many} face={face} bye={() => 7} />);
     expect(names()).toHaveLength(10);
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Nobody took");
     screen.getByText(LEFT_NOTE);
     expect(screen.getAllByText(/bye week 7/)).toHaveLength(10);
     fireEvent.click(screen.getByRole("button", { name: "Show all" }));

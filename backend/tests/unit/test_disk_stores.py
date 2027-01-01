@@ -63,11 +63,13 @@ def test_a_file_that_goes_away_during_the_count_is_skipped(
         assert set(measure(tmp_path)) == {"accounts", "keptSleeper"}  # the folder stays
 
 
+@pytest.mark.rule
 def test_every_name_is_said_once() -> None:
     assert len({s.name for s in STORES}) == len(STORES)
     assert all(s.limit_mb > 0 for s in STORES)
 
 
+@pytest.mark.rule
 def test_every_database_of_a_persons_is_claimed(tmp_path: Path) -> None:
     """The list of files that hold account numbers grows with each new store."""
     from ontheclock import damaged
@@ -78,6 +80,7 @@ def test_every_database_of_a_persons_is_claimed(tmp_path: Path) -> None:
     assert account_numbers(tmp_path) == set()
 
 
+@pytest.mark.rule
 def test_a_new_unclaimed_file_is_named_by_the_app(tmp_path: Path, fake_sleeper: object) -> None:
     """The app with its stores on: everything it writes has an entry. A file no entry
     claims fails this, by name."""

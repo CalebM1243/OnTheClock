@@ -129,6 +129,9 @@ class Weeks:
     async def upcoming(self) -> Slate:
         return Slate(SEASON, self.week, {"KC": self.yahoo.now + timedelta(days=3)})
 
+    async def ended(self) -> None:
+        return None
+
 
 def drafting(push: PushStore) -> tuple[Yahoo, Phone, YahooDraftReminders]:
     yahoo, phone = Yahoo(), Phone()

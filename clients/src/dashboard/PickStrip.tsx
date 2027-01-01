@@ -7,7 +7,8 @@ import type { JSX } from "preact";
 import { useLayoutEffect, useMemo, useRef } from "preact/hooks";
 
 import type { DraftPick, DraftSnapshot } from "../core/api.gen";
-import { pickLabel, shortName } from "../core/format";
+import { pickLabel } from "../core/format";
+import { draftName } from "../core/short-name";
 import { teamChoices } from "../core/view";
 import { PlayerPic } from "../ui/PlayerPic";
 import { nextUp, type NextUp } from "./pick-order";
@@ -57,7 +58,7 @@ function Taken(props: { readonly pick: DraftPick; readonly team: string; readonl
         size="s"
       />
       <span class="otd-strip-words">
-        <b>{shortName(player.name, player.position)}</b>
+        <b>{draftName(player.name, player.position)}</b>
         <span>
           <i>{player.position ?? "?"}</i> {props.team}
         </span>

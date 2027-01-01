@@ -1,4 +1,5 @@
 /** Each kind of answer is the page's own: the same address, the same words (issue #3109). */
+import { browserStore } from "../src/site/browser-store";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { FreePlayersAnswer } from "../src/core/api.gen";
@@ -35,7 +36,7 @@ function world(reply: Reply = () => undefined) {
     const got = own === undefined ? askAnswer(url.href, body) : own;
     return Promise.resolve(got === null ? new Response("{}", { status: 503 }) : Response.json(got));
   };
-  const place: AskPlace = { store: localStorage, tab: sessionStorage, fetch, serverUrl: SITE };
+  const place: AskPlace = { store: browserStore(), tab: sessionStorage, fetch, serverUrl: SITE };
   const got = async (question: Settled) => answerTo(question, place);
   const paths = (): string[] => asked.map(({ url }) => url.pathname);
   return { got, asked, paths, place };

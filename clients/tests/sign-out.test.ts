@@ -10,7 +10,13 @@ import { join, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { REMEMBERED_KEY, type TextStore } from "../src/dashboard/remembered";
-import { FRONT_PEEK_KEY, DRAFT_ORDER_KEY, SAVED_LEAGUE_KEYS } from "../src/site/saved-league";
+import {
+  FRONT_PEEK_KEY,
+  DRAFT_ORDER_KEY,
+  SAVED_LEAGUE_KEYS,
+  SEEN_KEYS,
+} from "../src/site/saved-league";
+import { openStore } from "../src/site/browser-store";
 import {
   PHONE_WAIT_MS,
   SIGNED_IN_NOTE,
@@ -31,6 +37,9 @@ class Store implements TextStore {
   }
   removeItem(key: string): void {
     this.data.delete(key);
+  }
+  keys(): string[] {
+    return [...this.data.keys()];
   }
 }
 
@@ -152,8 +161,41 @@ describe("signing out", () => {
   });
 });
 
+describe("keys named after a league, a draft or a season", () => {
+  const kept = [
+    "otc.news-seen.espn.11111111",
+    "otc.headlines-seen.sleeper.1",
+    "otc.lately.seen.espn.11111111",
+    "ontheclock.playoffpool.2026",
+    "otc.next-picks.open",
+  ];
+
+  it("go with the person", () => {
+    const store = new Store();
+    for (const key of [...kept, "otc.somebody.else"]) store.setItem(key, "x");
+    forgetOnDevice(store);
+    expect(store.keys().sort()).toEqual(["ontheclock.forgotten.v1", "otc.somebody.else"]);
+  });
+
+  it("go from the browser's own storage, and from memory when it won't save", () => {
+    for (const real of [localStorage, null]) {
+      localStorage.clear();
+      const { store } = openStore(() => real);
+      for (const key of kept) store.setItem(key, "x");
+      expect([...store.keys()].sort()).toEqual([...kept].sort());
+      forgetOnDevice(store);
+      expect(store.keys()).toEqual(["ontheclock.forgotten.v1"]);
+    }
+    localStorage.clear();
+  });
+});
+
 /** Browser-storage keys that hold nothing about a person (a setting of the page itself). */
 const HARMLESS: readonly string[] = [
+  // Whether the draft night plan card is folded: a view choice.
+  "ot:plan-folded",
+  // An event of the page, not a key.
+  "ot:plan-changed",
   // Addresses of pages opened lately on this device, for Everything's row.
   "ontheclock.opened.v1",
   // Addresses of pages pinned on this device (#2536): no league or name in them.
@@ -215,7 +257,7 @@ const HARMLESS: readonly string[] = [
   "ontheclock.whoisit.v1",
 ];
 
-describe("every ontheclock.* browser key", () => {
+describe("every browser key", () => {
   it("is cleared on sign-out or on the short list of harmless ones", () => {
     const found = new Set<string>();
     const walk = (dir: string): void => {
@@ -227,7 +269,8 @@ describe("every ontheclock.* browser key", () => {
           walk(path);
         } else if (/\.tsx?$/.test(name) && name !== "api.gen.ts") {
           for (const m of readFileSync(path, "utf8").matchAll(
-            /["'`](ontheclock\.[A-Za-z0-9.-]+)["'`]/g,
+            // A key made with a league's id or a year ends where that is put in.
+            /["'`]((?:ontheclock|otc)\.[A-Za-z0-9.-]+|ot:[a-z-]+)(?:["'`]|\$\{)/g,
           ))
             if (m[1] !== undefined) found.add(m[1]);
         }
@@ -248,7 +291,8 @@ describe("every ontheclock.* browser key", () => {
       EXTENSION_NOTE,
       ...HARMLESS,
     ]);
-    expect([...found].filter((key) => !cleared.has(key)).sort()).toEqual([]);
+    const left = [...found].filter((key) => !cleared.has(key) && !SEEN_KEYS.test(key));
+    expect(left.sort()).toEqual([]);
     expect(found.size).toBeGreaterThan(10);
   });
 });

@@ -108,7 +108,9 @@ function Shown({ data, onYear }: { data: DraftClass; onYear: (year: number) => v
   const [position, setPosition] = useState<string>(ALL);
   const [order, setOrder] = useState("picked");
   if (data.year === null)
-    return <p class="ots-card">The class isn&apos;t read yet. Try again in a few minutes.</p>;
+    return (
+      <p class="ots-card odc-unread">The class isn&apos;t read yet. Try again in a few minutes.</p>
+    );
   const drafted = data.players.some((p) => p.round !== null);
   const orders = ORDERS.filter(
     ([key]) =>

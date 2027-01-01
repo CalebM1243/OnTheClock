@@ -50,6 +50,8 @@ export interface PeekLeague {
   /** The last week whose scores are final (0: none known). */
   readonly lastScored: number;
   readonly bestBall: boolean;
+  /** A guillotine league (Sleeper's "Chopped"): the lowest score goes out each week. */
+  readonly chopped: boolean;
   /** The champion's roster, once the league is complete. */
   readonly winnerRoster: number | null;
   /** The lineup's spots without the bench: "QB", "RB", "FLEX"... */
@@ -66,6 +68,8 @@ export interface PeekRoster {
   readonly points: number;
   /** What the best lineup each week would have scored, by Sleeper's own count; null if absent. */
   readonly possible: number | null;
+  /** Guillotine: the week this team was chopped; null while it is in. */
+  readonly out: number | null;
 }
 
 export interface PeekManager {
@@ -193,6 +197,7 @@ export function leagueOf(value: unknown): PeekLeague | null {
     playoffStart: Math.min(MAX_WEEKS + 1, whole(settings.playoff_week_start)),
     lastScored: Math.min(MAX_WEEKS, whole(settings.last_scored_leg)),
     bestBall: settings.best_ball === 1,
+    chopped: settings.type === 3,
     winnerRoster: winner !== null && winner > 0 ? winner : null,
     spots: list(found.roster_positions)
       .map((spot) => text(spot, 12))
@@ -245,6 +250,7 @@ export function rosterOf(value: unknown): PeekRoster | null {
     ties: whole(settings.ties),
     points: hundredths(settings.fpts, settings.fpts_decimal),
     possible: num(settings.ppts) === null ? null : hundredths(settings.ppts, settings.ppts_decimal),
+    out: whole(settings.eliminated) || null,
   };
 }
 
