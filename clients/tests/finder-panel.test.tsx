@@ -289,6 +289,41 @@ describe("the auction's 'Worth to you' list", () => {
     expect(rows()).toEqual(all);
   });
 
+  it("leaves the player on the block to his own card, and finds him by name", async () => {
+    const { auctionState } = await import("./helpers");
+    const state = auctionState();
+    const block = { playerId: "a1", bid: 10, bidderSlot: 3, nominatorSlot: 3, endsAt: null };
+    const listed = () => tableRows("Worth to you").map((row) => /Player a\d/.exec(row)?.[0]);
+    const all = ["Player a1", "Player a2", "Player a3"];
+    const { rerender } = render(draw(buildView(state, 7, NOW)));
+    expect(listed()).toEqual(all);
+    const up = buildView({ ...state, block: { block, at: 1 } }, 7, NOW);
+    rerender(draw(up));
+    expect(listed()).toEqual(all.slice(1));
+    // Bidding is over and the sheet without him is still on its way: he stays off.
+    rerender(draw(buildView({ ...state, block: { block: null, at: 2 } }, 7, NOW)));
+    expect(listed()).toEqual(all.slice(1));
+    rerender(draw(up));
+    type("a1");
+    expect(listed()).toEqual(["Player a1"]);
+    fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+    // Somebody else is up: he is listed again, and the new one is not.
+    const next = { ...block, playerId: "a2" };
+    rerender(draw(buildView({ ...state, block: { block: next, at: 3 } }, 7, NOW)));
+    expect(listed()).toEqual(["Player a1", "Player a3"]);
+    expect(screen.queryByRole("table", { name: "Put up next" })).toBeNull();
+  });
+
+  it("leaves no empty heading when he was the only row", async () => {
+    const { auctionState, auctionOption } = await import("./helpers");
+    const state = auctionState({ options: [auctionOption("a1", 60, 48)], nominate: [] });
+    const block = { playerId: "a1", bid: 10, bidderSlot: 3, nominatorSlot: 3, endsAt: null };
+    render(draw(buildView({ ...state, block: { block, at: 1 } }, 7, NOW)));
+    expect(screen.queryByRole("table", { name: "Worth to you" })).toBeNull();
+    expect(screen.queryByRole("table", { name: "Put up next" })).toBeNull();
+    expect(screen.getByLabelText("On the block")).toBeTruthy();
+  });
+
   it("says when nobody is found", async () => {
     const { auctionState } = await import("./helpers");
     render(draw(buildView(auctionState(), 7, NOW)));
