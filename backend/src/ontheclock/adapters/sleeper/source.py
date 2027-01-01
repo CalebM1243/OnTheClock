@@ -294,14 +294,6 @@ class SleeperDraftSource:
         self._start_slowdown = 1.0
         self._all_read_at = -math.inf
         """When the draft was last read with its traded picks and league."""
-        # Hints that a pick was just made (see look_now).
-        self._wake = asyncio.Event()
-        self._tokens = float(NUDGE_BURST)
-        self._tokens_at = monotonic()
-        self._last_tick_at = -math.inf
-        self._follow_ups: list[float] = []
-        self._hinted = False  # the wake was a hint (look_now), not a feed
-        self._read_asked = False  # the wake is for a read of Sleeper, not only a feed
         self._picks_were_fed = False
         # Auctions (see _tick): the block last sent, and the draft's last_picked as of
         # the last picks read that had every sale (with the reads made since it moved).
@@ -325,7 +317,18 @@ class SleeperDraftSource:
         """Sleeper's time of the latest action at the last check of the fed block; a
         fed draft from before it is not used (see :func:`_moment`)."""
         self._verified_at = -math.inf
+        self._init_hints()
         self._init_change_state()
+
+    def _init_hints(self) -> None:
+        """Hints that a pick was just made (see :meth:`look_now`)."""
+        self._wake = asyncio.Event()
+        self._tokens = float(NUDGE_BURST)
+        self._tokens_at = self._monotonic()
+        self._last_tick_at = -math.inf
+        self._follow_ups: list[float] = []
+        self._hinted = False  # the wake was a hint (look_now), not a feed
+        self._read_asked = False  # the wake is for a read of Sleeper, not only a feed
 
     def _init_change_state(self) -> None:
         """What is kept to notice what a commissioner changes mid-draft."""
@@ -708,19 +711,7 @@ class SleeperDraftSource:
         """
         self._news_came()
         context = await self.load_context()
-        self._context = context
-        self._seen.clear()
-        self._unmapped.clear()
-        self._stuck.clear()
-        self._empty_polls, self._polled = 0, False
-        self._synced.clear()
-        self._finished, self._block, self._picks_mark, self._picks_tries = False, None, None, 0
-        self._block_said = (None, None)
-        self._checked_moment = 0
-        self._doubted, self._claim = False, None
-        self._sent.clear()
-        self._fitted = (None, None)
-        self._next_draft_check = self._monotonic() + self._draft_interval()
+        self._start_over(context)
         yield ContextLoaded(context=context)
 
         failures = 0
@@ -780,6 +771,22 @@ class SleeperDraftSource:
             if any(isinstance(e, PickMade | PicksInvalidated) for e in events):
                 self._news_came()
             await self._wait_for_next_read()
+
+    def _start_over(self, context: DraftContext) -> None:
+        """A new stream: nothing of an earlier one's board is kept."""
+        self._context = context
+        self._seen.clear()
+        self._unmapped.clear()
+        self._stuck.clear()
+        self._empty_polls, self._polled = 0, False
+        self._synced.clear()
+        self._finished, self._block, self._picks_mark, self._picks_tries = False, None, None, 0
+        self._block_said = (None, None)
+        self._checked_moment = 0
+        self._doubted, self._claim = False, None
+        self._sent.clear()
+        self._fitted = (None, None)
+        self._next_draft_check = self._monotonic() + self._draft_interval()
 
     async def _is_slow(self, tick: asyncio.Future[bool]) -> bool:
         """True if ``tick``, on a running draft, is still unanswered after
