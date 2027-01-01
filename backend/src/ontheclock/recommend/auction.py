@@ -75,7 +75,7 @@ from ontheclock.domain.models import DomainModel, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.lineup import fill_lineup
 from ontheclock.engine.state import MIN_AUCTION_BID, TeamState
-from ontheclock.recommend.auction_plan import plan_bids
+from ontheclock.recommend.auction_plan import bench_room, plan_bids
 from ontheclock.recommend.limits import room_left
 from ontheclock.recommend.taken import found_by_name, gone_keys
 from ontheclock.recommend.team import Asset, TeamModel, TeamSettings
@@ -488,10 +488,10 @@ def advise_auction_team(
             )
         if bids is None:
             my_rate = max(my_rate, spend_down_rate(spare(me), me.roster_spots_left, usable))
-        elif roster is not None:
-            # A very deep bench: the plan has a use for fewer players than there are spots
-            # left, and the $1 kept for a spot over buys nothing else. It goes on the best
-            # of the others, never on a second kicker or defense.
+        elif roster is not None and roster.count(RosterSlot.BENCH) > bench_room(roster):
+            # A bench deeper than the plan fills: late on it has a use for fewer players
+            # than there are spots left, and the $1 kept for a spot over buys nothing else.
+            # It goes on the best of the others, never on a second kicker or defense.
             over = me.roster_spots_left - _planned_uses(gains, bids, roster, mine)
             unplanned = (
                 (gain, asset.player_id)

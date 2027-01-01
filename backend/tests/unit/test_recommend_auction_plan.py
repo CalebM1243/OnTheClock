@@ -560,10 +560,12 @@ def test_a_full_position_bids_only_on_a_player_who_would_start() -> None:
     assert bid(380.0, 4) > 0  # he would start
 
 
-def deep_bench_sheet(spots_left: int, *, open_defense: bool = False) -> AuctionAdvice:
-    """A 21-man team with every use the plan has for a bench filled, ``spots_left`` spots
-    open and $1 for each."""
-    league = League(teams=10, lineup="1qb", bench=12, auction=True)
+def deep_bench_sheet(
+    spots_left: int, *, open_defense: bool = False, bench: int = 12
+) -> AuctionAdvice:
+    """A team with most of its bench filled (21 men with the usual ``bench``), ``spots_left``
+    spots open and $1 for each."""
+    league = League(teams=10, lineup="1qb", bench=bench, auction=True)
     board = Board.from_rows(synthetic_rows())
     context = league.context("deep")
     engine = DraftEngine(context, player_pool=board.players.values())
@@ -598,7 +600,13 @@ def test_a_bench_too_deep_for_the_plan_still_bids_a_dollar_on_the_best_left(
     assert bid_on == [row.name for row in best[: 1 if open_defense else 2]]
 
 
-def test_no_dollar_is_added_while_the_plan_has_a_use_for_every_spot() -> None:
-    sheet = league_sheet(League(teams=12, lineup="1qb", auction=True))
-    rows = (*sheet.options, *sheet.unlisted)
-    assert any(row.gain > 0 and row.worth == 0 for row in rows)
+@pytest.mark.parametrize(("bench", "added"), [(6, 0), (10, 0), (11, 4)])
+def test_a_dollar_is_added_only_on_a_bench_deeper_than_the_plan_fills(
+    bench: int, added: int, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In an ordinary league the plan's own bids stand, even where it has a use for fewer
+    players than there are spots left (here for none)."""
+    monkeypatch.setattr(auction_module, "plan_bids", lambda *args, **kwargs: {})
+    sheet = deep_bench_sheet(4, bench=bench)
+    assert sum(row.gain > 0 for row in sheet.options) > 4
+    assert sum(row.worth >= 1 for row in (*sheet.options, *sheet.unlisted)) == added
