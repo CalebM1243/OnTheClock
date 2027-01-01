@@ -40,7 +40,9 @@ still fill every other spot at $1 (``TeamState.max_bid``). In an auction the win
 about the second-highest bid, so bidding up to the worth costs nothing when nobody else
 values the player as much. Once a team has no more spots than open starting slots, only
 a player who fills one is worth anything to it, and each such player at least $1: anyone
-else would leave a starting slot empty at the end, and the slot must be bought.
+else would leave a starting slot empty at the end, and the slot must be bought. On a
+bench too deep for the plan, once it has a use for fewer players than the team has spots
+left, the best of the others, one for each spot over, are worth the $1 a spot costs.
 ``gain`` stays what the player adds to the team's strength as it stands
 (:class:`~ontheclock.recommend.team.TeamModel`).
 
@@ -486,6 +488,21 @@ def advise_auction_team(
             )
         if bids is None:
             my_rate = max(my_rate, spend_down_rate(spare(me), me.roster_spots_left, usable))
+        elif roster is not None:
+            # A very deep bench: the plan has a use for fewer players than there are spots
+            # left, and the $1 kept for a spot over buys nothing else. It goes on the best
+            # of the others, never on a second kicker or defense.
+            over = me.roster_spots_left - _planned_uses(gains, bids, roster, mine)
+            unplanned = (
+                (gain, asset.player_id)
+                for asset, position, gain in gains
+                if gain > 0
+                and position not in closed
+                and position not in (Position.K, Position.DEF)
+                and round(bids.get(asset.player_id, 0.0)) < MIN_AUCTION_BID
+            )
+            for _, player_id in heapq.nlargest(over, unplanned):
+                bids[player_id] = MIN_AUCTION_BID
         for asset, position, gain in gains:
             if bids is not None:
                 worth = round(bids.get(asset.player_id, 0.0))
@@ -547,6 +564,24 @@ def advise_auction_team(
         unlisted=tuple(ranked[options:]),
         nominate=tuple(drains[:NOMINATIONS]),
     )
+
+
+def _planned_uses(
+    gains: Sequence[tuple[Asset, Position, float]],
+    bids: Mapping[str, float],
+    roster: RosterRequirements,
+    mine: Sequence[Asset],
+) -> int:
+    """How many of the team's open spots already have a use: one for each player the plan
+    bids on, and one for each open kicker and defense slot, which has to be filled whoever
+    is left (and holds one, however many of them are worth a bid)."""
+    fill = fill_lineup(roster, [asset.position for asset in mine])
+    late = (Position.K, Position.DEF)
+    wanted = sum(
+        position not in late and round(bids.get(asset.player_id, 0.0)) >= MIN_AUCTION_BID
+        for asset, position, _ in gains
+    )
+    return wanted + sum(fill.open_dedicated_slots_for(position) for position in late)
 
 
 def _starts_only(

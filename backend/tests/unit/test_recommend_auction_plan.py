@@ -558,3 +558,47 @@ def test_a_full_position_bids_only_on_a_player_who_would_start() -> None:
     assert bid(250.0, 3) > 0  # a third backup's place is there
     assert bid(250.0, 4) == 0.0  # weaker than all four: nothing
     assert bid(380.0, 4) > 0  # he would start
+
+
+def deep_bench_sheet(spots_left: int, *, open_defense: bool = False) -> AuctionAdvice:
+    """A 21-man team with every use the plan has for a bench filled, ``spots_left`` spots
+    open and $1 for each."""
+    league = League(teams=10, lineup="1qb", bench=12, auction=True)
+    board = Board.from_rows(synthetic_rows())
+    context = league.context("deep")
+    engine = DraftEngine(context, player_pool=board.players.values())
+    adp = {player_key(e.player_id): e.adp for e in board.adp_table(league).entries}
+    counts = {DEF: 0 if open_defense else 1, K: 1, QB: 2, TE: 2, WR: 7, RB: 7}
+    mine = [
+        player
+        for position, count in counts.items()
+        for player in sorted(
+            (p for p in board.players.values() if p.position is position),
+            key=lambda p: adp.get(p.player_key, 999.0),
+        )[:count]
+    ][: league.rounds - spots_left]
+    paid = league.budget - spots_left - (len(mine) - 1)
+    for n, player in enumerate(mine, 1):
+        engine.apply(sale_event(context, n, "m1", player, paid if n == 1 else 1))
+    sheet = advise_auction(engine, "m1", board.baselines(league), adp=adp)[0]
+    assert (sheet.spots_left, sheet.budget_left) == (spots_left, spots_left)
+    return sheet
+
+
+@pytest.mark.parametrize("open_defense", [False, True])
+def test_a_bench_too_deep_for_the_plan_still_bids_a_dollar_on_the_best_left(
+    open_defense: bool,
+) -> None:
+    """Every defense left is worth $1 while the slot is open, but only one of them fills a
+    spot: the other spot still has nobody planned for it."""
+    sheet = deep_bench_sheet(2, open_defense=open_defense)
+    rows = [row for row in (*sheet.options, *sheet.unlisted) if row.position is not DEF]
+    bid_on = [row.name for row in rows if row.bid_up_to == 1]
+    best = sorted((row for row in rows if row.gain > 0), key=lambda row: -row.gain)
+    assert bid_on == [row.name for row in best[: 1 if open_defense else 2]]
+
+
+def test_no_dollar_is_added_while_the_plan_has_a_use_for_every_spot() -> None:
+    sheet = league_sheet(League(teams=12, lineup="1qb", auction=True))
+    rows = (*sheet.options, *sheet.unlisted)
+    assert any(row.gain > 0 and row.worth == 0 for row in rows)
