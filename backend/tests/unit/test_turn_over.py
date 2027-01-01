@@ -22,7 +22,8 @@ def test_there_is_a_yearly_reminder_to_turn_the_pages_over() -> None:
     """A dated reminder rather than a failing test, which would hold up every deploy."""
     held = json.loads((turn_over.REPO / "deploy/reminders.json").read_text(encoding="utf-8"))
     (one,) = [r for r in held if r["id"] == "past-seasons"]
-    assert one["yearly"] and one["day"].endswith("-02-01")
+    assert one["yearly"]
+    assert one["day"].endswith("-02-01")
     assert "docs/PAST_SEASONS.md" in one["text"]
 
 
