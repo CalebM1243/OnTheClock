@@ -69,8 +69,8 @@ Enter the picks yourself:
    make. The advice equals what the live draft gives for the same picks.
 
 If the panel stays **Behind** for 20 seconds, it offers **Go on by hand** (phone page and
-extension; snake drafts). It opens the Practice page in a new tab with the board
-the server already has, every pick so far included, so only the next picks are typed. The live
+extension; snake drafts and auctions). It opens the Practice page in a new tab with the board
+the server already has, every pick or sale so far included, so only the next ones are typed. The live
 draft keeps running in the first tab, so nothing is lost if the feed comes back. The picks
 entered after going on are not kept in the browser (the page says so): after a server restart,
 press the button again. Pressing it twice makes a second copy of the board as it was.

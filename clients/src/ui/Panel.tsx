@@ -2766,8 +2766,8 @@ function ByHandHint(props: {
     <div class="otc-notice" data-kind="info" data-testid="by-hand-offer">
       <span>
         {opened
-          ? "Opened in a new tab, which holds the picks you enter. Pressing again makes another copy of the board as it is now."
-          : "Still behind? Go on from this board by entering the picks yourself. It opens in a new tab and this draft keeps running."}
+          ? "Opened in a new tab, which holds what you enter. Pressing again makes another copy of the board as it is now."
+          : "Still behind? Go on from this board by entering the rest yourself. It opens in a new tab and this draft keeps running."}
       </span>
       <button
         type="button"
