@@ -42,6 +42,8 @@ export interface AccountProbe {
   readonly extension?: true;
   /** This account may set an ESPN lineup from the Lineup page (the `espn_lineup_write` switch). */
   readonly espnLineup?: true;
+  /** It may order that from a phone too (the `espn_lineup_phone` switch). */
+  readonly espnPhone?: true;
   /** This account may send a week recap as a link (the `recap_link` switch). */
   readonly recapLink?: true;
 }
@@ -95,6 +97,7 @@ function featuresOf(value: unknown): Partial<AccountProbe> {
     ...(on("grade_draft") ? { gradeDraft: true as const } : {}),
     ...(on("yahoo_leagues") ? { yahoo: true as const } : {}),
     ...(on("espn_lineup_write") ? { espnLineup: true as const } : {}),
+    ...(on("espn_lineup_phone") ? { espnPhone: true as const } : {}),
     ...(on("recap_link") ? { recapLink: true as const } : {}),
   };
 }

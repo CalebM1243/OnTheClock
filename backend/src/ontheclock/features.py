@@ -68,6 +68,7 @@ GRADE_DRAFT: Final = "grade_draft"
 SITE_AVERAGE_PICKS: Final = "site_average_picks"
 HEADLINES: Final = "headlines"
 ESPN_LINEUP_WRITE: Final = "espn_lineup_write"
+ESPN_LINEUP_PHONE: Final = "espn_lineup_phone"
 
 FEATURES: Final[dict[str, Feature]] = {
     feature.name: feature
@@ -159,6 +160,14 @@ FEATURES: Final[dict[str, Feature]] = {
             "change tapped and confirmed (#2010). ``off`` stops it at once: the extension asks "
             "for leave right before each change. Opens to the owner first; docs/LINEUP.md lists "
             "what must be done before anyone else.",
+            widest="all",
+            default="off",
+        ),
+        Feature(
+            ESPN_LINEUP_PHONE,
+            "Order an ESPN lineup change from a phone, for one league or several; the person's "
+            "computer comes for it and makes it (#2011). Needs ``espn_lineup_write`` too, and "
+            "never opens wider than it. ``off`` also stops an order a computer hasn't started.",
             widest="all",
             default="off",
         ),

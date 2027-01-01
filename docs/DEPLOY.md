@@ -759,6 +759,9 @@ opened to (`owner`, `chosen` or `all`) and a default (normally `off`).
   `ONTHECLOCK_ESPN_LINEUP_NOTICE`, which only the owner writes; with none there is no button.
   Read docs/LINEUP.md, "Setting an ESPN lineup from here", before turning it on. `off` also stops
   a change that was confirmed but not yet sent.
+* **Ordering it from a phone** (`espn_lineup_phone`, default `off`): the same button on a phone,
+  and "Set 2 ESPN lineups" on Your leagues; the person's computer makes the change. Works only
+  with `espn_lineup_write` on too (docs/LINEUP.md, "Ordering it from a phone").
 * **Shared week recaps** (`recap_link`, default `off`): a recap as a link anyone can read,
   so it puts team names on the open web. `recap_link=owner` to try it yourself signed in,
   `recap_link=all` to open it to people without an account, `recap_link=off` to close every

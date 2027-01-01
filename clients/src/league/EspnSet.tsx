@@ -2,7 +2,8 @@
  * "Set my lineup on ESPN" in the sheet of moves (issue #2010): the words to agree to the
  * first time, a list of every move to confirm, how it went, and Undo. The person's browser
  * extension makes the change; without one, or with the switch off, nothing of this shows and
- * the sheet is as it always was. A script of its own (HandOff.tsx).
+ * the sheet is as it always was. On a phone the person's computer makes it (espn-way.ts,
+ * issue #2011). A script of its own (HandOff.tsx).
  */
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -12,8 +13,6 @@ import {
   agree,
   askToAllow,
   endWords,
-  findExtension,
-  type Found,
   loadNotice,
   moveText,
   NOT_ORDERED,
@@ -21,9 +20,10 @@ import {
   orderSteps,
   OTHER_ACCOUNT,
   type Server,
-  setOnEspn,
+  phoneWords,
   SWITCHED_OFF,
 } from "./espn-set";
+import { awayWords, carryOut, everyText, findWay, leftText, takeBack, type Way } from "./espn-way";
 import { planLineup } from "./hand-steps";
 
 export interface EspnSetProps {
@@ -31,6 +31,8 @@ export interface EspnSetProps {
   readonly leagueId: string;
   /** The lineup with the moves still to do. */
   readonly todo: LineupOut;
+  /** It may be ordered from a phone (the switch). */
+  readonly phone: boolean;
   /** The button is there: "Open ESPN" is no longer the main one. */
   readonly onOffer: (offered: boolean) => void;
   /** Reads the lineup again, once ESPN has the change. */
@@ -43,32 +45,34 @@ type View =
   | { readonly at: "allow" }
   | { readonly at: "confirm"; readonly order: OrderOut }
   | { readonly at: "busy"; readonly said: string }
+  /** Sent from a phone: `now` is how it stands on the server. */
+  | { readonly at: "waiting"; readonly now: OrderOut }
   | { readonly at: "done"; readonly order: OrderOut };
 
 interface Ready {
   readonly notice: NoticeOut;
-  readonly found: Found;
+  readonly way: Way;
 }
 
 /** The words and the extension: null until both are known to be there. Looked for again on
  * coming back to the page, since the person may have allowed it in the extension. */
-function useReady(server: Server) {
+function useReady(server: Server, phone: boolean) {
   const [ready, setReady] = useState<Ready | null>(null);
   const latest = useRef<Ready | null>(null);
   latest.current = ready;
+  const again = useRef(() => {});
   useEffect(() => {
     let live = true;
     const look = async (known: NoticeOut | undefined): Promise<void> => {
       const notice = known ?? (await loadNotice(server));
       if (notice === null || notice === "off") return;
-      const found = await findExtension(notice.extensions);
-      if (live && found !== null) {
-        setReady((was) => ({ notice: was?.notice ?? notice, found }));
-      }
+      const way = await findWay(server, notice, phone);
+      if (live && way !== null) setReady((was) => ({ notice: was?.notice ?? notice, way }));
     };
     const back = (): void => {
       if (document.visibilityState === "visible") void look(latest.current?.notice);
     };
+    again.current = back;
     void look(undefined);
     document.addEventListener("visibilitychange", back);
     return () => {
@@ -76,13 +80,13 @@ function useReady(server: Server) {
       document.removeEventListener("visibilitychange", back);
     };
   }, []);
-  return { ready, setReady };
+  return { ready, setReady, look: () => again.current() };
 }
 
 /** Everything the buttons do. One thing at a time: a second tap while one runs does nothing. */
 function useSetting(props: EspnSetProps) {
   const { server, leagueId, todo } = props;
-  const { ready, setReady } = useReady(server);
+  const { ready, setReady, look } = useReady(server, props.phone);
   const [view, setView] = useState<View>({ at: "start" });
   const running = useRef(false);
   const alone = (work: () => Promise<View>): void => {
@@ -117,14 +121,18 @@ function useSetting(props: EspnSetProps) {
       : { at: "start", said: made.problem };
   };
   const begin = async (now: Ready): Promise<View> => {
-    if (!now.found.signedIn) return { at: "start", said: endWords({ state: "signed-out" }) };
+    const { way } = now;
+    if (way.kind === "here" && !way.found.signedIn)
+      return { at: "start", said: endWords({ state: "signed-out" }) };
     if (!now.notice.agreed) return { at: "agree" };
-    if (!now.found.allowed) return { at: "allow" };
+    if (way.kind === "here" && !way.found.allowed) return { at: "allow" };
+    if (isAway(now)) return { at: "start" };
     return steps === null ? { at: "start" } : prepare({ week: todo.week, steps });
   };
   return {
     ready,
     view,
+    look,
     offered: ready !== null && (steps !== null || view.at !== "start"),
     start: () => ready !== null && alone(() => begin(ready)),
     cancel: () => {
@@ -139,15 +147,19 @@ function useSetting(props: EspnSetProps) {
         setReady(now);
         return begin(now);
       }),
-    allow: () => ready !== null && void askToAllow(ready.found.id),
+    allow: () => ready?.way.kind === "here" && void askToAllow(ready.way.found.id),
+    takeBack: (sent: OrderOut) => void takeBack(server, sent),
     undo: (made: OrderOut) => alone(() => prepare({ week: made.week, undo: made.id })),
     confirm: (made: OrderOut) =>
       ready !== null &&
       alone(async () => {
         setView({ at: "busy", said: "Setting your lineup on ESPN…" });
-        const reply = await setOnEspn(server, ready.found.id, made);
+        const { way } = ready;
+        const reply = await carryOut(server, way, made, (now) => setView({ at: "waiting", now }));
+        if ("problem" in reply) return { at: "start", said: reply.problem };
         void props.check();
         if (reply.state === "done") return { at: "done", order: made };
+        if (way.kind === "phone") return { at: "start", said: phoneWords(reply) };
         return reply.state === "refused" && reply.reason === "off"
           ? askAgain(ready, OTHER_ACCOUNT)
           : { at: "start", said: endWords(reply) };
@@ -156,6 +168,11 @@ function useSetting(props: EspnSetProps) {
 }
 
 type Setting = ReturnType<typeof useSetting>;
+
+/** The change would wait for a computer that is off or asleep. Known only once the note is
+ * agreed to: until then the first tap is for reading it. */
+const isAway = ({ way, notice }: Ready): boolean =>
+  way.kind === "phone" && notice.agreed && !way.computer.here;
 
 function Choice(props: {
   readonly yes: string;
@@ -203,7 +220,7 @@ function AgreeFirst(props: { readonly it: Setting; readonly text: string }): JSX
 
 function AllowFirst(props: { readonly it: Setting }): JSX.Element {
   const { it } = props;
-  const allowed = it.ready?.found.allowed === true;
+  const allowed = it.ready?.way.kind === "here" && it.ready.way.found.allowed;
   return (
     <Ask title="Let the extension do it">
       <p>
@@ -231,7 +248,11 @@ function Confirm(props: { readonly it: Setting; readonly order: OrderOut }): JSX
           <li key={move.playerId}>{moveText(move)}</li>
         ))}
       </ul>
-      <p>This changes your real team on ESPN.</p>
+      <p>
+        This changes your real team on ESPN.
+        {it.ready?.way.kind === "phone" &&
+          ` Your computer makes the change. ${everyText(it.ready.way.computer)}`}
+      </p>
       <Choice
         yes={back ? "Yes, put it back" : "Yes, change it on ESPN"}
         onYes={() => it.confirm(made)}
@@ -248,7 +269,37 @@ function saidOf(view: View): string {
     return view.order.undoes === null
       ? "Done. ESPN shows your new lineup."
       : "Done. ESPN shows your old lineup.";
+  if (view.at === "waiting")
+    return view.now.taken
+      ? "Your computer is changing your lineup on ESPN…"
+      : "Waiting for your computer…";
   return view.at === "busy" || view.at === "start" ? (view.said ?? "") : "";
+}
+
+/** Until a computer comes for it: how long that may take, and the way back. */
+function Waiting(props: { readonly it: Setting; readonly now: OrderOut }): JSX.Element | null {
+  const { it, now } = props;
+  if (now.taken) return null;
+  return (
+    <>
+      <p class="otl-set-note">{leftText(now.secondsLeft)}</p>
+      <button type="button" class="ot-btn" onClick={() => it.takeBack(now)}>
+        Take it back
+      </button>
+    </>
+  );
+}
+
+/** Said before the tap, with "Open ESPN" left as the main button. */
+function Away(props: { readonly it: Setting; readonly way: Way }): JSX.Element {
+  return (
+    <>
+      <p class="otl-set-note">{props.way.kind === "phone" && awayWords(props.way.computer)}</p>
+      <button type="button" class="ot-btn" onClick={props.it.look}>
+        Look again
+      </button>
+    </>
+  );
 }
 
 function Now(props: { readonly it: Setting; readonly notice: NoticeOut }): JSX.Element | null {
@@ -258,6 +309,7 @@ function Now(props: { readonly it: Setting; readonly notice: NoticeOut }): JSX.E
   if (view.at === "allow") return <AllowFirst it={it} />;
   if (view.at === "confirm") return <Confirm key={view.order.id} it={it} order={view.order} />;
   if (view.at === "busy") return null;
+  if (view.at === "waiting") return <Waiting it={it} now={view.now} />;
   if (view.at === "done") {
     const made = view.order;
     return made.undoes === null ? (
@@ -266,6 +318,7 @@ function Now(props: { readonly it: Setting; readonly notice: NoticeOut }): JSX.E
       </button>
     ) : null;
   }
+  if (it.ready !== null && isAway(it.ready)) return <Away it={it} way={it.ready.way} />;
   return (
     <button type="button" class="ot-btn" data-kind="primary" onClick={it.start}>
       Set my lineup on ESPN
@@ -278,7 +331,8 @@ export function EspnSet(props: EspnSetProps): JSX.Element {
   const { offered } = it;
   const said = useRef<HTMLParagraphElement>(null);
   const words = saidOf(it.view);
-  useEffect(() => props.onOffer(offered), [offered]);
+  const main = offered && (it.view.at !== "start" || it.ready === null || !isAway(it.ready));
+  useEffect(() => props.onOffer(main), [main]);
   // The button that had the focus is gone: it goes to what is said instead.
   useEffect(() => {
     if (words !== "") said.current?.focus();

@@ -52,6 +52,8 @@ const order = (undoes: string | null): OrderOut => ({
   state: "waiting",
   reason: null,
   undoes,
+  secondsLeft: null,
+  taken: false,
 });
 
 let agreed: boolean;
