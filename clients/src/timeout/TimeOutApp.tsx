@@ -70,6 +70,7 @@ export function TimeOutApp(props: TimeOutAppProps): JSX.Element {
   };
   // My hurt players stand above the choices: drawn without them, these would then jump.
   const hold = useHold(loaded?.kind === "ok", whose !== undefined);
+  const shown = hold ? null : loaded;
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
   if (signedOut) {
     const wrong = loaded?.kind === "needs-key" && loaded.wrongKey;
@@ -85,7 +86,7 @@ export function TimeOutApp(props: TimeOutAppProps): JSX.Element {
         line="What happened to others with the same injury."
       />
       <div class="ots-page">
-        {(loaded === null || hold) && <Loading shape="rows">Counting the weeks…</Loading>}
+        {shown === null && <Loading shape="rows">Counting the weeks…</Loading>}
         {loaded?.kind === "needs-key" && <KeyForm wrongKey={loaded.wrongKey} onKey={useKey} />}
         {loaded?.kind === "problem" && (
           <Problem
@@ -95,8 +96,8 @@ export function TimeOutApp(props: TimeOutAppProps): JSX.Element {
             onRetry={() => setAttempt((n) => n + 1)}
           />
         )}
-        {loaded?.kind === "ok" && !hold && (
-          <Found timeOut={loaded.timeOut} choice={choice} whose={whose ?? null} onPick={pick} />
+        {shown?.kind === "ok" && (
+          <Found timeOut={shown.timeOut} choice={choice} whose={whose ?? null} onPick={pick} />
         )}
       </div>
       <SiteFooter />

@@ -226,6 +226,7 @@ export function InjuriesApp(props: InjuriesProps): JSX.Element {
   const mine = useRoster(fetch, serverUrl, token, storage);
   // My players stand above the week: drawn without them, it would then move a screen down.
   const hold = useHold(loaded?.kind === "ok", mine !== undefined);
+  const shown = hold ? null : loaded;
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
   if (signedOut) {
     const useKey = (key: string): void => {
@@ -243,11 +244,11 @@ export function InjuriesApp(props: InjuriesProps): JSX.Element {
         help="injuries"
         line="Who practiced on which day, and who plays."
       />
-      {(loaded === null || hold) && <Loading shape="rows">Reading the practice report…</Loading>}
+      {shown === null && <Loading shape="rows">Reading the practice report…</Loading>}
       <KeptLine shown={kept} what="the practice report" onRetry={() => setAttempt((n) => n + 1)} />
-      {loaded?.kind === "ok" && !hold && (
+      {shown?.kind === "ok" && (
         <PlayerOpener platform="sleeper">
-          <Report report={loaded.report} mine={mine ?? null} now={(props.now ?? Date.now)()} />
+          <Report report={shown.report} mine={mine ?? null} now={(props.now ?? Date.now)()} />
         </PlayerOpener>
       )}
       {loaded !== null && loaded.kind !== "ok" && (
