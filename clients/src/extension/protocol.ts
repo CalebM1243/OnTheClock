@@ -21,7 +21,7 @@ import { FIND_FROM, FIND_TO } from "../core/find-past";
 import { isFollowable } from "../core/channel";
 import type { ChannelMessage } from "../core/messages";
 import { isPresence, type PresenceResult } from "../core/presence";
-import type { PlayerTag } from "../core/tags";
+import { TAG_KINDS, type PlayerTag, type TagKind } from "../core/tags";
 
 export const PORT_NAME = "ontheclock-draft";
 
@@ -56,7 +56,10 @@ export type ToWorker =
   | { readonly kind: "find"; readonly ask: number; readonly slot: number; readonly name: string }
   /** The person's word on who makes the picks of the team in `slot`, in the draft
    * being watched. Answered with a `presence` message. */
-  | { readonly kind: "presence"; readonly slot: number; readonly presence: Presence };
+  | { readonly kind: "presence"; readonly slot: number; readonly presence: Presence }
+  /** The star beside a player was pressed: save this tag on him (the panel's "My list").
+   * Answered with a `tagSaved` message carrying the same `ask`. */
+  | { readonly kind: "saveTag"; readonly ask: number; readonly tag: PlayerTag };
 
 export type ToPage =
   | { readonly kind: "status"; readonly status: ChannelStatus }
@@ -68,7 +71,9 @@ export type ToPage =
    * Sleeper feed went. Never the key. */
   | { readonly kind: "facts"; readonly facts: WorkerFacts }
   /** The person's prep-board tags on players, for the panel's badges. */
-  | { readonly kind: "tags"; readonly tags: readonly PlayerTag[] };
+  | { readonly kind: "tags"; readonly tags: readonly PlayerTag[] }
+  /** Whether a `saveTag` reached the server; false also when there was nobody to ask. */
+  | { readonly kind: "tagSaved"; readonly ask: number; readonly ok: boolean };
 
 /** The messages that carry nothing but their kind. */
 const BARE = [
@@ -101,6 +106,8 @@ export function readToWorker(value: unknown): ToWorker | null {
       return readReport(message);
     case "find":
       return readFind(message);
+    case "saveTag":
+      return readSaveTag(message);
     default:
       return null;
   }
@@ -140,6 +147,26 @@ function readFind(message: Record<string, unknown>): ToWorker | null {
   if (!Number.isInteger(ask) || !isSlot(slot)) return null;
   if (typeof name !== "string" || name.length < FIND_FROM || name.length > FIND_TO) return null;
   return { kind: "find", ask: ask as number, slot, name };
+}
+
+/** The ids the server keeps notes under, and how long a note may be: the same limits as
+ * its own (`backend/src/ontheclock/api/board.py`), so a page can't make the worker send
+ * anything the server would refuse anyway. */
+const NOTE_ID = /^sleeper:[A-Za-z0-9_]{1,40}$/;
+const NOTE_LENGTH = 500;
+
+function readSaveTag(message: Record<string, unknown>): ToWorker | null {
+  const { ask, tag: sent } = message;
+  if (!Number.isInteger(ask) || typeof sent !== "object" || sent === null) return null;
+  const { playerId, tag, note } = sent as Record<string, unknown>;
+  if (typeof playerId !== "string" || !NOTE_ID.test(playerId)) return null;
+  if (tag !== null && !(TAG_KINDS as readonly unknown[]).includes(tag)) return null;
+  if (typeof note !== "string" || note.length > NOTE_LENGTH) return null;
+  return {
+    kind: "saveTag",
+    ask: ask as number,
+    tag: { playerId, tag: tag as TagKind | null, note },
+  };
 }
 
 function readPresence(message: Record<string, unknown>): ToWorker | null {
