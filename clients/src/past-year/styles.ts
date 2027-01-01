@@ -1,5 +1,5 @@
 /** Draft a past year (/app/past-year/). */
-import { PHONE } from "../league/styles";
+import { PHONE } from "../site/phone";
 
 export const PAST_YEAR_CSS = `
 .otp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

@@ -1,6 +1,7 @@
 /** The League page's shared styles (each tab adds its own, see tabs.ts), over the
  * shared site look (site/base.ts). The keeper and cheat sheet pages reuse the form,
  * table and button rules here. */
+import { PHONE } from "../site/phone";
 import { TWO_FROM, WIDE_FROM } from "../site/wide";
 import { SIDEWAYS, UPRIGHT } from "../ui/SiteNav";
 import { TAP_CSS } from "../player/Tap";
@@ -8,8 +9,7 @@ import { PLAYER_PIC_CSS } from "../ui/player-pic.styles";
 import { NEWS_CSS } from "./news.styles";
 import { TEAM_CSS } from "./team.styles";
 
-/** A phone: narrow, or a touch screen on its side. */
-export const PHONE = "(max-width: 720px), (max-height: 450px) and (pointer: coarse)";
+export { PHONE };
 
 export const LEAGUE_CSS = `
 #app { height: auto; display: block; }
