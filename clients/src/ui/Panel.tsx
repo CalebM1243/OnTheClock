@@ -1094,14 +1094,6 @@ function AuctionSheet(props: {
 }) {
   const { sheet, finder } = props;
   const updating = useContext(UnderCard);
-  const nominate = (
-    <Nominate
-      rows={sheet.nominate}
-      putUp={sheet.putUp}
-      words={sheet.putUpWords}
-      outbid={(sheet.othersMaxBid ?? 0) > sheet.maxBid}
-    />
-  );
   const list = useBoxOnTop(
     finder.expanded,
     sheet.onBlock?.playerId ?? null,
@@ -1112,7 +1104,12 @@ function AuctionSheet(props: {
   const others = [theirs, sheet.heat].filter(Boolean).join(" ");
   const listed = useLastOnBlock(sheet);
   const nominate = (
-    <Nominate rows={listed(sheet.nominate)} putUp={listed(sheet.putUp)} words={sheet.putUpWords} />
+    <Nominate
+      rows={listed(sheet.nominate)}
+      putUp={listed(sheet.putUp)}
+      words={sheet.putUpWords}
+      outbid={(sheet.othersMaxBid ?? 0) > sheet.maxBid}
+    />
   );
   return (
     <div class="otc-fade" ref={list} data-open={finder.expanded || undefined}>

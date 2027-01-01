@@ -141,6 +141,8 @@ export class StandInEspn {
       season: 2026,
       week: 14,
       teamId: 3,
+      secondsLeft: null,
+      taken: false,
       moves: Object.entries(moves).map(([id, toSlot]) => ({
         playerId: Number(id),
         name: `Player ${id}`,
