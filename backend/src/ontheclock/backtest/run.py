@@ -184,10 +184,7 @@ class BacktestConfig:
     (:func:`ontheclock.backtest.replay.replay`)."""
 
     def __post_init__(self) -> None:
-        if self.room not in ROOMS:
-            raise ValueError(f"room must be one of {', '.join(ROOMS)}")
-        if self.auction is not None and self.room != "gone":
-            raise ValueError("an auction replay has no room rule")
+        self._check_room()
         if self.lineups not in LINEUPS:
             raise ValueError(f"lineups must be one of {', '.join(LINEUPS)}")
         if self.part not in (None, "tune", "test"):
@@ -219,6 +216,12 @@ class BacktestConfig:
             raise ValueError("time_budget_s must be > 0")
         if self.weeks is not None and self.weeks[0] > self.weeks[1]:
             raise ValueError("the first week is after the last")
+
+    def _check_room(self) -> None:
+        if self.room not in ROOMS:
+            raise ValueError(f"room must be one of {', '.join(ROOMS)}")
+        if self.auction is not None and self.room != "gone":
+            raise ValueError("an auction replay has no room rule")
 
     def _check_auction(self) -> None:
         if self.auction not in PAY_RULES:
