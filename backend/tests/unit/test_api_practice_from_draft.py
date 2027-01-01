@@ -94,13 +94,16 @@ def test_a_draft_that_is_not_being_followed_is_not_found(
         assert "not open" in never.json()["detail"]
 
 
-def test_an_auction_is_refused(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+def test_a_followed_auction_goes_on_by_hand(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
     fake_sleeper.load_scenario("league_auction")
     with practice_api(tmp_path) as api:
         follow(api, "1180000000000000303")
-        refused = api.post(FROM, json={"draftId": "1180000000000000303", "slot": 1})
-        assert refused.status_code == 422
-        assert "Only snake" in refused.json()["detail"]
+        made = api.post(FROM, json={"draftId": "1180000000000000303", "slot": 1})
+        assert made.status_code == 201, made.text
+        state = made.json()
+        assert state["byHand"] is True
+        assert state["auction"] is not None
+        assert state["picksMade"] == len(state["sales"])
 
 
 def test_a_finished_draft_has_nothing_to_enter(

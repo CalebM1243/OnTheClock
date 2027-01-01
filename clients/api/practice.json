@@ -651,6 +651,50 @@
     ]
    }
   },
+  "/api/v1/practice/{draft_id}/block": {
+   "post": {
+    "description": "An auction by hand: who is up for bids.",
+    "operationId": "practice_block_api_v1_practice__draft_id__block_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Block",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
   "/api/v1/practice/{draft_id}/entry": {
    "get": {
     "description": "By hand: every player and the picks still open, to check a pasted list against. The\nlist itself never comes to the server.",
@@ -906,6 +950,50 @@
      }
     },
     "summary": "Practice Players",
+    "tags": [
+     "practice"
+    ]
+   }
+  },
+  "/api/v1/practice/{draft_id}/sale": {
+   "post": {
+    "description": "An auction by hand: a new sale, or an earlier one corrected.",
+    "operationId": "practice_sale_api_v1_practice__draft_id__sale_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "draft_id",
+      "required": true,
+      "schema": {
+       "pattern": "^practice-[0-9a-f]{32}$",
+       "title": "Draft Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PracticeState"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Practice Sale",
     "tags": [
      "practice"
     ]
@@ -2552,6 +2640,14 @@
      "title": "Rounds",
      "type": "integer"
     },
+    "sales": {
+     "items": {
+      "$ref": "#/components/schemas/SaleOut"
+     },
+     "title": "Sales",
+     "type": "array",
+     "x-omitted": true
+    },
     "slot": {
      "title": "Slot",
      "type": "integer"
@@ -2746,6 +2842,52 @@
     "position"
    ],
    "title": "RecentPickOut",
+   "type": "object"
+  },
+  "SaleOut": {
+   "additionalProperties": false,
+   "properties": {
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "number": {
+     "title": "Number",
+     "type": "integer"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "price": {
+     "title": "Price",
+     "type": "integer"
+    },
+    "slot": {
+     "title": "Slot",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "number",
+    "playerId",
+    "name",
+    "position",
+    "slot",
+    "price"
+   ],
+   "title": "SaleOut",
    "type": "object"
   },
   "Seat": {

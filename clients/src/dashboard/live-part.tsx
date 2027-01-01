@@ -23,6 +23,8 @@ import type { SaveTag } from "../ui/useStars";
 import { BigScreenLater, useBigScreen } from "./BigScreenLater";
 import { liveBoard } from "./live-board";
 import { NEXT_PICKS_CSS, NextPicks } from "./NextPicks";
+import { turnNews } from "./TurnNews";
+import { TurnNewsSlot } from "../ui/turn-news-slot";
 import { NextPicksSlot } from "../ui/next-picks-slot";
 import { FIND_ROW_CSS } from "./find-row.styles";
 import { PICK_STRIP_CSS } from "./pick-strip.styles";
@@ -132,6 +134,11 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
       }),
     [openBig, panel.store, app.serverUrl, token],
   );
+  const news = turnNews({
+    ...server,
+    store: panel.store,
+    slot: panel.slot,
+  });
   const called = <CalledLater from={{ ...app, token }} store={panel.store} />;
   return (
     <>
@@ -139,25 +146,27 @@ export function LiveDraft(props: LiveDraftProps): JSX.Element {
         <ReportExtraContext.Provider value={called}>
           <MateSaidContext.Provider value={said}>
             <WithAdvice.Provider value={MatesBeforeYou}>
-              <NextPicksSlot.Provider value={NextPicks}>
-                <WithFaces>
-                  <LivePanel
-                    wholePage
-                    ownPage
-                    waitCosts
-                    {...panel}
-                    {...SITE_PAGES}
-                    notice={onTop.problem ?? panel.notice ?? null}
-                    headExtra={onTop.button}
-                    board={board}
-                    saveTag={save}
-                    underAdvice={(view, state) =>
-                      planCard({ ...app, token }, state, view, panel.slot)
-                    }
-                    below={(view, state) => <KeepDraft view={view} state={state} />}
-                  />
-                </WithFaces>
-              </NextPicksSlot.Provider>
+              <TurnNewsSlot.Provider value={news}>
+                <NextPicksSlot.Provider value={NextPicks}>
+                  <WithFaces>
+                    <LivePanel
+                      wholePage
+                      ownPage
+                      waitCosts
+                      {...panel}
+                      {...SITE_PAGES}
+                      notice={onTop.problem ?? panel.notice ?? null}
+                      headExtra={onTop.button}
+                      board={board}
+                      saveTag={save}
+                      underAdvice={(view, state) =>
+                        planCard({ ...app, token }, state, view, panel.slot)
+                      }
+                      below={(view, state) => <KeepDraft view={view} state={state} />}
+                    />
+                  </WithFaces>
+                </NextPicksSlot.Provider>
+              </TurnNewsSlot.Provider>
             </WithAdvice.Provider>
           </MateSaidContext.Provider>
         </ReportExtraContext.Provider>

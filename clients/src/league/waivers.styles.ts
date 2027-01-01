@@ -8,7 +8,7 @@ export const WAIVERS_CSS = `${ALERTS_CSS}
 ${CALM_CSS}
 /* The moves card with nothing to claim: the calm row, its tags under the words. */
 .ots-card .otl-calm .otl-calm-words { max-width: none; font-size: var(--ot-text-sm); font-weight: 650; }
-.otl-calm-words > .otl-heading-tags { display: inline; margin: 0; }
+.otl-calm-words > .otl-heading-tags { display: inline; float: none; margin: 0; }
 .otl-calm-words .otl-money-tag { display: inline-block; margin: -8px 0; padding: 8px 0; vertical-align: baseline; }
 /* Money left and the age together would break the title in two on a phone: their own line. */
 @media ${UPRIGHT} { section[aria-labelledby="otl-moves-title"] > .otl-heading-tags:has(> * + *) { float: none; justify-content: flex-start; margin: 0 0 var(--ot-space-1); } }

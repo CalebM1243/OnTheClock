@@ -1,6 +1,7 @@
 /** The one screen a page shows someone who isn't signed in (#1304): its title, then one
  * card that says what signing in gets them, with the sign-in button (or the access key
  * field where the server has no Google sign-in). Nothing else of the page is drawn. */
+import held from "../../../backend/src/ontheclock/seasons_past/last_season.json";
 import { browserStore } from "./browser-store";
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect } from "preact/hooks";
@@ -159,7 +160,7 @@ const WORDS = {
   "past-year": [
     "Draft a past year",
     "Sign in to draft an old season",
-    "Pick a year from 2015 to 2025 and see how your team did.",
+    `Pick a year from 2015 to ${held.lastSeason} and see how your team did.`,
   ],
   roles: ["Playing time", "Sign in to see who is playing more", "Snaps, targets and carries."],
   offenses: [

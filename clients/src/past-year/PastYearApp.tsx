@@ -1,5 +1,5 @@
 /**
- * Draft a past year (issue #3108), at `/app/past-year/`: a year from 2015 to 2025 drafted
+ * Draft a past year (issue #3108), at `/app/past-year/`: a finished year since 2015 drafted
  * against computer teams, then its season week by week. A game: no advice in it, and
  * nothing said about our advice.
  */

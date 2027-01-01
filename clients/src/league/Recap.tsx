@@ -52,16 +52,13 @@ export function Recap(props: {
             Copy as text
           </button>
           {season !== null && <ShareSeason result={season} />}
-          <a class="ot-btn" href="../record/">
-            Lineup record
-          </a>
         </span>
       </div>
       {mine.length > 0 ? <YourAwards awards={mine} /> : lead && <AwardCard award={lead} lead />}
       <AwardGrid awards={rest} />
-      <p>
-        <a class="ot-btn" href="#all-league">
-          The all-league team
+      <p class="otr-best">
+        <a class="ot-btn" href="../record/">
+          Lineup record
         </a>
       </p>
       <HindsightNote />

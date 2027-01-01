@@ -51,6 +51,14 @@ describe("the all-league team", () => {
     expect(screen.getByRole("button", { name: "Copy as text" })).toBeTruthy();
   });
 
+  it("speaks of no bench in a best ball league", () => {
+    const best = { ...card(FOUND), regret: { bestBall: true } } as unknown as TransactionCard;
+    const { container } = render(<AllLeague card={best} />);
+    expect(screen.getByText("Best not counted")).toBeTruthy();
+    expect(screen.getByText("1 week not counted")).toBeTruthy();
+    expect(container.textContent).not.toMatch(/bench/i);
+  });
+
   it("keeps each picture's tap to its own row", () => {
     const { container } = render(<AllLeague card={card(FOUND)} />);
     const rows = [...container.querySelectorAll("li")];

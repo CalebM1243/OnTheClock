@@ -71,13 +71,15 @@ async def followed(held: PracticeDrafts, picks: int) -> PracticeDraft:
 async def carry(
     held: PracticeDrafts, live: PracticeDraft, picks: list[DraftPick] | None = None
 ) -> HandDraft:
-    return await held.from_board(
+    copy = await held.from_board(
         live.context,
         live.engine.picks if picks is None else picks,
         live.me.platform_id,
         owner=None,
         client="c",
     )
+    assert isinstance(copy, HandDraft)
+    return copy
 
 
 async def take(draft: HandDraft) -> None:
@@ -113,6 +115,7 @@ async def test_keeper_picks_listed_ahead_are_not_a_gap() -> None:
     copy = await held.from_board(
         context, live.engine.picks, live.me.platform_id, owner=None, client="c"
     )
+    assert isinstance(copy, HandDraft)
     assert board(copy) == board(live)
     assert len((await copy.view()).entered) == 2
 

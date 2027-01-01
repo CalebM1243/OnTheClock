@@ -6,13 +6,16 @@
   the "just take the best available" baseline the advice has to beat.
 * :class:`AdviceDrafter`: the first option of our live advice
   (:func:`ontheclock.recommend.live.advise_draft`), from the projections and, if a
-  pick model is given, the same availability predictions the live draft uses.
+  pick model is given, the same availability predictions the live draft uses. With
+  ``planned=True``, the advice as the live server serves it for the pick on the clock:
+  put in the whole-draft planner's order (:mod:`ontheclock.sessions.planning`).
 """
 
 from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -21,11 +24,14 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.domain.models import PlayerRef, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.engine.lineup import fill_lineup
-from ontheclock.prediction.live import LivePredictor, RebuildMemo
+from ontheclock.prediction.live import AvailabilityReport, LivePredictor, RebuildMemo
 from ontheclock.recommend.live import advise_draft
 from ontheclock.recommend.picks import AdviceSettings
 from ontheclock.recommend.team import TeamSettings
 from ontheclock.valuation.value import Baseline
+
+if TYPE_CHECKING:
+    from ontheclock.recommend.live import DraftAdvice
 
 _LATE_ONLY = (Position.K, Position.DEF)
 
@@ -102,7 +108,18 @@ class AdviceDrafter:
         settings: AdviceSettings | None = None,
         team: TeamSettings | None = None,
         keep_turns: bool = False,
+        planned: bool = False,
     ) -> None:
+        self.planned = planned
+        """Put the advice in the whole-draft planner's order before choosing, as the
+        live server does for the pick on the clock. The plan has no time limit here, so
+        no plan is dropped for being slow and the result doesn't depend on the machine."""
+        self.plans_made = 0
+        self.plans_skipped = 0
+        """Picks the server makes no plan for (``not_planned``: an auction, keepers...,
+        or no pick odds): today's advice stands."""
+        self.plans_failed = 0
+        """Picks whose plan raised: today's advice stands."""
         self.baselines = baselines
         self.players = players
         self.fallback = fallback
@@ -136,6 +153,8 @@ class AdviceDrafter:
         advice = advise_draft(
             engine, manager, baselines, report=report, settings=self.settings, team=self.team
         )
+        if self.planned:
+            advice = self._plan(engine, manager, baselines, report, advice)
         if self.turns is not None:
             self.turns.append(
                 {
@@ -151,3 +170,68 @@ class AdviceDrafter:
                 return player
         self.fell_back += 1
         return self.fallback.choose(engine, manager, gone)
+
+    def _plan(
+        self,
+        engine: DraftEngine,
+        manager: str,
+        baselines: Sequence[Baseline],
+        report: AvailabilityReport | None,
+        advice: DraftAdvice,
+    ) -> DraftAdvice:
+        """``advice`` as the live server would serve it: the planner's options first, the
+        planner built from the same code the server runs (``make_plan``, ``reordered``).
+        Where the server makes no plan, or the plan fails, ``advice`` itself."""
+        # Imported here: the planner pulls in numba, which only this strategy needs.
+        from ontheclock.sessions.planning import PlanRequest, make_plan, not_planned, reordered
+
+        if (
+            not_planned(engine.context) is not None
+            or self.predictor is None
+            or report is None
+            or not advice.advice.options
+        ):
+            self.plans_skipped += 1
+            return advice
+        predictor = self.predictor
+        try:
+            from ontheclock.sessions.advice import ProjectionsUsed, ServedAdvice
+            from ontheclock.sessions.predictions import PlanningBasis
+
+            served = ServedAdvice(
+                advice=advice,
+                projections=ProjectionsUsed(
+                    season=None,
+                    source=None,
+                    as_of=None,
+                    players=len(baselines),
+                    rules_not_applied={},
+                    standard_stats_unpaid=(),
+                ),
+            )
+            plan = make_plan(
+                PlanRequest(
+                    engine=engine.copy(),
+                    manager_id=manager,
+                    baselines=lambda: baselines,
+                    findings=(),
+                    report=report,
+                    settings=self.settings,
+                    basis=PlanningBasis(
+                        predictor_for=lambda _context: predictor,
+                        priors={},
+                        presence={},
+                        room_list=None,
+                        memo=self._memo,
+                        generation=0,
+                    ),
+                    served=served,
+                ),
+                lambda: False,
+            )
+            planned = reordered(served, plan).advice
+        except Exception:  # the server falls back to today's advice, and so does this
+            self.plans_failed += 1
+            return advice
+        self.plans_made += 1
+        return planned

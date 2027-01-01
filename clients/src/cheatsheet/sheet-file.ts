@@ -7,6 +7,7 @@ import { callWords } from "../calls/calls";
 import type { DraftContext } from "../core/api.gen";
 import { tagOf, type PlayerTag } from "../core/tags";
 import { WEB_TAG_WORDS } from "../core/web-tags";
+import { keptWord } from "./kept";
 import { shownPerPosition, tiersByPosition, type Row } from "./sheet";
 
 export interface SheetFile {
@@ -76,6 +77,9 @@ function columns(file: SheetFile, rows: readonly Row[]): readonly Column[] {
     ["Listed points", (row) => tenth(row.listedPoints ?? row.points)],
     ["Your call", (row) => (row.call === undefined ? "" : callWords(row.call))],
   ];
+  const kept: readonly Column[] = [
+    ["Kept", (row) => (row.kept === undefined ? "" : keptWord(row))],
+  ];
   const places = new Map((file.listOrder ?? []).map((id, i) => [id, i + 1]));
   const listColumn: readonly Column[] =
     places.size === 0 ? [] : [["My list", (row) => places.get(row.id) ?? ""]];
@@ -86,6 +90,7 @@ function columns(file: SheetFile, rows: readonly Row[]): readonly Column[] {
     ["NFL team", (row) => row.team ?? ""],
     ["Bye week", (row) => row.bye ?? ""],
     ["Tier", (row) => tiers.get(row.id) ?? ""],
+    ...(rows.some((row) => row.kept !== undefined) ? kept : []),
     ["Projected points", (row) => tenth(row.points)],
     ...(rows.some((row) => row.call !== undefined) ? calls : []),
     ["Average pick", (row) => tenth(row.adp)],

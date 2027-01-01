@@ -59,17 +59,24 @@ const planned = (leagues: readonly LeagueToSet[]): readonly Planned[] =>
     return steps === null ? [] : [{ ...league, steps }];
   });
 
-/** Null until the note is agreed to and there is an extension that may make the change. */
+/** Null until the note is agreed to and there is an extension that may make the change. A look
+ * that got no answer keeps the last one: a phone without a connection must not lose sight of
+ * the changes it sent. */
 function useWay(server: Server, phone: boolean) {
   const [way, setWay] = useState<Way | null>(null);
   const look = async (): Promise<void> => {
     const notice = await loadNotice(server);
-    if (notice === null || notice === "off" || !notice.agreed) {
+    if (notice === null) return;
+    if (notice === "off" || !notice.agreed) {
       setWay(null);
       return;
     }
     const found = await findWay(server, notice, phone);
-    const may = found?.kind !== "here" || (found.found.signedIn && found.found.allowed);
+    if (found === null) {
+      setWay((last) => (last?.kind === "phone" ? last : null));
+      return;
+    }
+    const may = found.kind !== "here" || (found.found.signedIn && found.found.allowed);
     setWay(may ? found : null);
   };
   useEffect(() => {

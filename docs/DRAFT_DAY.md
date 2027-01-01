@@ -69,8 +69,8 @@ Enter the picks yourself:
    make. The advice equals what the live draft gives for the same picks.
 
 If the panel stays **Behind** for 20 seconds, it offers **Go on by hand** (phone page and
-extension; snake drafts). It opens the Practice page in a new tab with the board
-the server already has, every pick so far included, so only the next picks are typed. The live
+extension; snake drafts and auctions). It opens the Practice page in a new tab with the board
+the server already has, every pick or sale so far included, so only the next ones are typed. The live
 draft keeps running in the first tab, so nothing is lost if the feed comes back. The picks
 entered after going on are not kept in the browser (the page says so): after a server restart,
 press the button again. Pressing it twice makes a second copy of the board as it was.
@@ -85,9 +85,17 @@ If the app never followed the draft (a new computer, another site, a draft in a 
 The browser keeps your picks until you drop them (it asks first). If the server restarts or
 forgets the draft, the page offers **Start again from your N picks** at once, or after a reload. Starting a practice draft never ends a draft you are entering by hand.
 
+In an **auction**, pick "I enter every pick" the same way. Type who is up and press Enter: the
+page says what he is worth to you and the most to bid. Then type the winner (a name or team
+number, or tap the team) and the price, and press Enter. **Fix** changes an earlier sale, **Undo**
+takes back the last one, and the browser keeps the sales if the server forgets the draft. The
+panel shows a $1 high bid for the player up, since the page doesn't follow the bidding.
+
 ## What the PC server can't do
 
 - The phone page: it needs a server both devices can reach.
+- The News button on the pick card: the headlines are kept by the Railway server. Nothing
+  else about the advice changes without it.
 - Anything tied to your account: prep-board notes, your leaguemates' past drafts.
 - Advice if Sleeper is down **and** `Check` never saved a copy of its projections (pick
   odds and the board still work). That is why `Check` is the day before.

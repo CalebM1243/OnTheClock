@@ -45,13 +45,15 @@ async def live_board(held: PracticeDrafts, picks: int = 9) -> PracticeDraft:
 async def carried(
     held: PracticeDrafts, live: PracticeDraft, picks: list[DraftPick] | None = None
 ) -> HandDraft:
-    return await held.from_board(
+    copy = await held.from_board(
         live.context,
         live.engine.picks if picks is None else picks,
         live.me.platform_id,
         owner=None,
         client="c",
     )
+    assert isinstance(copy, HandDraft)
+    return copy
 
 
 async def test_the_copy_has_the_same_picks_teams_order_and_clock() -> None:

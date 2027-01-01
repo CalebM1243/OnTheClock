@@ -43,6 +43,8 @@ const made = (leagueId: string, more: Partial<OrderOut> = {}): OrderOut => ({
 
 let computer: { here: boolean; seenSeconds: number | null; every: number };
 let agreed: boolean;
+/** Parts of the server that don't answer. */
+let down: string[];
 let posts: string[];
 let sendStatus: number;
 /** What the server says of each league's order, one answer an ask; the last one stays. */
@@ -58,6 +60,7 @@ const server = {
     const say = (status: number, body: unknown) =>
       Promise.resolve({ status, json: () => Promise.resolve(body) });
     if (init.method === "POST") posts.push(path);
+    if (down.includes(path)) return Promise.reject(new TypeError("Failed to fetch"));
     if (path === "/lineup-notice")
       return say(200, { text: "Read this.", version: "v1", agreed, extensions: ["x"] });
     if (path === "/lineup-computer") return say(200, computer);
@@ -101,7 +104,7 @@ beforeEach(async () => {
   computer = { here: true, seenSeconds: 40, every: 60 };
   [agreed, sendStatus] = [true, 200];
   [posts, ended] = [[], []];
-  stands = {};
+  [stands, down] = [{}, []];
   await account(["espn_lineup_write", "espn_lineup_phone"]);
 });
 afterEach(() => {
@@ -282,6 +285,34 @@ describe("several leagues at once", () => {
     expect(lines[1]).toContain("WorkYour team on ESPN isn't as it was here.");
     expect(posts.filter((p) => p.endsWith("/send"))).toHaveLength(2);
     expect([...ended].sort()).toEqual(["555", "556"]);
+  });
+
+  const comeBack = async (): Promise<void> => {
+    document.dispatchEvent(new Event("visibilitychange"));
+    await wait();
+  };
+  it.each(["/lineup-notice", "/lineup-computer"])(
+    "keeps the changes it sent in sight when the connection is lost (%s)",
+    async (path) => {
+      stands = { "555": [WAITS], "556": [WAITS] };
+      await open();
+      await tap("Set 2 ESPN lineups");
+      await tap("Yes, change both on ESPN");
+      down = [path];
+      await comeBack();
+      expect(page()).toContain("Waiting for your computer…");
+      stands = { "555": [{ state: "done" }], "556": [{ state: "done" }] };
+      await wait(ASK_MS);
+      expect(page()).toContain("How it went");
+    },
+  );
+
+  it("is taken away once the note is no longer agreed to", async () => {
+    await open();
+    expect(button("Set 2 ESPN lineups")).not.toBeNull();
+    agreed = false;
+    await comeBack();
+    expect(button("Set 2 ESPN lineups")).toBeNull();
   });
 
   it("changes nothing on Cancel", async () => {

@@ -211,9 +211,7 @@ async function main() {
             "the live draft is still running in the first tab",
         );
         check(
-            (await page.getByTestId("by-hand-offer").innerText()).includes(
-                "holds the picks you enter",
-            ),
+            (await page.getByTestId("by-hand-offer").innerText()).includes("holds what you enter"),
             "the first tab's notice says where the picks are",
         );
         check(

@@ -617,7 +617,7 @@ function Notes(props: {
 }): JSX.Element {
   return (
     <>
-      {props.waits ? <p class="ots-league-note">{OPENS_IN_SUMMER}</p> : null}
+      {props.waits ? <p class="ots-league-note ots-league-waits">{OPENS_IN_SUMMER}</p> : null}
       {props.note === undefined ? null : <p class="ots-league-note">{props.note}</p>}
       {props.defenders > 0 ? (
         <p class="ots-league-note" role="note">

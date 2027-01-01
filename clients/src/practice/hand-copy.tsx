@@ -5,7 +5,7 @@ import type { JSX } from "preact";
 import { useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
-import type { PracticeSettings, PracticeState } from "./load";
+import type { HandSale, PracticeSettings, PracticeState } from "./load";
 
 export const PRACTICE_ID = /^practice-[0-9a-f]{32}$/;
 const HAND_KEY = "ontheclock.practice.hand.v1";
@@ -15,26 +15,42 @@ export interface HandCopy {
   readonly draftId: string;
   readonly settings: PracticeSettings;
   readonly entered: readonly string[];
+  /** An auction's sales, in order. */
+  readonly sales?: readonly HandSale[];
   /** Every pick was in: nothing to start again. */
   readonly complete?: boolean;
+}
+
+function isSale(sale: unknown): boolean {
+  if (typeof sale !== "object" || sale === null) return false;
+  const { player, slot, price } = sale as Partial<HandSale>;
+  return (
+    typeof player === "string" &&
+    player !== "" &&
+    player.length <= MAX_ID &&
+    Number.isInteger(slot) &&
+    Number.isInteger(price)
+  );
 }
 
 export function loadHandCopy(storage: TextStore): HandCopy | null {
   try {
     const raw: unknown = JSON.parse(storage.getItem(HAND_KEY) ?? "null");
     if (typeof raw !== "object" || raw === null) return null;
-    const { draftId, settings, entered, complete } = raw as Partial<HandCopy>;
+    const { draftId, settings, entered, sales, complete } = raw as Partial<HandCopy>;
     if (
       typeof draftId !== "string" ||
       !PRACTICE_ID.test(draftId) ||
       typeof settings !== "object" ||
       settings === null ||
       !Array.isArray(entered) ||
-      !entered.every((id) => typeof id === "string" && id !== "" && id.length <= MAX_ID)
+      !entered.every((id) => typeof id === "string" && id !== "" && id.length <= MAX_ID) ||
+      (sales !== undefined && !(Array.isArray(sales) && sales.every(isSale)))
     ) {
       return null;
     }
-    return { draftId, settings, entered, complete: complete === true };
+    const auction = sales === undefined ? {} : { sales };
+    return { draftId, settings, entered, ...auction, complete: complete === true };
   } catch {
     return null;
   }
@@ -46,13 +62,31 @@ export function saveHandCopy(storage: TextStore, copy: HandCopy | null): void {
 
 /** The setup and picks as the page shows the draft now. */
 export function copyOf(draft: PracticeState, settings: PracticeSettings): HandCopy {
-  const { picks: _picks, ...setup } = settings;
+  const { picks: _picks, sales: _sales, ...setup } = settings;
+  const sales = (draft.sales ?? []).map((sale) => ({
+    player: sale.playerId,
+    slot: sale.slot,
+    price: sale.price,
+  }));
   return {
     draftId: draft.draftId,
     settings: setup,
     entered: draft.entered,
+    ...(draft.auction === null ? {} : { sales }),
     complete: draft.complete,
   };
+}
+
+/** How many picks, or sales, the copy holds. */
+export function kept(copy: HandCopy): number {
+  return copy.sales?.length ?? copy.entered.length;
+}
+
+/** What to start with to get the copy's board back. */
+export function again(copy: HandCopy): PracticeSettings {
+  return copy.sales === undefined
+    ? { ...copy.settings, picks: copy.entered }
+    : { ...copy.settings, sales: copy.sales };
 }
 
 /** Shown when the server no longer has a by-hand draft this browser kept the picks of (or
@@ -64,8 +98,9 @@ export function RestartOffer(props: {
   readonly onDrop: () => void;
 }): JSX.Element {
   const [asking, setAsking] = useState(false);
-  const n = props.copy.entered.length;
-  const picks = `${n} ${n === 1 ? "pick" : "picks"}`;
+  const n = kept(props.copy);
+  const one = props.copy.sales === undefined ? "pick" : "sale";
+  const picks = `${n} ${n === 1 ? one : `${one}s`}`;
   return (
     <div class="otp-restart" role="status">
       <p>This browser kept your {picks} of a draft you entered by hand.</p>
@@ -84,7 +119,7 @@ export function RestartOffer(props: {
         </div>
       ) : (
         <button type="button" class="otp-quiet" onClick={() => setAsking(true)}>
-          Drop these picks
+          {`Drop these ${one}s`}
         </button>
       )}
       {props.problem === null ? null : (

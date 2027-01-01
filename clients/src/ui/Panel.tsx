@@ -82,6 +82,7 @@ import type {
 import { Empty, Logo, Notes, Waiting } from "./common";
 import { WithAdvice } from "./mate-said";
 import { NextPicksSlot } from "./next-picks-slot";
+import { TurnNewsSlot } from "./turn-news-slot";
 import { Pos } from "./words";
 import { useBackCloses } from "./back-closes";
 import { FindToggle, Finder } from "./Finder";
@@ -593,6 +594,11 @@ function RowFindings({
   );
 }
 
+/** The news about the players being chosen between, where the page has it. */
+function TurnNews({ advice, mine }: { readonly advice: AdviceView; readonly mine: boolean }) {
+  return useContext(TurnNewsSlot)?.(advice, mine) ?? null;
+}
+
 /** Between turns: the short list to work down, one row each, the likely one marked. */
 function PlanCard(props: {
   readonly advice: AdviceView;
@@ -605,6 +611,7 @@ function PlanCard(props: {
     <section class="otc-card otc-plan" data-mine="false" aria-label={advice.title}>
       <div class="otc-card-top">
         <span class="otc-label">{advice.title}</span>
+        <TurnNews advice={advice} mine={false} />
         <span class="otc-card-end">
           <span class="otc-card-role">{plan.heading}</span>
           <FindToggle
@@ -999,7 +1006,9 @@ function OnBlock({ block }: { readonly block: OnBlockView }) {
               <InjuryTag key={block.playerId} injury={block.injury} />
             </span>
             <span class="otc-best-meta num">
-              <Pos position={block.position} /> {block.nflTeam}
+              {/* A player with no row yet keeps the line's height, so the card doesn't jump. */}
+              {block.position === null ? "\u00a0" : <Pos position={block.position} />}{" "}
+              {block.nflTeam}
             </span>
             <HighBid block={block} />
             <LimitNote position={block.position} />
@@ -1589,6 +1598,7 @@ function BestCard(props: {
         <span class="otc-label">
           <CardTitle title={advice.title} working={working} />
         </span>
+        <TurnNews advice={advice} mine={mine} />
         <span class="otc-card-end">
           <FindToggle
             expanded={finder.expanded}
@@ -2756,8 +2766,8 @@ function ByHandHint(props: {
     <div class="otc-notice" data-kind="info" data-testid="by-hand-offer">
       <span>
         {opened
-          ? "Opened in a new tab, which holds the picks you enter. Pressing again makes another copy of the board as it is now."
-          : "Still behind? Go on from this board by entering the picks yourself. It opens in a new tab and this draft keeps running."}
+          ? "Opened in a new tab, which holds what you enter. Pressing again makes another copy of the board as it is now."
+          : "Still behind? Go on from this board by entering the rest yourself. It opens in a new tab and this draft keeps running."}
       </span>
       <button
         type="button"

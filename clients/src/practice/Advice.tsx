@@ -22,6 +22,9 @@ import { PageHeader } from "../site/PageHeader";
 import { SiteFooter } from "../ui/SiteNav";
 import { LivePanel } from "../ui/LivePanel";
 import { NextPicksSlot } from "../ui/next-picks-slot";
+import { TurnNewsSlot } from "../ui/turn-news-slot";
+import { turnNews } from "../dashboard/TurnNews";
+import type { LeagueFetch } from "../league/load";
 import { planCard } from "../board/plan-now-later";
 import { useSiteTheme } from "../ui/useSiteTheme";
 import { AdvisedButton } from "./Advised";
@@ -38,6 +41,7 @@ import { Covered } from "./Covered";
 import { Finished } from "./Finished";
 import { PickedForYou } from "./start-round";
 import { finishedBoard } from "./past-list";
+import { HandSales } from "./HandSales";
 import { HandBoard } from "./Hand";
 import type { Client, PracticeSettings, PracticeState } from "./load";
 import { loadLast } from "./past-list";
@@ -147,27 +151,31 @@ function Advice(props: AdviceProps): JSX.Element {
     return () => made.stop();
   }, [serverUrl, createClient, draftId, slot, props.token, store]);
   useNotedPicks(store, draftId, slot, props.session.auto.mode !== null);
+  const fetch = props.props.fetch as unknown as LeagueFetch;
+  const news = turnNews({ serverUrl, token: props.token, fetch, store, slot });
   return (
-    <NextPicksSlot.Provider value={NextPicks}>
-      <WithFaces>
-        <LivePanel
-          waitCosts
-          {...(props.rolling ? {} : { turnSignal: {} })}
-          theme={useSiteTheme()}
-          store={store}
-          slot={slot}
-          tags={props.stars.tags}
-          stars={props.stars}
-          saveTag={props.save}
-          onChooseSlot={() => undefined}
-          onRetry={() => client?.retry()}
-          underAdvice={(view, state) =>
-            planCard({ serverUrl, token: props.token }, state, view, slot)
-          }
-          below={(view, state) => <Below a={props} view={view} state={state} />}
-        />
-      </WithFaces>
-    </NextPicksSlot.Provider>
+    <TurnNewsSlot.Provider value={news}>
+      <NextPicksSlot.Provider value={NextPicks}>
+        <WithFaces>
+          <LivePanel
+            waitCosts
+            {...(props.rolling ? {} : { turnSignal: {} })}
+            theme={useSiteTheme()}
+            store={store}
+            slot={slot}
+            tags={props.stars.tags}
+            stars={props.stars}
+            saveTag={props.save}
+            onChooseSlot={() => undefined}
+            onRetry={() => client?.retry()}
+            underAdvice={(view, state) =>
+              planCard({ serverUrl, token: props.token }, state, view, slot)
+            }
+            below={(view, state) => <Below a={props} view={view} state={state} />}
+          />
+        </WithFaces>
+      </NextPicksSlot.Provider>
+    </TurnNewsSlot.Provider>
   );
 }
 
@@ -383,7 +391,17 @@ export function ActiveDraft(a: ActiveDraftProps): JSX.Element {
           />
         )}
         <AdviceSide a={a} session={session} pace={pace} tagged={tagged} />
-        {draft.byHand ? (
+        {draft.byHand && draft.auction !== null ? (
+          <HandSales
+            api={api}
+            draft={draft}
+            onNew={a.onDrop}
+            sender={sender}
+            onGone={a.onGone}
+            keyForm={a.keyForm}
+            said={session.told.onBlock ?? null}
+          />
+        ) : draft.byHand ? (
           <HandBoard
             api={api}
             draft={draft}

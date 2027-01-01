@@ -77,13 +77,7 @@ export function RecordsView(props: {
   );
   return (
     <div class="otl-page otlr" data-cols="">
-      <section class="ots-card otl-leadcard otlr-wide" aria-labelledby="otlr-title">
-        <h2 id="otlr-title" data-page-heading>
-          This season
-        </h2>
-        <p>{headline(book)}</p>
-        <p class="otl-note">{sourceWords(book, platform === "espn")}</p>
-      </section>
+      <Lead book={book} platform={platform} />
       <div class="otl-twocols">
         {twoColumns(records, (record) => 7 + record.top.length).map((part) => (
           <div class="otl-col" key={part[0]?.key}>
@@ -95,6 +89,29 @@ export function RecordsView(props: {
       </div>
       <Bests book={book} />
     </div>
+  );
+}
+
+/** This season against the book. A first season has nothing to set it against, so it gets a
+ * line rather than an empty card. */
+function Lead(props: { readonly book: RecordBookOut; readonly platform: Platform }): JSX.Element {
+  const { book, platform } = props;
+  const source = sourceWords(book, platform === "espn");
+  if (book.firstSeason === book.lastSeason) {
+    return (
+      <p class="otl-note otlr-wide" data-page-heading>
+        <span>{headline(book)}</span> {source}
+      </p>
+    );
+  }
+  return (
+    <section class="ots-card otl-leadcard otlr-wide" aria-labelledby="otlr-title">
+      <h2 id="otlr-title" data-page-heading>
+        This season
+      </h2>
+      <p>{headline(book)}</p>
+      <p class="otl-note">{source}</p>
+    </section>
   );
 }
 

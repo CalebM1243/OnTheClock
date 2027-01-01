@@ -170,14 +170,14 @@ describe("the draft spot above Start", () => {
     expect(starts[1]).toMatchObject({ mode: "byHand", slot: 8 });
   });
 
-  it("offers the spots by hand of an auction league's settings too: by hand is a snake", async () => {
+  it("offers the spots by hand of an auction league's settings too, and stays an auction", async () => {
     const { fetch, starts } = server();
     page({ auction: true, teams: 12, slot: 0 }, fetch);
     fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
     expect(spotRadios()).toHaveLength(12);
     tapSpot(12);
     await start(starts);
-    expect(starts[0]).toMatchObject({ mode: "byHand", draftType: "snake", slot: 12 });
+    expect(starts[0]).toMatchObject({ mode: "byHand", draftType: "auction", slot: 12 });
   });
 
   it("asks again by hand when the league gets fewer teams than the chosen spot", () => {
