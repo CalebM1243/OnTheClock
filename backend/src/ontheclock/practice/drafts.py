@@ -1773,17 +1773,7 @@ class PracticeDrafts:
         # The draft holds a league's names in memory only; nothing is stored.
         draft: HeldDraft
         if by_hand:
-            if context.settings.draft_type is DraftType.AUCTION:
-                draft = await self._hand_auction(context, me, owner, client, left_out)
-                # All or nothing, as the picks of a snake draft below.
-                await draft.restore(settings.sales)
-            else:
-                draft = hand = await self._by_hand(context, me, owner, client, left_out=left_out)
-                if settings.picks:
-                    # All or nothing, and before anything else of this client's is ended.
-                    # A list kept from before kept players were placed here may name them.
-                    kept_ids = hand.kept_ids()
-                    await hand.enter([i for i in settings.picks if i not in kept_ids])
+            draft = await self._start_by_hand(settings, context, me, owner, client, left_out)
         elif context.settings.draft_type is DraftType.AUCTION:
             budget = context.settings.auction_budget
             if budget is not None and budget < context.roster.size:
@@ -1809,6 +1799,28 @@ class PracticeDrafts:
             "practice draft %s started: %d teams, %d rounds",
             draft_id, context.settings.teams, context.settings.rounds,
         )  # fmt: skip
+        return draft
+
+    async def _start_by_hand(
+        self,
+        settings: PracticeSettings,
+        context: DraftContext,
+        me: Manager,
+        owner: object | None,
+        client: str,
+        left_out: LeftOut,
+    ) -> HeldDraft:
+        """A new draft entered by hand, with what was kept of an earlier one put back: all
+        or nothing, and before anything else of this client's is ended."""
+        if context.settings.draft_type is DraftType.AUCTION:
+            auction = await self._hand_auction(context, me, owner, client, left_out)
+            await auction.restore(settings.sales)
+            return auction
+        draft = await self._by_hand(context, me, owner, client, left_out=left_out)
+        if settings.picks:
+            # A list kept from before kept players were placed here may name them.
+            kept_ids = draft.kept_ids()
+            await draft.enter([i for i in settings.picks if i not in kept_ids])
         return draft
 
     def _check_room(self, client: str, *, by_hand: bool, keep: str | None = None) -> None:
