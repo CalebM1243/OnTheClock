@@ -13,8 +13,11 @@ import { ChannelClient, type ChannelOptions, type ChannelStatus } from "../core/
 import { originOf } from "../core/diagnostics";
 import type { Hello } from "../core/messages";
 import { sayPresence, type FetchLike, type PresenceResult } from "../core/presence";
+import { BidFeeder } from "./bid-feeder";
 import { SleeperFeeder, type FeedDeps } from "../core/sleeper-feed";
+import { saveTag } from "../core/save-tag";
 import { fetchTags, type TagsFetch } from "../core/tags";
+import { loadByes } from "../core/byes";
 import { readToWorker, type ToPage, type ToWorker } from "./protocol";
 import { serverFor, type ServerSettings } from "./settings";
 
@@ -72,6 +75,8 @@ interface Served {
   watching: { draftId: string; slot: number | null } | null;
   /** Counts `watch` requests, so a slow settings read for an old one is dropped. */
   generation: number;
+  /** It asked for the bye weeks and has not been sent them. */
+  wantsByes?: boolean;
 }
 
 export class DraftRelay {
@@ -110,6 +115,7 @@ export class DraftRelay {
   settingsChanged(): void {
     for (const [port, served] of this.pages) {
       if (served.watching !== null) void this.watch(port, served, served.watching);
+      if (served.wantsByes) void this.byes(port, served);
     }
   }
 
@@ -120,11 +126,17 @@ export class DraftRelay {
     if (message === null) return;
     if (this.passedOn(served, message)) return;
     switch (message.kind) {
+      case "byes":
+        void this.byes(port, served);
+        return;
       case "presence":
         void this.presence(port, served, message);
         return;
       case "find":
         void this.find(port, served, message);
+        return;
+      case "saveTag":
+        void this.saveTag(port, served, message);
         return;
       case "openSettings":
         this.deps.openSettings();
@@ -193,6 +205,20 @@ export class DraftRelay {
     this.send(port, { kind: "tags", tags });
   }
 
+  /** The bye weeks for the page that asked; nothing when they can't be had. */
+  private async byes(port: PagePort, served: Served): Promise<void> {
+    if (this.deps.fetchTags === undefined) return;
+    served.wantsByes = true;
+    const settings = await this.deps.loadSettings().catch(() => null);
+    if (settings === null) return;
+    const checked = serverFor(settings);
+    if (!checked.ok) return;
+    const list = await loadByes(this.deps.fetchTags, checked.url, settings.token);
+    if (list === null || this.pages.get(port) !== served) return;
+    served.wantsByes = false;
+    this.send(port, { kind: "byes", list });
+  }
+
   private watchAsked(
     port: PagePort,
     served: Served,
@@ -242,7 +268,7 @@ export class DraftRelay {
       if (this.pages.get(port) === served && served.generation === generation)
         this.send(port, { kind: "facts", facts: { server: originOf(checked.url), feed } });
     };
-    const feeder = await this.feedFirst(watching.draftId, settings, checked.url, tell);
+    const feeder = await this.feedFirst(served, watching.draftId, settings, checked.url, tell);
     // Again: the page may have gone, or asked for something else, meanwhile.
     if (this.pages.get(port) !== served || served.generation !== generation) {
       feeder?.stop();
@@ -324,7 +350,7 @@ export class DraftRelay {
     const feed = this.feedDeps(settings, baseUrl);
     if (feed === null) return null;
     return () => {
-      const feeder = new SleeperFeeder(feed, draftId, tell);
+      const feeder = new BidFeeder(feed, draftId, tell);
       void feeder.prime();
       feeder.start();
       return feeder;
@@ -340,6 +366,7 @@ export class DraftRelay {
    * to arrive: the server then knows the draft is fed before the channel names it. The
    * draft is followed either way; this only spares the server its own Sleeper calls. */
   private async feedFirst(
+    served: Served,
     draftId: string,
     settings: ServerSettings,
     baseUrl: string,
@@ -347,7 +374,9 @@ export class DraftRelay {
   ): Promise<SleeperFeeder | null> {
     const feed = this.feedDeps(settings, baseUrl);
     if (feed === null || !/^\d{1,25}$/.test(draftId)) return null;
-    const feeder = new SleeperFeeder(feed, draftId, tell);
+    const feeder = new BidFeeder(feed, draftId, tell);
+    // Known from its first read on, so changed settings stop it at once.
+    served.feeder = feeder;
     let timer: unknown;
     const late = new Promise<void>((resolve) => {
       timer = feed.setTimeout(resolve, PRIME_WAIT_MS);
@@ -433,6 +462,31 @@ export class DraftRelay {
     if (!checked.ok) return null;
     const { slot, name } = message;
     return findPast(fetchFn, checked.url, settings.token, watching.draftId, slot, name);
+  }
+
+  /** The star in the panel: save the tag with the person's key, and say how it went. The
+   * answer is always sent, so the star never waits for nothing. */
+  private async saveTag(
+    port: PagePort,
+    served: Served,
+    message: Extract<ToWorker, { kind: "saveTag" }>,
+  ): Promise<void> {
+    const ok = await this.tagSaved(message);
+    if (this.pages.get(port) === served) {
+      this.send(port, { kind: "tagSaved", ask: message.ask, ok });
+    }
+  }
+
+  private async tagSaved(message: Extract<ToWorker, { kind: "saveTag" }>): Promise<boolean> {
+    const fetchFn = this.deps.fetchTags;
+    if (fetchFn === undefined) return false;
+    try {
+      const settings = await this.deps.loadSettings();
+      const checked = serverFor(settings);
+      return checked.ok && (await saveTag(fetchFn, checked.url, settings.token, message.tag));
+    } catch {
+      return false;
+    }
   }
 
   private unconfigured(port: PagePort, why: string): void {

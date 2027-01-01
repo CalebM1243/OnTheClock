@@ -61,6 +61,7 @@ function setup(start = WEDNESDAY) {
   let now = start;
   let signedIn = true;
   let draft = false;
+  let permitted = true;
   const reads: { id: string; history: boolean }[] = [];
   let answer: (id: string, history: boolean) => ReadReport | Promise<ReadReport> = (_id, h) =>
     report("sent", h);
@@ -69,6 +70,7 @@ function setup(start = WEDNESDAY) {
     local,
     session,
     now: () => now,
+    mayRead: () => Promise.resolve(permitted),
     signedIn: () => Promise.resolve(signedIn),
     draftOpen: () => Promise.resolve(draft),
     read: (league, history) => {
@@ -88,6 +90,7 @@ function setup(start = WEDNESDAY) {
     advance: (ms: number) => (now += ms),
     now: () => now,
     signOut: () => (signedIn = false),
+    permit: (on: boolean) => (permitted = on),
     draft: (open: boolean) => (draft = open),
     answer: (fn: typeof answer) => (answer = fn),
     visit: (leagueId = "111", teamId = 3, season = 2026) =>
@@ -603,6 +606,7 @@ describe("stopping a league", () => {
       local: t.local,
       session: t.session,
       now: () => t.now() + 5 * MIN,
+      mayRead: () => Promise.resolve(true),
       signedIn: () => Promise.resolve(true),
       draftOpen: () => Promise.resolve(false),
       read: () => Promise.reject(new Error("must not read")),
@@ -779,6 +783,7 @@ describe("a worker that is stopped mid-read", () => {
       local: t.local,
       session: t.session,
       now: () => t.now(),
+      mayRead: () => Promise.resolve(true),
       signedIn: () => Promise.resolve(true),
       draftOpen: () => Promise.resolve(false),
       read: (league, history) => {
@@ -807,5 +812,31 @@ describe("the alarm", () => {
     expect(WAKE_MINUTES).toBeGreaterThanOrEqual(1);
     expect(WAKE_MINUTES * MIN).toBeLessThanOrEqual(PEAK_MS / 2);
     expect(BACKGROUND_ALARM).toMatch(/espn/);
+  });
+});
+
+describe("without Chrome's permission for ESPN (the Web Store build until asked)", () => {
+  it("reads nothing with no tab open, but remembers the visit", async () => {
+    const t = setup();
+    t.permit(false);
+    await t.visit();
+    t.advance(2 * HOUR_MS);
+    expect(await t.bg.wake()).toBe("off");
+    expect(t.reads).toEqual([]);
+    expect(t.stored().map((league) => league.leagueId)).toEqual(["111"]);
+  });
+
+  it("reads once the person has said yes, and stops if they take it back", async () => {
+    const t = setup();
+    t.permit(false);
+    await t.visit();
+    t.advance(2 * HOUR_MS);
+    t.permit(true);
+    expect(await t.bg.wake()).toBe("done");
+    expect(t.reads.map((read) => read.id)).toEqual(["111"]);
+    t.permit(false);
+    t.advance(2 * HOUR_MS);
+    expect(await t.bg.wake()).toBe("off");
+    expect(t.reads).toHaveLength(1);
   });
 });

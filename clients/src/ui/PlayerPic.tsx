@@ -6,8 +6,8 @@
  * hidden from screen readers. His letters are drawn by the style sheet from `data-letters`, so they never get into copied or searched text. Its box has a fixed size, so nothing moves when a picture
  * arrives late, never arrives, or is blocked. Pictures load only near the screen.
  */
-import type { ComponentChildren, JSX } from "preact";
-import { useState } from "preact/hooks";
+import { createContext, type ComponentChildren, type JSX } from "preact";
+import { useContext, useState } from "preact/hooks";
 
 import { bareId } from "../core/player-id";
 import { teamColor } from "./team-colors";
@@ -23,6 +23,15 @@ export interface PicPlayer {
   readonly position: string | null;
   readonly team: string | null;
 }
+
+/** Addresses given from outside, in place of the site's own: the extension's panel in
+ * ESPN's room (`extension/espn-pictures.ts`). "" for a picture there isn't one of. */
+export interface PictureAddresses {
+  readonly head: (player: PicPlayer, size: PicSize) => string;
+  readonly logo: (team: string | null) => string;
+}
+
+export const PictureAddressesContext = createContext<PictureAddresses | null>(null);
 
 /** True in the extension's build, which leaves the image addresses out altogether. */
 declare const __OTC_NO_PICTURES__: boolean | undefined;
@@ -42,12 +51,14 @@ export function headUrl(playerId: string, source: PicSource, size: PicSize = "m"
   return `${ESPN}/combiner/i?img=/i/headshots/nfl/players/full/${bare}.png&w=${w}&h=${h}`;
 }
 
+/** ESPN's logo server has its own name for Washington. */
+export const logoCode = (team: string): string => (team === "WAS" ? "wsh" : team.toLowerCase());
+
 /** The team's logo, about 3 kB; "" without a team. */
 export function logoUrl(team: string | null): string {
   if (typeof __OTC_NO_PICTURES__ !== "undefined") return "";
-  return team !== null && /^[A-Z]{2,3}$/.test(team)
-    ? `${ESPN}/combiner/i?img=/i/teamlogos/nfl/500/${team.toLowerCase()}.png&w=64&h=64`
-    : "";
+  if (team === null || !/^[A-Z]{2,3}$/.test(team)) return "";
+  return `${ESPN}/combiner/i?img=/i/teamlogos/nfl/500/${logoCode(team)}.png&w=64&h=64`;
 }
 
 export function letters(name: string): string {
@@ -123,10 +134,11 @@ export function PlayerPic(props: {
   // A defense's id is its club ("DET"): some lists of picks leave its club out.
   const club = player.team ?? (player.position === "DEF" ? bareId(player.playerId) : null);
   const color = teamColor(club);
-  const logo = source === "none" ? "" : logoUrl(club);
-  const showLogo = logo !== "" && !failed.includes(logo);
+  const given = useContext(PictureAddressesContext);
   const defense = player.position === "DEF";
-  const head = headOf(player, source, size);
+  const logo = given ? given.logo(club) : source === "none" ? "" : logoUrl(club);
+  const showLogo = logo !== "" && !failed.includes(logo);
+  const head = given ? (defense ? "" : given.head(player, size)) : headOf(player, source, size);
   const showHead = head !== "" && !failed.includes(head);
   return (
     <span

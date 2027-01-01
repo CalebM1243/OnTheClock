@@ -40,7 +40,7 @@ const press = (name: string) => {
   fireEvent.click(screen.getByRole("button", { name }));
 };
 
-/** The ranks and names in the table with this name. */
+/** The rows' words in the table with this name. */
 function tableRows(name: RegExp | string): string[] {
   const table = screen.getByRole("table", { name });
   return within(table)
@@ -63,14 +63,14 @@ describe("the position buttons", () => {
     );
   });
 
-  it("filter with one tap and keep every row's true rank", () => {
+  it("filter with one tap and keep the rows in their true order", () => {
     const view = onClock();
     render(draw(view));
     press("RB");
     const wanted = view.advice.listed.filter((row) => row.position === "RB");
     const rows = tableRows(`Matches (${wanted.length})`);
     expect(rows).toHaveLength(wanted.length);
-    expect(rows.map((text) => Number.parseInt(text, 10))).toEqual(wanted.map((row) => row.rank));
+    for (const [i, row] of wanted.entries()) expect(rows[i]).toContain(row.name);
     expect(wanted.map((row) => row.rank)).toContain(2);
     expect(screen.getByRole("button", { name: "RB" }).getAttribute("aria-pressed")).toBe("true");
     press("All");
@@ -79,14 +79,13 @@ describe("the position buttons", () => {
 });
 
 describe("the name box", () => {
-  it("finds an option anywhere in the list by part of a last name, with his true rank", () => {
+  it("finds an option anywhere in the list by part of a last name", () => {
     const view = onClock();
     render(draw(view));
     type("metcalf");
     const rows = tableRows("Matches (1)");
     expect(rows).toHaveLength(1);
     expect(rows[0]).toContain("DK Metcalf");
-    expect(rows[0]?.startsWith("17")).toBe(true);
   });
 
   it("covers the best pick and the plan rows, and ignores case, periods and apostrophes", () => {

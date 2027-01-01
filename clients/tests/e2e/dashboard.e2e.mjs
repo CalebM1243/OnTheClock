@@ -208,6 +208,11 @@ async function main() {
                     : "[]",
             }),
         );
+        // Every club of the recorded draft has a bye, so each row has its longest line.
+        const byes = { BUF: 7, DET: 6, KC: 10, PHI: 9, SF: 14 };
+        await page.route(/\/api\/v1\/nfl\/byes$/, (route) =>
+            route.fulfill({ json: { season: "2027", byes } }),
+        );
         const outside = [];
         page.on("request", (request) => {
             if (!request.url().startsWith(serverUrl)) outside.push(request.url());
@@ -298,6 +303,47 @@ async function main() {
             "the advice fits and the tabs and buttons are thumb-sized",
         );
         check(await uncut(page), "every player's team and role line is shown whole");
+        for (const [width, height] of [
+            [320, 640],
+            [1440, 900],
+            [390, 844],
+        ]) {
+            await page.setViewportSize({ width, height });
+            await page.locator(".otc-player-sub", { hasText: "Bye" }).first().waitFor();
+            const look = async () => ({
+                ...(await page.evaluate(() => ({
+                    lines: [...document.querySelectorAll(".otc-player-sub")].filter((e) =>
+                        e.textContent.includes("Bye"),
+                    ).length,
+                    ranks: document.querySelectorAll(".otc-rank").length,
+                    cut: [...document.querySelectorAll(".otc-player-sub")]
+                        .filter(
+                            (e) =>
+                                e.scrollWidth > e.clientWidth + 1 ||
+                                e.scrollHeight > e.clientHeight + 1,
+                        )
+                        .map(
+                            (e) =>
+                                `${e.textContent} ${e.scrollWidth}x${e.scrollHeight} in ${e.clientWidth}x${e.clientHeight}`,
+                        ),
+                }))),
+                fits: await fits(page),
+            });
+            const good = (said) =>
+                said.lines > 0 && said.ranks === 0 && said.fits && said.cut.length === 0;
+            // The panel lays itself out again a moment after the window changes size.
+            let said = await look();
+            for (let tries = 0; !good(said) && tries < 50; tries += 1) {
+                await page.waitForTimeout(100);
+                said = await look();
+            }
+            check(
+                good(said),
+                `at ${width} px the byes are shown whole and no rank is drawn (${
+                    good(said) ? said.lines : JSON.stringify(said)
+                })`,
+            );
+        }
         // A live mock (12-16) showed a role line cut off ("NYG · Could start ...") at
         // 390 wide. On a 360-wide phone it wraps instead.
         await page.setViewportSize({ width: 360, height: 780 });

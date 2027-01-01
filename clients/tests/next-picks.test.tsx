@@ -298,9 +298,10 @@ describe("the fold", () => {
 });
 
 describe("other options under a toss-up", () => {
-  const listed = () =>
-    [...document.querySelectorAll('.otc-table[aria-label="Other options"] .otc-rank')].map((cell) =>
-      Number(cell.textContent),
+  /** Which option, counted from 1, each row is: the rows carry names and no rank. */
+  const listed = (names: readonly string[]) =>
+    [...document.querySelectorAll('.otc-table[aria-label="Other options"] .otc-row')].map(
+      (row) => names.findIndex((name) => row.textContent?.includes(name)) + 1,
     );
 
   it.each([
@@ -309,8 +310,9 @@ describe("other options under a toss-up", () => {
     [6, 4],
   ])("with %i level, starts at rank %i", (count, first) => {
     const gaps = Array.from({ length: 7 }, (_, i) => (i < count ? i : 30 + i));
-    show(board(gaps, LEADS));
-    expect(listed()[0]).toBe(first);
+    let names: string[] = [];
+    show(board(gaps, LEADS, (m) => (names = m.advice.advice.options.map((o: any) => o.name))));
+    expect(listed(names)[0]).toBe(first);
   });
 });
 

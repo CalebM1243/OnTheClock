@@ -592,6 +592,43 @@ describe("DraftRelay telling the page what the diagnostics need", () => {
 });
 
 describe("DraftRelay when the page moves on while a watch is being set up", () => {
+  it("reads and sends nothing more when the agreement is withdrawn during the first hand-over", async () => {
+    const timers = new FakeTimers();
+    const urls: string[] = [];
+    let agreed = true;
+    let answer = (): void => undefined;
+    const relay = new DraftRelay({
+      loadSettings: () =>
+        Promise.resolve({ serverUrl: "https://example.test", token: "tok", agreed }),
+      openSettings: () => undefined,
+      createClient: (options) => new Client(options),
+      feed: {
+        fetch: (url) => {
+          urls.push(url);
+          return new Promise((resolve) => {
+            answer = () => resolve({ ok: true, status: 200, text: () => Promise.resolve("[]") });
+          });
+        },
+        setTimeout: (callback, ms) => timers.set(callback, ms),
+        clearTimeout: (handle) => timers.clear(handle),
+        now: () => timers.now(),
+      },
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCH);
+    await settle();
+    expect(urls).toHaveLength(1);
+    agreed = false;
+    relay.settingsChanged();
+    await settle();
+    answer();
+    await settle();
+    timers.advance(60_000);
+    await settle();
+    expect(urls).toHaveLength(1);
+  });
+
   it("opens a new channel for another draft followed from the same team", async () => {
     const r = rig();
     const page = new Page();
@@ -705,5 +742,59 @@ describe("DraftRelay and a finished draft", () => {
     const { over, status } = await watching();
     status({ phase: "stopped", reason: "gaveUp", detail: "" });
     expect(over).toEqual([]);
+  });
+});
+
+describe("the bye weeks for ESPN's room (#2810)", () => {
+  const LIST = { season: "2027", byes: { BUF: 7 } };
+
+  function byes(status: number) {
+    const asked: string[] = [];
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve({ serverUrl: "https://example.test", token: "tok" }),
+      openSettings: () => undefined,
+      fetchTags: (url) => {
+        asked.push(url);
+        return Promise.resolve(new Response(JSON.stringify(LIST), { status }));
+      },
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, { kind: "byes" });
+    return { page, asked };
+  }
+
+  it("reads them once and passes them on", async () => {
+    const { page, asked } = byes(200);
+    await settle();
+    expect(asked).toEqual(["https://example.test/api/v1/nfl/byes"]);
+    expect(page.got).toEqual([{ kind: "byes", list: LIST }]);
+  });
+
+  it("asks again when the settings change, until it has them", async () => {
+    let settings = { serverUrl: "https://example.test", token: "" };
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve(settings),
+      openSettings: () => undefined,
+      fetchTags: () =>
+        Promise.resolve(new Response(JSON.stringify(LIST), { status: settings.token ? 200 : 401 })),
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, { kind: "byes" });
+    await settle();
+    expect(page.got).toEqual([]);
+    settings = { ...settings, token: "tok" };
+    relay.settingsChanged();
+    await settle();
+    relay.settingsChanged();
+    await settle();
+    expect(page.got.filter((message) => message.kind === "byes")).toHaveLength(1);
+  });
+
+  it.each([401, 404, 500])("says nothing on a %i", async (status) => {
+    const { page } = byes(status);
+    await settle();
+    expect(page.got).toEqual([]);
   });
 });

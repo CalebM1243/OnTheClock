@@ -61,8 +61,11 @@ def _why_no_opponent(
 
 
 class LineupService:
-    def __init__(self, waivers: WaiverService) -> None:
+    def __init__(self, waivers: WaiverService, *, espn_for_all: bool = True) -> None:
+        """``espn_for_all``: whether every account's numbers are averaged with ESPN's. Off
+        once sign-up is open: then only the operator's own page and alert are."""
         self._waivers = waivers
+        self._espn_for_all = espn_for_all
         self._brackets: Brackets | None = None
 
     async def week(
@@ -74,6 +77,7 @@ class LineupService:
         drops: bool = True,
         game_day: bool = False,
         fresh: bool = False,
+        operator: bool = False,
     ) -> LineupWeek:
         """The person's week. ``drops``: for a team over its roster limit, also work out whom
         to drop (a second read); without it only how many. ``game_day``: for the alerts, a
@@ -101,7 +105,14 @@ class LineupService:
         user_id = value(who_r).user_id
         matchups_r, players_r = await settled(
             self._seats_read(f"/league/{league_id}/matchups/{week}", fresh),
-            self._waivers.league_players(league, season, week, rosters, owner=owner, average=True),
+            self._waivers.league_players(
+                league,
+                season,
+                week,
+                rosters,
+                owner=owner,
+                average=self._espn_for_all or operator,
+            ),
         )
         try:
             matchups = value(matchups_r)
@@ -192,7 +203,9 @@ class LineupService:
         )
         matchups_r, players_r = await settled(
             client.get_raw(f"/league/{league_id}/matchups/{week}"),
-            self._waivers.league_players(league, season, week, rosters, owner=owner, average=True),
+            self._waivers.league_players(
+                league, season, week, rosters, owner=owner, average=self._espn_for_all
+            ),
         )
         matchups = value(matchups_r)
         players, read_at, _, _, source = value(players_r)

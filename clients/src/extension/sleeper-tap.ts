@@ -66,6 +66,10 @@ export function installSleeperTap(
     if (draftChanged(data, draftId)) {
       // The feeder paces the reads this asks for, so it needs no gap here.
       win.postMessage({ kind: SLEEPER_DRAFT_CHANGED, draftId }, win.location.origin);
+      // Not a pick as well, though the draft it carries says "pick" (`pick_timer`): the
+      // server's reads for that hint used up what it may spend on looking at the draft,
+      // and a pause showed half a minute late. The feeder reads the picks too.
+      return;
     }
     if (!mentionsPick(data, draftId)) return;
     const wait = draftId === lastDraft ? lastAt + HINT_GAP_MS - now() : 0;
