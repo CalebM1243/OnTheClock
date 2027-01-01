@@ -2,7 +2,8 @@
  * take (the odds already on the page), and the person's own plan in their own squares. No
  * advice is made or changed here. */
 import type { AvailabilityReport, DraftSnapshot, LikelyPick, PlanRound } from "../core/api.gen";
-import { percent, shortName } from "../core/format";
+import { percent } from "../core/format";
+import { draftName } from "../core/short-name";
 import { takenPlayers } from "../core/view";
 import type { Guess } from "../ui/DraftBoard";
 import { columnOf, holderOf } from "./pick-order";
@@ -38,7 +39,7 @@ function likelySquare(
   }
   const chance = percent(first.probability);
   const detail = first.position === null ? chance : `${first.position} · ${chance}`;
-  return { ...same, name: shortName(first.name, first.position), detail };
+  return { ...same, name: draftName(first.name, first.position), detail };
 }
 
 /** The squares of the picks before the person's next turn. The odds may be a pick or two
@@ -87,7 +88,7 @@ function planSquares(
       pickNo,
       managerId: me,
       likely: [],
-      name: shortName(next.name, next.position),
+      name: draftName(next.name, next.position),
       detail: next.position,
     });
   }

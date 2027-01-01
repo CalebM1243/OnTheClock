@@ -1,11 +1,13 @@
 /** "Tell me when I'm up": the tab title on the person's turn, and a small menu beside the
- * clock for a buzz and a sound (both off until turned on, kept on this device). */
+ * clock for a buzz, a sound and a voice (all off until turned on, kept on this device). */
 import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { TurnSignaler, turnTitle } from "../core/turn-signal";
+import { TurnVoice } from "../core/turn-voice";
 import type { PanelView } from "../core/view";
 import type { TextStore } from "../dashboard/remembered";
+import { canSpeak, hush, speak } from "./speak";
 
 export interface TurnSignalOptions {
   /** Where the choice of buzz and sound is kept. Left out: the title only, no menu. */
@@ -17,14 +19,15 @@ const KEY = "ontheclock.turnsignal.v1";
 export interface Choice {
   readonly buzz: boolean;
   readonly sound: boolean;
+  readonly voice?: boolean;
 }
 
 export function loadChoice(store: TextStore): Choice {
   try {
     const raw = JSON.parse(store.getItem(KEY) ?? "null") as Partial<Choice> | null;
-    return { buzz: raw?.buzz === true, sound: raw?.sound === true };
+    return { buzz: raw?.buzz === true, sound: raw?.sound === true, voice: raw?.voice === true };
   } catch {
-    return { buzz: false, sound: false };
+    return { buzz: false, sound: false, voice: false };
   }
 }
 
@@ -114,14 +117,20 @@ export function useTurnSignal(
   const [choice, setChoice] = useState<Choice>(() =>
     store === undefined ? { buzz: false, sound: false } : loadChoice(store),
   );
+  const voice = useRef(new TurnVoice());
   useLayoutEffect(() => {
     if (!on) return;
     document.title = turnTitle(view, idle.current, league);
     const signal = signaler.current.observe(view);
+    // Followed with the voice off too, so turning it on mid-turn says nothing stale.
+    const words = voice.current.observe(view, signal, Date.now());
+    if (choice.voice && words === "hush") hush();
+    else if (choice.voice && words !== null && words !== "hush") speak(words.say);
     if (signal === null) return;
     if (choice.buzz) buzz();
     if (choice.sound) chime();
   }, [view, on, choice, league]);
+  useEffect(() => (choice.voice ? hush : undefined), [choice.voice]);
   useLayoutEffect(() => {
     if (!on) return undefined;
     const title = idle.current;
@@ -130,6 +139,7 @@ export function useTurnSignal(
     };
   }, [on]);
   useSoundAfterTap(choice.sound);
+  useVoiceAfterTap(choice.voice === true);
   if (store === undefined || view.clock === null || view.clock.mode === "complete") return null;
   return (
     <TellMe
@@ -138,8 +148,19 @@ export function useTurnSignal(
       store={store}
       choice={choice}
       onChoice={setChoice}
+      speaks
     />
   );
+}
+
+/** A voice kept on from before: an iPhone speaks only after a tap on this page. */
+function useVoiceAfterTap(on: boolean): void {
+  useEffect(() => {
+    if (!on || !canSpeak()) return undefined;
+    const wake = (): void => window.speechSynthesis.speak(new SpeechSynthesisUtterance(""));
+    document.addEventListener("pointerdown", wake, { once: true });
+    return () => document.removeEventListener("pointerdown", wake);
+  }, [on]);
 }
 
 /** Sound kept on from before needs one tap on this page before the browser allows it. */
@@ -161,28 +182,35 @@ export function TellMe(props: {
   readonly choice: Choice;
   readonly words: boolean;
   readonly onChoice: (next: Choice) => void;
+  /** Offer the voice too: only where something follows the turn and can speak of it. */
+  readonly speaks?: boolean;
 }): JSX.Element {
   const { store, choice } = props;
+  const voiceHere = props.speaks === true && canSpeak();
   const onChange = (next: Choice): void => {
     // Turning one on plays it once: the person knows what it is, and the tap lets the
     // browser play sound later.
     if (next.buzz && !choice.buzz) buzz();
     if (next.sound && !choice.sound) chimeAtTap();
+    if (next.voice && !choice.voice) speak("This is how your turn will sound.");
     props.onChoice(next);
     saveChoice(store, next);
   };
-  const box = (name: "buzz" | "sound", label: string): JSX.Element => (
+  const box = (name: keyof Choice, label: string): JSX.Element => (
     <label>
       <input
         type="checkbox"
-        checked={choice[name]}
+        checked={choice[name] === true}
         onChange={(event) => onChange({ ...choice, [name]: event.currentTarget.checked })}
       />
       {label}
     </label>
   );
   return (
-    <details class="otc-tell" data-on={String(choice.buzz || choice.sound)}>
+    <details
+      class="otc-tell"
+      data-on={String(choice.buzz || choice.sound || (voiceHere && choice.voice === true))}
+    >
       <summary aria-label="Tell me when I'm up">
         <svg
           width="18"
@@ -203,6 +231,8 @@ export function TellMe(props: {
         <p>Tell me when I'm up</p>
         {canBuzz() ? box("buzz", "Buzz") : null}
         {box("sound", "Sound")}
+        {voiceHere ? box("voice", "Voice") : null}
+        {voiceHere ? <small>The voice needs the screen to stay on.</small> : null}
       </div>
     </details>
   );

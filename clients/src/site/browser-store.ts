@@ -10,6 +10,8 @@ export interface BrowserStore {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
   removeItem(key: string): void;
+  /** Every key there is now. */
+  keys(): readonly string[];
 }
 
 export interface OpenedStore {
@@ -70,6 +72,16 @@ export function openStore(open: () => Storage | null): OpenedStore {
       } catch {
         held.set(key, null); // still there underneath: don't read it again
       }
+    },
+    keys() {
+      let kept: string[] = [];
+      try {
+        if (real !== null) kept = Object.keys(real);
+      } catch {
+        // Blocked: only what memory holds.
+      }
+      const written = [...held].flatMap(([key, value]) => (value === null ? [] : [key]));
+      return [...new Set([...kept.filter((key) => held.get(key) !== null), ...written])];
     },
   };
   return { store, blocked };

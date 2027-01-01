@@ -1,13 +1,13 @@
 /** The rows and bars the player view's fold and the page share. */
 export const SPLIT_CSS = `
-.otsp-list { display: grid; gap: var(--ot-space-3); margin: 0; padding: 0; list-style: none; }
+.otsp-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ot-space-3); margin: 0; padding: 0; list-style: none; }
 .otsp-who { display: flex; align-items: center; gap: var(--ot-space-2); font-weight: 600; }
-.otsp-bars { display: grid; grid-template-columns: max-content minmax(32px, 1fr) max-content; gap: var(--ot-space-1) var(--ot-space-2); align-items: center; margin: var(--ot-space-1) 0 0; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); }
+.otsp-bars { display: grid; grid-template-columns: max-content minmax(32px, 1fr) fit-content(50%); gap: var(--ot-space-1) var(--ot-space-2); align-items: center; margin: var(--ot-space-1) 0 0; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); }
 .otsp-bars dt { color: var(--ot-muted); }
 .otsp-bars dd { margin: 0; }
 .otsp-bar { display: block; height: 12px; border-radius: var(--ot-radius-sm); background: var(--ot-line); }
 .otsp-bar[data-lit] { background: var(--ot-accent); }
-.otsp-num { text-align: right; white-space: nowrap; }
+.otsp-num { text-align: right; }
 .otsp-use { grid-column: 2 / -1; color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .otsp summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: var(--ot-text-sm); }
 .otsp-games { width: 100%; border-collapse: collapse; font-size: var(--ot-text-xs); font-variant-numeric: tabular-nums; }

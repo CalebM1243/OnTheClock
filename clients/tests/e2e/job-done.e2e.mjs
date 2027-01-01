@@ -99,7 +99,13 @@ async function open(browser, url, settings, tab) {
     return { context, page, server };
 }
 
-const SCREENS = { ...PHONES, "1366 px": { viewport: { width: 1366, height: 800 } } };
+const SCREENS = {
+    ...PHONES,
+    // A phone whose browser bars are folded: the first move ends above the button, even under
+    // a note about the injured reserve, so the button is in view from the start.
+    "390 px, tall": { ...PHONES["390 px"], viewport: { width: 390, height: 720 } },
+    "1366 px": { viewport: { width: 1366, height: 800 } },
+};
 
 /** The first move goes: the next one is carried up, and the button in view stays. */
 async function firstMoveGoes(page, name) {
@@ -108,13 +114,15 @@ async function firstMoveGoes(page, name) {
     );
     await page.waitForTimeout(150); // long enough for the button to come loose
     const [row, button] = [await topOf(page, "[data-row]"), await topOf(page, ".otl-go")];
+    const stuck = (await page.locator('.otl-go[data-sticking="true"]').count()) > 0;
     if (SHOTS) await page.screenshot({ path: join(SHOTS, `job-done-${name}.png`) });
     await letGo(page);
     await page.waitForTimeout(150);
     check(row > (await topOf(page, "[data-row]")), `${name}: the next move is on its way up`);
     const after = await topOf(page, ".otl-go");
-    // On a laptop, and where the first move ends below it, it stands in its place in the list.
-    if ((await page.locator('.otl-go[data-sticking="true"]').count()) === 0) return false;
+    // On a laptop, and where the first move ended below it, it stood in its place in the list
+    // and may only come into view now.
+    if (!stuck) return false;
     check(
         Math.abs(button - after) <= 1,
         `${name}: the button in view stays there (${button}, ${after})`,

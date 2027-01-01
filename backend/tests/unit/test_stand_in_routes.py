@@ -100,6 +100,7 @@ def _friend_cookie(app: FastAPI) -> str:
     return token
 
 
+@pytest.mark.rule
 @pytest.mark.parametrize(
     ("name", "method", "path", "query", "body", "holder"), ROUTES, ids=[r[0] for r in ROUTES]
 )
@@ -134,6 +135,7 @@ def test_each_route_gives_owner_only_to_the_operator_and_never_with_the_switch_o
     assert recorder.owner == expected
 
 
+@pytest.mark.rule
 def test_no_route_hands_a_service_a_fixed_owner() -> None:
     """In these routes ``owner=`` is a feature switch's answer (the stand-in's or the
     expert mix's), so a route added later that writes ``owner=True`` fails here too."""

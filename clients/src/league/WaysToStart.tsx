@@ -278,7 +278,7 @@ export function WaysToStart(props: {
           what="Comparing"
           done={phase.done}
           total={phase.total}
-          note="This takes about a minute, and waits while a live draft is on."
+          note="This takes under a minute, and waits while a live draft is on."
           onStop={ways.stop}
         />
       )}

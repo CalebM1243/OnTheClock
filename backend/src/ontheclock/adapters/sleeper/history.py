@@ -35,6 +35,9 @@ log = logging.getLogger(__name__)
 MAX_SEASONS = 5
 """Upper bound for ``max_seasons``. Older drafts count for almost nothing anyway."""
 
+MAX_DRAFTS = 3
+"""At most this many of a season's drafts are read to find one with picks."""
+
 
 @dataclass(frozen=True)
 class LeagueHistory:
@@ -107,12 +110,20 @@ async def load_league_history(
             continue
         # A league can have more than one draft in a season (a redo, a supplemental
         # draft): the main one is the longest, then the latest.
-        listed_draft = max(
-            finished, key=lambda d: (d.settings.teams * d.settings.rounds, d.start_time or 0)
+        finished.sort(
+            key=lambda d: (d.settings.teams * d.settings.rounds, d.start_time or 0), reverse=True
         )
         try:
+            # One set up and never held is "complete" with no picks: then the next.
+            for listed_draft in finished[:MAX_DRAFTS]:
+                picks = await client.get_draft_picks(listed_draft.draft_id)
+                if picks:
+                    break
+            if not picks:
+                notes.append(f"{league.season}: no finished draft")
+                previous = league.previous_league_id
+                continue
             draft = await client.get_draft(listed_draft.draft_id)
-            picks = await client.get_draft_picks(draft.draft_id)
             draft = await _with_order(client, draft, previous)
             drafts.append(to_corpus_draft(draft, picks, league=league, hasher=_same_id))
         except (NotFoundError, UnexpectedPayloadError, ValueError, KeyError) as exc:

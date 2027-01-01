@@ -82,6 +82,8 @@ export interface SeasonFacts {
   readonly topScores: number;
   readonly now: NowFact | null;
   readonly champion: boolean;
+  /** A guillotine league: whether this team is still in. Null in any other league. */
+  readonly chopped: { readonly outWeek: number | null; readonly left: number } | null;
   /** Every team's schedule luck, the luckiest first; empty when it is too early to say. */
   readonly table: readonly LuckRow[];
 }
@@ -313,6 +315,9 @@ export function seasonFacts(
     topScores: weeks.filter((week) => week.top).length,
     now: nowOf(data, state, mine.rosterId),
     champion: data.league.winnerRoster === mine.rosterId,
+    chopped: data.league.chopped
+      ? { outWeek: mine.out, left: data.rosters.filter((one) => one.out === null).length }
+      : null,
     table: luckTable(data, finished, mine.rosterId),
   };
 }

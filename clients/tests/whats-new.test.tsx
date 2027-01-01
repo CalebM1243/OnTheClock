@@ -11,6 +11,7 @@ import { PLACES } from "../src/site/jump-list";
 import { ADDED_PAGES, newPages } from "../src/site/new-pages";
 import { TWO_FROM } from "../src/site/wide";
 import { noteSignedIn, SIGNED_IN_NOTE } from "../src/site/signed-in-note";
+import { saveRemembered } from "../src/dashboard/remembered";
 import { BIG_NEWS, DOT_DAYS, hasNews, markNewsSeen, SEEN_KEY } from "../src/site/whats-new";
 import {
   daysAgo,
@@ -351,5 +352,23 @@ describe("someone brand new", () => {
       },
     };
     expect(() => noteSignedIn(blocked, true)).not.toThrow();
+  });
+});
+
+describe("someone brand new with an access key", () => {
+  it("is not greeted by a dot for changes made before they came", () => {
+    const store = memory();
+    saveRemembered(store, { token: "otc_new", draftId: null, slots: {} });
+    expect(store.getItem(SEEN_KEY)).toBe(today);
+    expect(hasNews(store, new Date(), BIG_NEWS)).toBe(false);
+  });
+
+  it("leaves the dot of someone already here alone", () => {
+    const store = memory({ "ontheclock.league.v1": "{}" });
+    saveRemembered(store, { token: "otc_new", draftId: null, slots: {} });
+    expect(store.getItem(SEEN_KEY)).toBeNull();
+    const plain = memory();
+    saveRemembered(plain, { token: "", draftId: null, slots: {} });
+    expect(plain.getItem(SEEN_KEY)).toBeNull();
   });
 });

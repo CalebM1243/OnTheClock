@@ -55,6 +55,7 @@ import {
   agoWords,
   pastRow,
   waitsUnderMore,
+  waitsWhileWorking,
   leadPart,
   surname,
 } from "../core/view";
@@ -239,13 +240,29 @@ function Chance({ chance, label }: { readonly chance: number | null; readonly la
   );
 }
 
+/** On a phone at the person's turn "Could start at FLEX" says "Could start", and "3rd backup
+ * WR" leaves out the position that stands before it: the rest would take a second line from
+ * the next player. A screen reader hears it whole. */
+function Long({ words }: { readonly words: string }): JSX.Element {
+  const at = /^(.*\b(?:Could start|\d+(?:st|nd|rd|th) backup))( .+)$/.exec(words);
+  if (at === null) return <>{words}</>;
+  return (
+    <>
+      {at[1]}
+      <span class="otc-role-rest">{at[2]}</span>
+    </>
+  );
+}
+
 /** Words with a shorter form for a narrow panel; the page's styles choose which is seen
  * (extension/room.styles.ts), and a screen reader always hears the full ones. */
 function Fitted({ full, tight }: { readonly full: string; readonly tight: string }): JSX.Element {
   if (full === tight) return <>{full}</>;
   return (
     <>
-      <span class="otc-full">{full}</span>
+      <span class="otc-full">
+        <Long words={full} />
+      </span>
       <span class="otc-tight" aria-hidden="true">
         {tight}
       </span>
@@ -1494,7 +1511,12 @@ function CardReasons(props: {
     <>
       {early === null ? null : <p class="otc-early">{early}</p>}
       {best.reasons.length === 0 && !more ? null : (
-        <Reasons reasons={best.reasons} more={more} all={early !== null} />
+        // In a toss-up the players beside him need the room: the rest waits behind "Why".
+        <Reasons
+          reasons={best.reasons}
+          more={more}
+          all={early !== null && best.band?.kind !== "toss"}
+        />
       )}
     </>
   );
@@ -1623,7 +1645,7 @@ function OtherOptions({ advice, mine }: { readonly advice: AdviceView; readonly 
       label={advice.oddsLabel}
       title={plan === null ? undefined : plan.afterLabel}
       turn={mine && plan === null}
-      waits={waitsUnderMore}
+      waits={advice.pending === "working" ? waitsWhileWorking : waitsUnderMore}
     />
   );
 }

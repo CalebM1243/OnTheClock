@@ -109,6 +109,20 @@ def _ask(api: TestClient, league: str = OLD, **more: Any) -> dict[str, Any]:
     return body
 
 
+def test_a_longer_draft_nobody_picked_in_is_passed_over(
+    api: TestClient, sleeper: FakeSleeperAPI
+) -> None:
+    """A draft set up and never held is "complete" too, with no picks."""
+    _moved(api, "a")
+    before = _ask(api)
+    (real,) = sleeper.responses[f"/league/{OLD}/drafts"]
+    empty = {**real, "draft_id": "8", "settings": {"teams": 2, "rounds": 20}}
+    sleeper.responses[f"/league/{OLD}/drafts"] = [empty, real]
+    sleeper.responses["/draft/8/picks"] = []
+    assert _ask(api) == before
+    assert before["rows"][0]["round"] == 1
+
+
 def test_a_finished_league_says_whose_each_player_is(
     sleeper: FakeSleeperAPI, api: TestClient
 ) -> None:

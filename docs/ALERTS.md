@@ -464,7 +464,11 @@ words would have to be kept. A tap opens This week.
 
 - **Decided** when no starter on either side has a game left or running. A game is over when
   the scores feed says so and it has had its usual time (or, with no feed, four hours after
-  kickoff), and then 20 minutes pass. A starter out before his game isn't waited for.
+  kickoff), and then 20 minutes pass. A starter out before his game isn't waited for,
+  unless a healthy bench player who hasn't kicked off can still take his slot (or a bye's, or
+  an empty one), by its position or through a flex or superflex seat.
+- **The season's last week:** once its last game has kicked off there is no week left to
+  alert for, but its scores are still said (the same empty week, for four days).
 - **Looked at** every 10 minutes around each game's end. After 11 PM your time the message
   waits until 8 AM; the score is worked out at once and kept, so the site moving to the next
   week doesn't lose it. A league waits up to 2 hours for your others, to say them together
@@ -475,6 +479,8 @@ words would have to be kept. A tap opens This week.
   nothing). Median leagues wait for every game and say whether you beat it. A guillotine
   league gets its score only; a team that is out, or a week with no matchup, nothing.
 - An ESPN score is sent only from a read made after the last game's end, never an older one.
+  While the read is older, the league goes on being looked at for a day, so a computer that
+  slept overnight still gets the score in the morning.
 - Once a week and league, saved before it goes. Kept in the table `finals`, sealed.
 
 The code is `alerts_push/final_score.py` and `alerts_push/final_alerts.py`.
@@ -823,7 +829,8 @@ title is the lead game's built-in headline (never a paid writing), and a tap ope
 league's **Week recap** page. Leagues that are ready together share one message. An ESPN
 league is told only when the history the extension last sent holds the week just played.
 Which week was told is kept, sealed, with the league; no team name is. The NFL's last
-week has no message, since no next week is scheduled after it.
+week gets its message too: for four days after the season's last kickoff the schedule gives
+an empty week after it (`ended_slate` in `waivers/matchup.py`).
 
 The code is `backend/src/ontheclock/alerts_push/recap_day.py`.
 

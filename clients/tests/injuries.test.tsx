@@ -193,4 +193,31 @@ describe("your players", () => {
     expect(within(yours).getByText("Sam Jones")).toBeTruthy();
     expect(within(yours).queryByText("Al Poe")).toBeNull();
   });
+
+  it("waits for your roster before drawing the week, so nothing moves", async () => {
+    forgetAccountProbe();
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(new Response(JSON.stringify({ google: true, signedIn: true }))),
+    );
+    const storage = memory("");
+    const source = { kind: "sleeper", id: "123456789012" } as const;
+    saveSetup(storage, { ...DEFAULT_SETUP, source });
+    let lose = (): void => undefined;
+    const roster = new Promise<Response>((resolve) => {
+      lose = () => resolve(new Response("{}", { status: 500 }));
+    });
+    const asked: string[] = [];
+    const fetch = ((url: string) => {
+      asked.push(url);
+      return url.includes("trade-league")
+        ? roster
+        : Promise.resolve(new Response(JSON.stringify(report([man("Sam Jones")]))));
+    }) as never;
+    render(<InjuriesApp serverUrl="https://x" storage={storage} fetch={fetch} />);
+    await waitFor(() => expect(asked.some((url) => url.includes("/injuries"))).toBe(true));
+    expect(screen.queryByText("Sam Jones")).toBeNull();
+    lose();
+    // A roster that can't be read doesn't keep the report back.
+    expect(await screen.findByText("Sam Jones")).toBeTruthy();
+  });
 });

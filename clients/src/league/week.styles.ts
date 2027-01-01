@@ -49,6 +49,7 @@ export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
 .otl-match p, .otl-match h2 { margin: 0; }
 .ots-frame .otl-seeboth { align-self: flex-end; display: inline-flex; align-items: center; gap: 2px; min-height: 28px; margin: calc(-1 * var(--ot-space-2)) -4px calc(-1 * var(--ot-space-2)) 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .ots-frame .otl-preview-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 2px; min-height: 44px; margin: calc(-1 * var(--ot-space-2)) 0; padding: 0; border: 0; background: none; box-shadow: none; color: var(--ot-link); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
+.ots-frame .otl-match[data-small] > .otl-chance + .otl-seeboth { margin-top: 0; }
 .otl-seeboth::after { border-radius: var(--ot-radius-lg); }
 .otl-match:has(> .otl-seeboth) :is(a, button:not(.otl-seeboth)) { position: relative; z-index: 1; }
 .otl-under { display: contents; }
@@ -177,6 +178,7 @@ export const WEEK_CSS = `${GOAL_CSS}${MARKED_CSS}
 .otl-trail-now { stroke: var(--ot-meter); stroke-width: 8; }
 .otl-trail-mark { stroke: var(--ot-muted); stroke-width: 1; }
 .otl-trail-turn { stroke: var(--ot-accent-mark); stroke-width: 12; }
+.ots-frame .otl-sundaycard { padding-block: var(--ot-space-1); }
 .otl-sundayrow { display: flex; justify-content: space-between; align-items: center; min-height: 44px; color: var(--ot-link); font-weight: 700; font-size: var(--ot-text-sm); text-decoration: none; }
 .otl-kept > summary { display: flex; align-items: center; min-height: 44px; font-weight: 700; font-size: var(--ot-text-sm); cursor: pointer; }
 .otl-match[data-old] .otl-trail-line { filter: grayscale(1); opacity: 0.55; }
@@ -266,9 +268,9 @@ ${FIX_CSS}.ots-frame .otl-job { position: relative; display: flex; flex-wrap: wr
 ${CALM_CSS}
 .otl-underfoot > .otl-foot { margin: 0; padding-inline: var(--ot-space-4); }
 /* A small phone during games: the first row of points stays above the bottom bar. */
-@media (max-width: 520px) { .otl-starters[data-scores="true"] { gap: var(--ot-space-1); padding-top: var(--ot-space-2); } .otl-starters[data-scores="true"] .otl-face-pts { line-height: 1; } }
+@media (max-width: 520px) { .otl-starters[data-scores="true"] { gap: var(--ot-space-2); padding-top: var(--ot-space-3); } .otl-starters[data-scores="true"] .otl-face-pts { line-height: 1; } }
 /* Game day: rows of five, each with his points under him. */
-.otl-starters[data-scores="true"] .otl-faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(20%, 3.4 * var(--ot-text-sm)), 1fr)); row-gap: var(--ot-space-2); }
+.otl-starters[data-scores="true"] .otl-faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(20%, 3.4 * var(--ot-text-sm)), 1fr)); row-gap: var(--ot-space-3); }
 .otl-starters[data-scores="true"] .otl-faces li { flex-direction: column; justify-content: flex-start; width: auto; height: auto; }
 .otl-starters[data-scores="true"] .op-pic, .otl-starters[data-scores="true"] .otl-nobody { --d: 38px; }
 /* The words stand in the middle under his face, clear of the ring around a change. */

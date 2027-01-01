@@ -74,6 +74,9 @@ TIMES_SECONDS = 3.0
 TIMES_BACK = timedelta(days=7)
 TIMES_AHEAD = timedelta(days=14)
 """Kickoff times are checked for the weeks with a game this close to today."""
+JUST_ENDED = timedelta(days=4)
+"""How long after the season's last kickoff its last week is still "just played", for the
+messages that follow a week: Sunday night to Thursday."""
 TIMES_STALE_SECONDS = STALE_SECONDS
 """How old kept kickoff times may get while re-reads fail: past this the file's stand,
 which may have caught a later move."""
@@ -548,6 +551,27 @@ def next_slate(rows: Iterable[Mapping[str, str]], now: datetime) -> Slate | None
     return Slate(season, week, kickoffs, venues)
 
 
+def ended_slate(rows: Iterable[Mapping[str, str]], now: datetime) -> Slate | None:
+    """Once the last regular-season game has begun, :func:`next_slate` has no week to give,
+    yet that week's final scores and recap are still to come. This is the empty week after
+    it, for :data:`JUST_ENDED`; ``None`` while a game is still to start, and later."""
+    last: tuple[datetime, int, int] | None = None
+    for row in rows:
+        kickoff = kickoff_of(row.get("gameday") or "", row.get("gametime") or "")
+        year, number = row.get("season") or "", row.get("week") or ""
+        if kickoff is None or not year.isdecimal() or not number.isdecimal():
+            continue
+        if row.get("game_type", "REG") != "REG":
+            continue
+        if kickoff > now:
+            return None
+        if last is None or kickoff > last[0]:
+            last = (kickoff, int(year), int(number))
+    if last is None or now - last[0] > JUST_ENDED:
+        return None
+    return Slate(last[1], last[2] + 1, {})
+
+
 class GameLines:
     """The season's games and this week's betting lines, read from nflverse and kept a
     few hours."""
@@ -637,6 +661,14 @@ class GameLines:
         if kept is None:
             return await self._sleeper_slate()
         return await asyncio.to_thread(next_slate, kept.rows, self._clock())
+
+    async def ended(self) -> Slate | None:
+        """The empty week after the season's last, just after it (:func:`ended_slate`).
+        ``None`` too with no schedule file or copy."""
+        kept = await self._fresh(KEEP_SECONDS)
+        if kept is None:
+            return None
+        return await asyncio.to_thread(ended_slate, kept.rows, self._clock())
 
     async def settled_clubs(self, season: int) -> frozenset[str] | None:
         """The clubs whose seed is settled before week 18, if worked out yet (the work
