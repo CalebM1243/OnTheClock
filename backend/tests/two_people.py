@@ -203,6 +203,10 @@ TRIED: dict[Route, Ask] = {
     ("POST", f"{API}/practice/{{draft_id}}/nominate"): Ask(body={"playerId": "4046", "maxBid": 1}),
     ("POST", f"{API}/practice/{{draft_id}}/bid"): Ask(body={"maxBid": 1}),
     ("POST", f"{API}/practice/{{draft_id}}/undo"): NOTHING,
+    ("POST", f"{API}/practice/{{draft_id}}/block"): Ask(body={"playerId": "4046"}),
+    ("POST", f"{API}/practice/{{draft_id}}/sale"): Ask(
+        body={"playerId": "4046", "slot": 1, "price": 1, "saleNo": 1}
+    ),
     ("GET", f"{API}/practice/{{draft_id}}/entry"): NOTHING,
     ("POST", f"{API}/practice/{{draft_id}}/picks"): Ask(body={"playerIds": ["4046"], "pickNo": 1}),
     ("DELETE", f"{API}/practice/{{draft_id}}"): NOTHING,

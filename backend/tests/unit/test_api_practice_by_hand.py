@@ -100,8 +100,9 @@ def test_a_by_hand_draft_is_refused_for_what_it_cant_do(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:
     with practice_api(tmp_path) as api:
-        auction = api.post(PRACTICE, json={**BODY, "draftType": "auction"})
-        assert auction.status_code == 422
+        sales = [{"player": "p001", "slot": 1, "price": 1}]
+        stray_sale = api.post(PRACTICE, json={"teams": 8, "slot": 3, "sales": sales})
+        assert stray_sale.status_code == 422
         stray = api.post(PRACTICE, json={"teams": 8, "slot": 3, "picks": ["p001"]})
         assert stray.status_code == 422
         no_place = api.post(PRACTICE, json={"teams": 8, "mode": "byHand"})
