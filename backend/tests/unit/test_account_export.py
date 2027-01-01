@@ -22,10 +22,20 @@ from ontheclock.accounts import AccountStore
 from ontheclock.alerts_push.status_news import Memory
 from ontheclock.alerts_push.store import League, Message
 from ontheclock.alerts_push.webpush import Subscription
-from ontheclock.api import advice_record, board, chance_line, followed, picks, prizes, trades
+from ontheclock.api import (
+    advice_record,
+    board,
+    chance_line,
+    followed,
+    lineup_orders,
+    picks,
+    prizes,
+    trades,
+)
 from ontheclock.config import Settings
 from ontheclock.connector.store import ConnectorStore
 from ontheclock.followed import Followed
+from ontheclock.lineup_orders import KeptOrder, OrderMove
 from ontheclock.lineups.chance_line import Line, Point
 from ontheclock.lineups.record import KeptWeek
 from ontheclock.main import create_app
@@ -116,6 +126,16 @@ def _fill(app: FastAPI, account: int, who: str) -> list[str]:
         mine, 2027, 1, lambda _: WeekPicks({"DAL@NYG": "DAL"}, "DAL@NYG")
     )
     prizes.get_prizes_of(app).put(mine, "sleeper", "123", '{"fee": 25, "paid": [1]}')
+    changes = lineup_orders.get_orders_of(app)
+    changes.agree(mine, "v1")
+    changes.add(
+        mine,
+        KeptOrder(
+            id=f"{who}-order", league_id="123", season=2026, week=9, team_id=1, made_at=0,
+            before={7: 20},
+            moves=[OrderMove(player_id=7, name=f"{who} Passer", from_slot=20, to_slot=0)],
+        ),
+    )  # fmt: skip
     trades.get_offers_of(app).mark(
         mine, "123", team_id="2", label=f"{who} rivals", gives=["1"], gets=["2"], week=9,
         yours=2.0, theirs=1.0, status=Status.OFFERED, names={"1": ("Given Man", "RB")},
@@ -192,6 +212,8 @@ def test_a_full_account_gets_every_part_and_no_secret(
     assert data["advice-record"][0]["starters"] == ["jake-starter"]
     assert data["game-picks"][0]["picks"] == {"DAL@NYG": "DAL"}
     assert data["shared-recaps"][0]["leagueName"] == "jake League"
+    assert data["lineup-orders"]["agreedToTheNote"]["version"] == "v1"
+    assert [c["moves"][0]["toSlot"] for c in data["lineup-orders"]["changes"]] == [0]
     assert data["prizes"] == [{"league": 1, "fee": 25, "paid": [1]}]
     assert data["trade-offers"][0]["otherTeam"] == "jake rivals"
     assert data["trade-offers"][0]["youGive"] == ["Given Man"]

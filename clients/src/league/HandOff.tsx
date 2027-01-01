@@ -1,13 +1,16 @@
 /**
  * The hand-off to ESPN or Sleeper (issue #2003): the moves to make there, in order, with one
  * button that opens the league. On coming back the page reads again and ticks off what it
- * sees. It changes nothing on either site. Loaded on the first tap (hand-off.ts).
+ * sees. It changes nothing on either site itself; with the browser extension an ESPN lineup
+ * can be set from here, after a tap and a yes (EspnSet.tsx, issue #2010). Loaded on the first tap (hand-off.ts).
  */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type { LineupOut, WaiverAdvice } from "../core/api.gen";
 import { Icon } from "../site/Icon";
+import { useKnownProbe } from "../site/account-probe";
+import { part } from "../site/later";
 import { showDialog, useOverPage, useSlide } from "../site/over-page";
 import { CopyText } from "./CopyText";
 import {
@@ -21,6 +24,8 @@ import {
   type Pickup,
 } from "./hand-steps";
 import { HAND_CSS } from "./hand-off.styles";
+import { canAskExtension, type Server } from "./espn-set";
+import type { EspnSetProps } from "./EspnSet";
 import type { Go } from "./GoLink";
 import { LEAGUE_SHEET_CSS } from "./league-sheet.styles";
 import { platformLink, siteName } from "./platform-link";
@@ -37,6 +42,22 @@ export interface HandProps {
   readonly check: () => Promise<unknown>;
   readonly onClose: () => void;
   readonly now: () => number;
+}
+
+const espnSet = part(
+  "espnset",
+  () => import("./EspnSet"),
+  () => "",
+  <span />,
+  "espnset",
+);
+
+/** Brings the script of "Set my lineup on ESPN": tests wait for it. */
+export const loadEspnSet = espnSet.load;
+
+function EspnSetPart(props: EspnSetProps): JSX.Element {
+  const got = espnSet.useIt("the button to set your lineup");
+  return got.here === null ? got.wait : <got.here.EspnSet {...props} />;
 }
 
 const hidden = (): boolean => document.visibilityState === "hidden";
@@ -133,9 +154,11 @@ function Sheet(
     readonly moved: boolean;
     readonly more: boolean;
     readonly what: "lineup" | "team";
+    /** The way to make the moves from here, and whether it is offered. */
+    readonly set?: { readonly part: ComponentChildren; readonly offered: boolean } | undefined;
   },
 ): JSX.Element {
-  const { go, lines } = props;
+  const { go, lines, set } = props;
   const { box, close, slide } = useHandSheet(props.onClose);
   const site = siteName(go.platform);
   const finished = lines.every((l) => l.state !== "todo");
@@ -171,10 +194,11 @@ function Sheet(
         <p class="otl-hand-words" role="status">
           {words}
         </p>
+        {set?.part}
         <div class="otl-hand-buttons">
           <a
             class="ot-btn"
-            data-kind={finished ? undefined : "primary"}
+            data-kind={finished || set?.offered === true ? undefined : "primary"}
             href={platformLink(go.platform, go.leagueId) ?? ""}
             target="_blank"
             rel="noopener noreferrer"
@@ -201,7 +225,11 @@ function Sheet(
 /** The lineup's moves. What they are is fixed when the sheet opens, from `todo`: the lineup
  * without the moves marked done by hand. A move seen in `lineup` needs no mark. */
 export function LineupHandOff(
-  props: HandProps & { readonly lineup: LineupOut; readonly todo: LineupOut },
+  props: HandProps & {
+    readonly lineup: LineupOut;
+    readonly todo: LineupOut;
+    readonly server: Server;
+  },
 ): JSX.Element {
   const { lineup, go } = props;
   const [opening] = useState(() => ({ steps: planLineup(props.todo), before: seating(lineup) }));
@@ -211,7 +239,24 @@ export function LineupHandOff(
   const listed = new Set(opening.steps.map((s) => s.player.playerId));
   const more = lineup.changes.some((c) => c.start !== null && !listed.has(c.start.playerId));
   const moved = seating(lineup) !== opening.before;
-  return <Sheet {...props} lines={lines} moved={moved} more={more} what="lineup" />;
+  const [offered, setOffered] = useState(false);
+  // Off for this account, or no extension here (never on a phone): the sheet as it was.
+  const may = useKnownProbe()?.espnLineup === true && go.platform === "espn" && canAskExtension();
+  const set = may
+    ? {
+        offered,
+        part: (
+          <EspnSetPart
+            server={props.server}
+            leagueId={go.leagueId}
+            todo={props.todo}
+            onOffer={setOffered}
+            check={props.check}
+          />
+        ),
+      }
+    : undefined;
+  return <Sheet {...props} lines={lines} moved={moved} more={more} what="lineup" set={set} />;
 }
 
 const teamOf = (advice: WaiverAdvice): string =>
