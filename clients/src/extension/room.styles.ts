@@ -5,6 +5,8 @@
  * the headings use the site's condensed font (more words to a line), what repeats gets
  * out of the way, and the best pick, why, and the next choices stand on the first screen.
  */
+import { NEXT_PICKS_CSS } from "../ui/NextPicks";
+
 /** Out of sight, still read aloud. */
 const UNSEEN =
   "position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;";
@@ -15,6 +17,10 @@ const SHORT_TURN = `
   .otc-card-lead[data-turn="true"] { --otc-name: 28px; --otc-key: 28px; }
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul { gap: 0; min-height: 2.7em; max-height: 2.7em; overflow: hidden; flex-wrap: wrap; }
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > ul > li { width: 100%; }
+  /* "Why" stands on the first reason's line (20 px of its 44). */
+  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] { align-items: flex-start; }
+  .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] > .otc-reasons-why { margin-block: -12px; }
+  .otc-table[data-turn="true"] .otc-role-rest { ${UNSEEN} }
   .otc-card-lead[data-turn="true"][data-was="true"] .otc-reasons-row[data-open="false"] > ul { min-height: 1.35em; max-height: 1.35em; }
   .otc-card-lead[data-turn="true"] .otc-was { margin-top: -8px; line-height: 20px; }
   .otc-card-lead[data-turn="true"] .otc-reasons-row[data-open="false"] ~ .otc-why { display: none; }
@@ -23,10 +29,12 @@ const SHORT_TURN = `
   .otc-table[data-cols^="options"][data-turn="true"] .otc-row-head { white-space: nowrap; }
 `;
 
-export const ROOM_CSS = `
+export const ROOM_CSS = `${NEXT_PICKS_CSS}
 .otc {
   --ot-font-head: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
   --otc-name: 32px; --otc-key: 32px; --otc-face: 56px;
+  /* The sizes the shared pieces ask the website for. */
+  --ot-text-xs: 12px; --ot-text-sm: 13px; --ot-text-md: 15px;
   container: room / inline-size;
 }
 .otc-brand { font-size: 24px; line-height: 1; }
@@ -47,6 +55,12 @@ export const ROOM_CSS = `
 .otc-lead { gap: 4px; }
 .otc-money { font-size: 24px; }
 
+/* A toss-up's three players in one row, and whom they lead to: the second likeliest waits
+   behind "Why", as on a phone. */
+.otc-level-tile { flex-basis: 88px; padding: 6px; }
+.otd-next-says { line-height: 1.35; }
+.otc-reasons-row[data-open="false"] ~ .otd-next .otd-next-one + .otd-next-one { display: none; }
+
 /* A word with nothing to press (ESPN's ranking still being read): a quiet line, not a card. */
 .otc-notice[data-kind="info"]:not(:has(button, a)) { margin: 8px 16px 0; padding: 0; background: none; color: var(--muted); }
 
@@ -63,7 +77,11 @@ button.otc-foot { position: relative; }
 @media (min-height: 761px) { .otc-foot:has(.otc-strip i:not(:empty)) .otc-foot-text[data-need] { ${UNSEEN} } }
 @media (max-height: 760px) { .otc-clock:not([data-mode="mine"]) ~ .otc-foot:has(.otc-strip i:not(:empty)) .otc-foot-text[data-need] { ${UNSEEN} } }
 
-@media (max-height: 699px) {${SHORT_TURN}}
+@media (max-height: 800px) {${SHORT_TURN}}
+/* Shorter still: a toss-up with its "who next" keeps one line of reasons. */
+@media (max-height: 699px) {
+  .otc-card-lead[data-turn="true"]:has(.otd-next) .otc-reasons-row[data-open="false"] > ul { min-height: 1.35em; max-height: 1.35em; }
+}
 
 /* Beside ESPN's room on a small laptop. */
 @container room (max-width: 379px) {${SHORT_TURN}
@@ -78,6 +96,14 @@ button.otc-foot { position: relative; }
   .otc-sofar { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .otc-find-btn { min-width: 36px; padding: 0 8px; }
   .otc-lead .op-l { --d: 48px; }
+  /* A toss-up's three still stand in one row. */
+  .otc-level-tile { flex-basis: 68px; padding: 6px 5px; column-gap: 4px; }
+  .otc-level-tile .op-pic { --d: 20px; }
+  .otc-level-name { font-size: 13px; }
+  .otc-card-lead[data-turn="true"]:has(.otd-next) .otc-reasons-row[data-open="false"] > ul { font-size: 13px; }
+  .otd-next th:first-child { width: 27%; } .otd-next thead th + th { width: 36.5%; }
+  .otc-wait[data-open="false"] .otc-wait-row { padding: 4px 2px; gap: 3px; }
+  .otc-strip:not(:has(i:empty)) { grid-template-columns: repeat(auto-fit, minmax(24px, 1fr)); }
   .otc-lead-who { gap: 12px; }
   .otc-tab { font-size: 13px; }
   .otc-player { gap: 8px; }
@@ -93,6 +119,8 @@ button.otc-foot { position: relative; }
   .otc-plan-who > .otc-dynasty-line, [role="cell"] > .otc-dynasty-line, .otc-plan-who > .otc-why, [role="cell"] > .otc-why, .otc-plan-who > .otc-news, [role="cell"] > .otc-news { margin-left: 36px; }
 }
 @container room (max-width: 310px) {
+  .otd-next-says { gap: 2px; font-size: 12px; } .otd-next-says .otc-reasons-why { padding-left: 4px; } .otc-level-tile { padding-block: 4px; }
+  .otc-wait[data-open="false"] .otc-wait-row { font-size: 12px; gap: 2px; padding: 4px 0; } .otc-wait-show { padding-left: 4px; }
   .otc-head { flex-wrap: nowrap; gap: 8px; padding-left: 12px; padding-right: 8px; } .otc-head-right { flex-shrink: 0; gap: 4px; }
   .otc-brand { min-width: 0; font-size: 22px; }
   .otc-clock { margin: 0 8px; padding: 6px 12px; gap: 8px; }

@@ -62,6 +62,13 @@ const ROOMS = [
     { name: "ESPN 1366x650", width: 1366, height: 650, panel: dockPlace(1366, ESPN_DOCK).width },
     { name: "Sleeper 1366x650", width: 1366, height: 650, panel: PANEL_WIDTH },
 ];
+/** The same rooms in taller windows, for what only the room's panel folds (#3248). */
+const TALLER = [
+    { name: "ESPN 1366x768", width: 1366, height: 768, panel: dockPlace(1366, ESPN_DOCK).width },
+    { name: "Sleeper 1366x768", width: 1366, height: 768, panel: PANEL_WIDTH },
+    { name: "ESPN 1920x1080", width: 1920, height: 1080, panel: dockPlace(1920, ESPN_DOCK).width },
+    { name: "Sleeper 1920x1080", width: 1920, height: 1080, panel: PANEL_WIDTH },
+];
 /** A phone held upright, its browser's bars showing: the panel is the page (less the 4 px
  * `look` leaves round it). */
 const PHONE_WIDTHS = [390, 320, 280];
@@ -91,7 +98,8 @@ function measure() {
             list !== null &&
             globalThis.getComputedStyle(list).overflowX === "hidden" &&
             box.left >= list.getBoundingClientRect().right - 1;
-        const seen = !back && element.closest("thead.otc-sr") === null;
+        const aloud = element.closest("thead.otc-sr, [data-open='false'] > .otc-wait-head");
+        const seen = !back && aloud === null;
         return seen && box.width > 1 && box.height > 1 && box.right > edge + 1;
     });
     // A name wraps between its words; a word on two lines is one broken in the middle.
@@ -132,6 +140,22 @@ function measure() {
     };
 }
 
+/** The toss-up's tiles, "whom you'd get next" and "what waiting costs", as they start. */
+function folded() {
+    const tops = [...document.querySelectorAll(".otc-level-tile")].map((tile) =>
+        Math.round(tile.getBoundingClientRect().top),
+    );
+    const row = document.querySelector(".otc-wait ul");
+    return {
+        tiles: tops.length,
+        lines: new Set(tops).size,
+        says: document.querySelector(".otd-next-says p")?.textContent ?? "",
+        table: document.querySelector(".otd-next table") !== null,
+        costs: row === null ? null : Math.round(row.getBoundingClientRect().height),
+        costsCut: row === null ? 0 : row.scrollWidth - row.clientWidth,
+    };
+}
+
 /** In Who lasts: the names cut off beside their stars, and the stars out of the panel. */
 function starred() {
     const panel = document.querySelector("#overlay").getBoundingClientRect();
@@ -167,6 +191,7 @@ async function look(browser, room, state, scheme, more = "") {
         const file = `${room.name}-${state}-${scheme}.png`.replaceAll(/[ ]/g, "-");
         if (shots) await page.locator("#overlay").screenshot({ path: join(shots, file) });
         const seen = await page.evaluate(measure);
+        if (more.includes("room=1")) return { ...seen, ...(await page.evaluate(folded)) };
         return more.includes("tab=odds") ? { ...seen, ...(await page.evaluate(starred)) } : seen;
     } finally {
         await page.close();
@@ -220,6 +245,23 @@ try {
         check(seen.out.length === 0, `${what}: nothing runs out of the panel ${seen.out}`);
         check(seen.sideways <= 0, `${what}: it doesn't scroll sideways (${seen.sideways} px)`);
         check(new Set(clocks).size === 1, `${room.name}: the clock is as tall whoever is up`);
+    }
+    for (const room of [...ROOMS, ...TALLER]) {
+        const where = `${room.name} (${room.panel} px)`;
+        const seen = await look(browser, room, "tossup", "dark", "&room=1");
+        check(seen.tiles === 3 && seen.lines === 1, `${where}, toss-up: three players in one row`);
+        check(seen.says !== "" && !seen.table, `${where}, toss-up: who next, closed: ${seen.says}`);
+        // The narrowest strip in the shortest window has his name and number, not all of him.
+        const least = room.panel < 300 ? 0 : 1;
+        check(seen.others >= least, `${where}, toss-up: ${seen.others} other options whole`);
+        check(seen.out.length === 0, `${where}, toss-up: nothing runs out ${seen.out}`);
+        const costs = await look(browser, room, "waiting", "light", "&tab=odds&room=1");
+        check(
+            costs.costs !== null && costs.costs <= 48 && costs.costsCut <= 0,
+            `${where}: what waiting costs is one row (${costs.costs} px, ${costs.costsCut} cut)`,
+        );
+        check(costs.others >= 2, `${where}: ${costs.others} players whole on Who lasts`);
+        check(costs.out.length === 0, `${where}: nothing runs out of Who lasts ${costs.out}`);
     }
     for (const width of PHONE_WIDTHS) {
         const phone = { name: `phone ${width}x664`, width, height: 664, panel: width - 8 };

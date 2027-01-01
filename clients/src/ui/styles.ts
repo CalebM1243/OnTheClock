@@ -494,17 +494,15 @@ ${STAR_CSS}
 .otc-wait-row small:empty { display: none; }
 .otc-wait-note, .otc-waitline { margin: 4px 0 0; color: var(--muted); }
 .otc-waitline { padding: 0 var(--ot-space-3) var(--ot-space-2); font-size: calc(13 * var(--otc-u)); }
-/* A phone starts with one row: each position and its drop, so the players stay on screen. */
-@media (max-width: 600px) {
-.otc-wait { margin-top: 0; gap: 0; }
+@media (max-width: 600px) { .otc-wait { margin-top: 0; gap: 0; } }
+/* Folded, where the panel is narrow: one row, each position and its drop, so the players stay on screen. */
 .otc-wait-show { align-self: flex-end; margin-block: 0; }
-.otc-wait[data-open="false"] { flex-direction: row; align-items: center; }
+.otc-wait[data-open="false"] { margin-top: 0; gap: 0; flex-direction: row; align-items: center; }
 .otc-wait[data-open="false"] .otc-wait-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .otc-wait[data-open="false"] ul { display: flex; flex: 1; min-width: 0; gap: 4px; margin: 0; overflow-x: auto; scrollbar-width: none; }
 .otc-wait[data-open="false"] li { flex: 1 0 auto; }
 .otc-wait[data-open="false"] .otc-wait-row { display: flex; justify-content: center; gap: 4px; }
 .otc-wait[data-open="false"] :is(.otc-wait-bars, .otc-wait-num, .otc-wait-row small, .otc-wait-note) { display: none; }
-}
 .otc-find-mine { display: inline-flex; align-items: center; justify-content: center; gap: 5px; margin-right: 6px; }
 .otc-find-mine[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 .otc-find-mine svg { width: 14px; height: 14px; fill: none; }

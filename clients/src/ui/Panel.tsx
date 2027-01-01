@@ -45,6 +45,7 @@ import {
 import type { InjuryView } from "../core/injury";
 import { listChance, mostAtRisk, myList, type MyList } from "../core/my-list";
 import { isNarrowScreen } from "./narrow";
+import { useNarrow } from "./strip";
 import { goingBy, goingHead } from "../core/going";
 import { shortName } from "../core/short-name";
 import {
@@ -1238,6 +1239,7 @@ function Reasons(props: {
 }): JSX.Element {
   const [asked, setOpen] = useContext(ReasonsOpen);
   const open = asked || props.all === true;
+  const narrow = useNarrow();
   const list = useRef<HTMLUListElement>(null);
   const [cut, setCut] = useState(false);
   useLayoutEffect(() => {
@@ -1268,7 +1270,7 @@ function Reasons(props: {
           </li>
         ))}
       </ul>
-      {(cut || (props.more && isNarrowScreen())) && !open ? (
+      {(cut || (props.more && narrow)) && !open ? (
         <button type="button" class="otc-reasons-why" onClick={openUp}>
           Why
         </button>
@@ -1540,13 +1542,14 @@ function CardReasons(props: {
 function WhoNext({ advice }: { readonly advice: AdviceView }): JSX.Element | null {
   const Next = useContext(NextPicksSlot);
   const [asked] = useContext(ReasonsOpen);
+  const narrow = useNarrow();
   const { next } = advice;
   if (Next === null) return null;
   // While a toss-up is being worked out its sentence's line is held, so the list stays put.
   const held = advice.pending !== null && (advice.best?.level.length ?? 0) > 0;
   if (next === undefined) return held ? <div class="otc-next-held" aria-hidden="true" /> : null;
   const all = asked || (advice.best?.early ?? null) !== null;
-  return next.rows.length > 1 || all || !isNarrowScreen() ? <Next next={next} /> : null;
+  return next.rows.length > 1 || all || !narrow ? <Next next={next} /> : null;
 }
 
 /** The card's title; while the pick is being worked out it has a shorter form. */
@@ -1567,8 +1570,9 @@ function lit(advice: AdviceView, mine: boolean): "true" | "false" {
 function useFall(mine: boolean): { readonly behindWhy: boolean } {
   const odds = useContext(WaitContext);
   const [asked] = useContext(ReasonsOpen);
+  const narrow = useNarrow();
   const said = mine && odds !== null && waitLine(odds) !== null;
-  return { behindWhy: said && !asked && isNarrowScreen() };
+  return { behindWhy: said && !asked && narrow };
 }
 
 /** The best-pick card (never moved or changed by the finder). */
