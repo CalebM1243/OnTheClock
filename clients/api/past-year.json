@@ -78,6 +78,24 @@
        ],
        "title": "Seed"
       }
+     },
+     {
+      "in": "query",
+      "name": "through",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "maximum": 2100,
+         "minimum": 2015,
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Through"
+      }
      }
     ],
     "responses": {
@@ -281,6 +299,19 @@
      "minimum": 8.0,
      "title": "Teams",
      "type": "integer"
+    },
+    "through": {
+     "anyOf": [
+      {
+       "maximum": 2100.0,
+       "minimum": 2015.0,
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Through"
     },
     "year": {
      "anyOf": [
