@@ -148,6 +148,12 @@ async function draftAll(): Promise<void> {
   for (let i = 0; i < 13; i++)
     fireEvent.click(screen.getAllByRole("button", { name: /^Draft Pl/ })[0]!);
   await heading("Your team is drafted");
+  // A finished draft shows the team, not who is left.
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "My team" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    ),
+  );
 }
 
 beforeEach(() => sessionStorage.clear());

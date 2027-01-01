@@ -4,7 +4,7 @@
  * and his page doesn't open from here.
  */
 import type { JSX, RefObject } from "preact";
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 
 import type { DraftPick, PastYearBoard, PastYearPlayer, Position } from "../core/api.gen";
 import { PicksCredit } from "../site/PicksCredit";
@@ -40,6 +40,8 @@ export function Draft(props: DraftProps): JSX.Element {
   const [view, setView] = useState<View>("players");
   const mine = taken.filter((t) => t.seat === board.seat).map((t) => t.at);
   const over = mine.length === board.rounds;
+  // A finished draft is about the team, not about who is left.
+  useEffect(() => setView(over ? "team" : "players"), [over]);
   return (
     <div class="otpy-draft" data-view={view}>
       <Now {...props} mine={mine.length} over={over} />
