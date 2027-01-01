@@ -14,14 +14,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from ontheclock.alerts_push.status_news import PLAYING, grade
-from ontheclock.domain.enums import Position
+from ontheclock.domain.enums import RosterSlot
+from ontheclock.lineups.advice import DEFENDER_GROUPS
 from ontheclock.lineups.league import EMPTY, LineupTeam, LineupWeek
 from ontheclock.lineups.live import GAME, OVER
 
 SETTLE = timedelta(minutes=20)
 CLOSE = 1.0
 """Within this many points, a correction could still turn it."""
-_FLEX: set[str | None] = {Position.RB, Position.WR, Position.TE}
 
 
 def due_times(kickoffs: Collection[datetime]) -> list[tuple[datetime, datetime]]:
@@ -93,6 +93,13 @@ def _playing_teams(week: LineupWeek, ends: Ends, now: datetime) -> set[str]:
     return teams
 
 
+def _fits(want: str, have: str, seats: tuple[RosterSlot, ...]) -> bool:
+    """Whether a ``have`` could come in for a ``want``: the same position, or one of the
+    league's seats takes both (a flex, a superflex's quarterback, a defender flex)."""
+    want, have = DEFENDER_GROUPS.get(want, want), DEFENDER_GROUPS.get(have, have)
+    return want == have or any({want, have} <= {p.value for p in s.eligible} for s in seats)
+
+
 def _fill_ins(
     week: LineupWeek,
     side: LineupTeam,
@@ -101,20 +108,18 @@ def _fill_ins(
     now: datetime,
 ) -> set[str]:
     """The teams of the bench players who could still be moved into one of ``open_slots``:
-    healthy, their game not begun, and of the slot's position (a back, receiver and tight
-    end can stand in for each other)."""
+    healthy, their game not begun, and of a position that could come in."""
     started = set(side.starters or ())
     teams: set[str] = set()
     for pid in side.active:
         player = week.players.get(pid) or week.defenders.get(pid)
         if pid in started or player is None or grade(player.injury) not in (PLAYING, "doubtful"):
             continue
-        team = player.team
+        team, have = player.team, player.position
         if team is None or team not in ends.kickoffs or now >= ends.kickoffs[team]:
             continue
-        if any(
-            want is None or want == player.position or {want, player.position} <= _FLEX
-            for want in open_slots
+        if have is not None and any(
+            want is None or _fits(want, have, week.seats) for want in open_slots
         ):
             teams.add(team)
     return teams
