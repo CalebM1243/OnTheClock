@@ -100,6 +100,7 @@ button.oth-cell { cursor: pointer; }
 .oth-card { max-width: 90vw; padding: var(--ot-space-5) var(--ot-space-7); border: 2px solid var(--ot-accent-mark); border-radius: var(--ot-radius-lg); background: var(--ot-surface); text-align: center; box-shadow: 0 12px 48px rgba(0, 0, 0, 0.5); }
 .oth-card p { margin: 0; font-size: var(--ot-text-xl); color: var(--ot-muted); }
 .oth-card p.oth-card-name { font-family: var(--ot-font-head); font-size: var(--ot-text-giant); font-weight: 700; line-height: 1.05; color: var(--ot-text); }
+.oth-printnote { flex: 1 0 100%; margin: 0; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 @media print {
   .oth-frame > :not(.ots-page), .oth-frame .ots-page > :not(.oth-lists) { display: none !important; }
   html, body, .oth-frame, .oth-frame .ots-page { background: #fff !important; color: #000; }

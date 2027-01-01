@@ -23,7 +23,16 @@ export async function shareFile(file: File, title?: string): Promise<"shared" | 
   }
 }
 
+/** Opened from an iPhone's or iPad's home screen (only they say `standalone`). */
+export const onIphoneHomeScreen = (): boolean =>
+  (navigator as Navigator & { standalone?: boolean }).standalone === true;
+
 export function downloadFile(file: File): void {
+  // There a download opens a preview with no way back to the app: the share sheet saves it.
+  if (onIphoneHomeScreen() && canShareFile(file)) {
+    void shareFile(file).catch(() => undefined);
+    return;
+  }
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
