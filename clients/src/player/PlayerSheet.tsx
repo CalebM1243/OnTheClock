@@ -357,6 +357,12 @@ function seasonTiles(view: PlayerView, position: string | null): JSX.Element[] {
   ];
 }
 
+/** A defense on its bye isn't in the week's projections at all, so nothing is ahead of it. */
+function byeTile(view: PlayerView): JSX.Element | false {
+  const off = view.ahead === null && view.closed === null && view.byeWeek !== null;
+  return off && <Tile key="bye" name="This week" value="Bye" under={["bye week"]} />;
+}
+
 function Tiles(props: {
   readonly view: PlayerView;
   readonly team: string | null;
@@ -371,10 +377,7 @@ function Tiles(props: {
   const now = props.parts === undefined ? null : scoredSoFar(view);
   const tap = now === null ? undefined : { open, toggle: () => setOpen(!open) };
   const tiles = [
-    // A defense on its bye isn't in the week's projections at all.
-    ahead === null && view.closed === null && view.byeWeek !== null && (
-      <Tile key="bye" name="This week" value="Bye" under={["bye week"]} />
-    ),
+    byeTile(view),
     thisWeek !== undefined && (
       <Tile key="now" name="This week" {...nowWords(view, thisWeek, props.team)} tap={tap} />
     ),
