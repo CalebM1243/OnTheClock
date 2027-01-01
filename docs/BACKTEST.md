@@ -166,10 +166,30 @@ strategy against the real manager):
 | A pick model fitted on the drafts it is tested on | With `--models`, `report.json`'s `split_plan` says which drafts its training held out; only those are replayed (others: "the pick model was trained on it"). The 2025 run uses a model trained on 2024 drafts only. |
 | ADP from the future | Stand-ins, the ADP drafter and the pick model's ADP use drafts of earlier weeks only. |
 | Season totals favour star-heavy rosters | Weekly best ball over weeks 1 to 17: byes and injuries hit, depth counts. |
-| A strategy passes on the real manager's reach and gets him later at a discount (the other teams follow their real picks, so nobody else would take him) | The real manager's players leave the board at their real pick. This errs slightly against the strategies. |
+| A strategy passes on the real manager's reach and gets him later at a discount (the other teams follow their real picks, so nobody else would take him) | The real manager's players leave the board at their real pick, or go to the next team picking their position (`--room`, [below](#the-two-room-rules)). |
 | Opponents weakened by stand-ins make the seat's place look better | Places are counted against the real other teams, not the replay's. Points are the seat's own. |
 | A strawman baseline | The ADP baseline uses the draft's own format ADP and auto-draft rails; the real manager is shown too. |
 | One crashed or stuck draft hiding in the totals | A failing draft is left out and counted; a stuck one stops the run with an error. |
+
+### The two room rules
+
+`--room` sets what the other teams of a snake replay do once the seat drafts
+differently. Both keep a strategy from getting the real manager's reach rounds later for
+free, and each errs in its own way.
+
+* **`gone`** (default): the other teams take the players they really took, and the real
+  manager's player leaves the board at his pick. When the strategy passes on him, two
+  players leave at one pick, so the board runs one short for every disagreement. This
+  errs **against** a strategy, most of all one that waits for a player.
+* **`line`**: one player leaves at each pick. Each other team takes a player of the
+  position it really picked, the first still there in the order the real room took that
+  position (the seat's real picks included). So the real manager's reach goes to the
+  next team picking that position. Its own error: no team changes position because a
+  better player fell, so a player who falls goes to the next team that picked his
+  position, and no other team is tempted by him. A position the seat empties leaves the
+  rest taking the usual stand-in (counted in the substitutions).
+
+Use `line` for any test of waiting. Reports of the two rules can't be pooled.
 
 ## Auctions
 

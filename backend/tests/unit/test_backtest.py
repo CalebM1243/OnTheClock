@@ -16,9 +16,12 @@ from ontheclock.adapters.sleeper.projections import STANDARD, STAT_ROWS, Sleeper
 from ontheclock.backtest import cli as backtest_cli
 from ontheclock.backtest import run as run_module
 from ontheclock.backtest.adp_check import adp_agreement, payload_adp
+from ontheclock.backtest.pooled import pool
 from ontheclock.backtest.replay import (
+    ROOMS,
     Ranking,
     ReplayError,
+    Room,
     TakenPlayerError,
     context_for,
     left_out,
@@ -228,6 +231,105 @@ def test_with_none_of_his_position_left_the_stand_in_is_the_best_of_any() -> Non
     assert only.best({"p2"}, RB, allow=lambda _: True) is None
     assert only.best(set(), allow=lambda _: True) == "p2"
     assert only.best(set(), allow=lambda pid: pid != "p2") == "p3"
+
+
+def real_rosters(board: CorpusDraft) -> dict[int, list[str]]:
+    return {
+        team: [p.player_id for p in board.picks if p.team == team]
+        for team in range(1, board.teams + 1)
+    }
+
+
+class Script:
+    """Takes the players listed, one a pick."""
+
+    def __init__(self, *player_ids: str) -> None:
+        self._ids = list(player_ids)
+
+    def choose(
+        self, engine: DraftEngine, manager: str, gone: frozenset[str] = frozenset()
+    ) -> PlayerRef:
+        return players()[self._ids.pop(0)]
+
+
+class Random:
+    """Takes any player still on the board, and counts the board each time."""
+
+    def __init__(self, seed: int) -> None:
+        self._rng = np.random.default_rng(seed)
+        self.seen: list[tuple[int, int]] = []
+
+    def choose(
+        self, engine: DraftEngine, manager: str, gone: frozenset[str] = frozenset()
+    ) -> PlayerRef:
+        taken = {key.removeprefix("sleeper:") for key in engine.taken_player_keys()} | gone
+        clock = engine.on_the_clock()
+        assert clock is not None
+        self.seen.append((clock.pick_no, len(taken)))
+        left = sorted(set(players()) - taken)
+        return players()[left[int(self._rng.integers(len(left)))]]
+
+
+@pytest.mark.parametrize("room", ROOMS)
+def test_picking_as_in_the_real_draft_gives_the_real_rosters(room: Room) -> None:
+    board = h.draft()
+    for seat, own in real_rosters(board).items():
+        result = replay(board, seat, Script(*own), players=players(), ranking=by_adp(), room=room)
+        assert result.rosters == real_rosters(board)
+        assert result.substitutions == 0
+        assert result.gone == []
+
+
+def test_in_the_line_room_the_next_team_of_his_position_gets_a_passed_player() -> None:
+    board = h.draft()
+    real = real_rosters(board)
+    passed = real[1][0]  # p1, our manager's first pick, a running back
+    next_back = next(p for p in board.picks if p.pick_no > 1 and p.position is RB and p.team != 1)
+    real_round = [p.player_id for p in board.picks if p.team == next_back.team].index(
+        next_back.player_id
+    )
+    other = "p60"
+    result = replay(
+        board, 1, Script(other, *real[1][1:]), players=players(), ranking=by_adp(), room="line"
+    )
+    assert result.rosters[next_back.team][real_round] == passed
+    assert result.gone == []
+    # Under the usual rule he just leaves the board.
+    usual = replay(board, 1, Script(other, *real[1][1:]), players=players(), ranking=by_adp())
+    assert usual.gone == [passed]
+    assert all(passed not in roster for roster in usual.rosters.values())
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_in_the_line_room_one_player_leaves_at_each_pick(seed: int) -> None:
+    board = h.draft(draft_hash=f"random{seed}")
+    drafter = Random(seed)
+    seat = seed % h.TEAMS + 1
+    result = replay(board, seat, drafter, players=players(), ranking=by_adp(), room="line")
+    assert all(taken == pick_no - 1 for pick_no, taken in drafter.seen)
+    every = [player for roster in result.rosters.values() for player in roster]
+    assert len(every) == len(set(every)) == len(board.picks)
+
+
+def test_an_unknown_room_rule_is_refused() -> None:
+    with pytest.raises(ValueError, match="room must be"):
+        replay(h.draft(), 1, None, players=players(), ranking=by_adp(), room="queue")  # type: ignore[arg-type]
+
+
+def test_a_run_takes_the_room_rule_and_the_report_names_it() -> None:
+    drafts = [*h.adp_drafts(), h.draft(draft_hash="t1")]
+    config = BacktestConfig(
+        weeks=("2025-W34", "2025-W36"), strategies=(ADP, ACTUAL), runs=1, bootstrap=10
+    )
+    usual = run_backtest(drafts, season(), config)
+    line = run_backtest(drafts, season(), replace(config, room="line"))
+    assert usual.room == "gone"
+    assert "room" not in usual.model_dump()
+    assert "Room rule" not in backtest_cli.format_report(usual)
+    assert line.model_dump()["room"] == "line"
+    assert "Room rule: line" in backtest_cli.format_report(line)
+    with pytest.raises(ValueError, match="different room rules"):
+        pool([usual, line], ADP, ACTUAL)
 
 
 def test_a_drafter_that_takes_a_taken_player_is_an_error() -> None:
@@ -551,6 +653,8 @@ def test_a_draft_whose_replay_fails_is_left_out_and_counted(
         ({"strategies": (ADP, ADP)}, "twice"),
         ({"seats_per_draft": 0}, "seats_per_draft"),
         ({"max_drafts": 0}, "max_drafts"),
+        ({"room": "queue"}, "room must be"),
+        ({"room": "line", "auction": "next", "strategies": (ADVICE, ACTUAL)}, "no room rule"),
         ({"runs": 0}, "runs"),
         ({"bootstrap": -1}, "bootstrap"),
         ({"schedules": -1}, "schedules"),

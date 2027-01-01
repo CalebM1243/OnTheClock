@@ -1,10 +1,11 @@
 """Replay a finished draft with one seat drafted by a strategy instead of its manager.
 
-The other teams pick what they really picked. When the seat has already taken that
-player, the team takes a stand-in: the player of the same position with the best ADP
-still on the board (the ADP known before the draft's week), or the best by ADP of any
-position if none of his is left. That is the usual way to replay a draft: everyone
-else keeps their plan, and only the players the seat took are missing for them.
+The other teams pick what they really picked (the "gone" rule; :func:`replay` also has
+"line"). When the seat has already taken that player, the team takes a stand-in: the
+player of the same position with the best ADP still on the board (the ADP known before
+the draft's week), or the best by ADP of any position if none of his is left. That is the
+usual way to replay a draft: everyone else keeps their plan, and only the players the seat
+took are missing for them.
 
 Only drafts that can be replayed faithfully are used: complete snake or linear drafts
 of real redraft leagues (mock drafts are left out unless asked for), without kept
@@ -17,7 +18,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Literal, Protocol, get_args
 
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, Position
 from ontheclock.domain.events import PickMade
@@ -41,6 +42,10 @@ per seat."""
 
 _SEEN = datetime(2000, 1, 1, tzinfo=UTC)
 """The time every replayed pick is stamped with (nothing reads it)."""
+
+Room = Literal["gone", "line"]
+"""How the rest of the room reacts to the seat's picks (see :func:`replay`)."""
+ROOMS: tuple[Room, ...] = get_args(Room)
 
 
 def manager_id(slot: int) -> str:
@@ -188,7 +193,7 @@ class Replay:
     seat_picks: list[str] = field(default_factory=list)
     gone: list[str] = field(default_factory=list)
     """The real manager's players that left the board at their real pick (the
-    strategy had not taken them)."""
+    strategy had not taken them). Always empty under the "line" rule."""
 
 
 class ReplayError(Exception):
@@ -208,6 +213,7 @@ def replay(
     players: Mapping[str, PlayerRef],
     ranking: Ranking,
     context: DraftContext | None = None,
+    room: Room = "gone",
 ) -> Replay:
     """Replay ``draft`` with ``drafter`` making the picks of column ``seat``.
 
@@ -215,15 +221,27 @@ def replay(
     every player by id (a player missing from it is built from the corpus pick).
     ``context``: the draft as the strategy sees it (default :func:`context_for`).
 
-    The players the seat's real manager took leave the board at the pick he took
+    ``room`` says what the other teams do once the seat drafts differently.
+
+    ``"gone"``: they take the players they really took, and the players the seat's
+    real manager took leave the board at the pick he took
     them, whether or not the strategy took them. Otherwise a strategy could pass on
     a player the real manager reached for and get him rounds later, because the
     other teams follow their real picks and nobody else would take him. Leaving
     them on the board would flatter every strategy against the real manager; taking
-    them away errs the other way, a little against the strategies.
+    them away errs the other way. At such a pick two players leave the board (his and
+    the strategy's), so the board runs one shorter than the real room's did for every
+    disagreement, which counts against any strategy that waits for a player.
+
+    ``"line"``: every pick takes one player. Each other team takes a player of the
+    position it really took: the first still there in the order the real room took
+    that position, the seat's own real picks included. The real manager's reach goes
+    to the next team picking his position, so a strategy can't have him rounds later.
     """
     if not 1 <= seat <= draft.teams:
         raise ValueError(f"seat {seat} is not a column of a {draft.teams}-team board")
+    if room not in ROOMS:
+        raise ValueError(f"room must be one of {', '.join(ROOMS)}")
     context = context or context_for(draft)
     engine = DraftEngine(context)
     taken: set[str] = set()
@@ -239,6 +257,11 @@ def replay(
                 nfl_team=pick.nfl_team,
             )
 
+    # The "line" rule: each position's players in the order the real room took them.
+    lines: dict[Position | None, list[str]] = {}
+    for pick in draft.picks:
+        lines.setdefault(pick.position, []).append(pick.player_id)
+
     gone: set[str] = set()
     for pick in draft.picks:
         if pick.team == seat and drafter is not None:
@@ -249,12 +272,17 @@ def replay(
                 )
             known.setdefault(player.platform_id, player)
             result.seat_picks.append(player.platform_id)
-            if pick.player_id != player.platform_id and pick.player_id not in taken:
+            passed = pick.player_id != player.platform_id and pick.player_id not in taken
+            if room == "gone" and passed:
                 gone.add(pick.player_id)
                 taken.add(pick.player_id)
                 result.gone.append(pick.player_id)
-        elif pick.player_id not in taken:
-            player = known[pick.player_id]
+        elif (
+            wanted := pick.player_id
+            if room == "gone"
+            else next((one for one in lines[pick.position] if one not in taken), None)
+        ) is not None and wanted not in taken:
+            player = known[wanted]
         else:
             stand_in = ranking.best(taken, pick.position, allow=known.__contains__)
             if stand_in is None:

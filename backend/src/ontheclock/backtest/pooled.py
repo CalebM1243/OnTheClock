@@ -186,7 +186,10 @@ def pool(
     seed: int = 1,
 ) -> Pooled:
     """The pooled rows of ``strategy`` against ``versus`` over ``reports`` (one per
-    season; two reports of one season are refused)."""
+    season; two reports of one season are refused, and so are reports replayed under
+    different room rules)."""
+    if len({report.room for report in reports}) > 1:
+        raise ValueError("the reports were replayed under different room rules")
     seasons: dict[str, list[SeatResult]] = {}
     for report in reports:
         if report.season in seasons:
