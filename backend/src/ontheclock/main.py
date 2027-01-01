@@ -15,7 +15,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -2519,6 +2519,8 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # background (docs/CAPACITY.md, "What is on the volume").
             **_disk_use(request.app),
             **_live_day_health(request.app),
+            # The day-by-day keepers that have stopped: what they miss is gone.
+            **_keepers_health(request.app),
             # How full the ESPN stores are against their totals (docs/CAPACITY.md).
             # The uploads are read here, on the event loop that changes them; the two
             # stores on disk are read in a thread.
@@ -3163,6 +3165,30 @@ def _live_day_health(app: FastAPI) -> dict[str, dict[str, str | int]]:
     return found
 
 
+KEEPER_STALE_DAYS = 3
+"""A keeper that compares lists looks every day; past this it has stopped."""
+
+
+def _keepers_health(app: FastAPI) -> dict[str, list[str]]:
+    """``keepersStopped``: only when one of the day-by-day keepers
+    (:mod:`ontheclock.board.snapshots`) isn't keeping up."""
+    loop: AdpSnapshotLoop | None = getattr(app.state, "keepers", None)
+    if loop is None:
+        return {}
+    stopped = set(loop.failing())
+    today = datetime.now(UTC).date()
+    for name, attribute in (
+        ("club changes", "club_changes"),
+        ("depth chart moves", "depth_changes"),
+        ("injury changes", "injury_changes"),
+    ):
+        store = getattr(app.state, attribute, None)
+        day = None if store is None else store.last_day()
+        if day is not None and (today - day).days > KEEPER_STALE_DAYS:
+            stopped.add(name)
+    return {"keepersStopped": sorted(stopped)} if stopped else {}
+
+
 MODEL_FILES = ("archetypes.json", "adp.json")
 """What :class:`ModelStore` (its default model) reads from the models folder."""
 
@@ -3411,20 +3437,21 @@ def _advice_parts(
     app.state.advice = advice
     app.state.reports = reports
     # The prep board's daily ADP copy, from the projections advice already holds.
-    app.state.adp_snapshots = (
+    keepers = (
         None
         if projections is None
-        else asyncio.create_task(
-            AdpSnapshotLoop(
-                advice,
-                lambda: getattr(app.state, "adp_history", None),
-                dynasty=functools.partial(_keep_dynasty_values, app, projections),
-                clubs=functools.partial(_keep_club_changes, app, advice.players),
-                depth=functools.partial(_keep_depth_changes, app, advice.players),
-                early=lambda: getattr(app.state, "early_picks", None),
-            ).run(),
-            name="adp-snapshots",
+        else AdpSnapshotLoop(
+            advice,
+            lambda: getattr(app.state, "adp_history", None),
+            dynasty=functools.partial(_keep_dynasty_values, app, projections),
+            clubs=functools.partial(_keep_club_changes, app, advice.players),
+            depth=functools.partial(_keep_depth_changes, app, advice.players),
+            early=lambda: getattr(app.state, "early_picks", None),
         )
+    )
+    app.state.keepers = keepers
+    app.state.adp_snapshots = (
+        None if keepers is None else asyncio.create_task(keepers.run(), name="adp-snapshots")
     )
     return advice, reports
 

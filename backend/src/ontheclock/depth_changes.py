@@ -115,6 +115,11 @@ class DepthChanges:
         with self._lock:
             return self._state.since or None
 
+    def last_day(self) -> date | None:
+        """The day of the newest look, ``None`` before the first."""
+        with self._lock:
+            return date.fromisoformat(self._state.day) if self._state.day else None
+
     def looked(self, today: date) -> bool:
         with self._lock:
             return self._state.day == today.isoformat()

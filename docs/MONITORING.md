@@ -47,6 +47,12 @@ looked at from February to August. Live scores are read only while someone looks
 unread feed is `not tried yet` and never alarms; an answer with no games is a bad read. From
 February to April an empty projections list is normal and not looked at.
 
+**Saved day by day.** "Daily saving stopped" means something that can't be fetched later
+has stopped without failing another check: average picks, dynasty values or early picks
+failing every hour for a day; club, depth chart or injury changes not looked at for 3 days
+(`keepersStopped` on `/healthz`); in the regular season, no betting lines kept for 48 hours;
+from 5 August to 5 September, no ESPN analysts' ranks for 72 hours.
+
 **Dated reminders.** The few things only the owner can do, with their days, are in
 `deploy/reminders.json`. `reminders.yml` opens one issue (label `reminder`) on each day, or
 up to 30 days late, never twice, and adds one comment if it is still open after two weeks.
