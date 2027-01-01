@@ -73,7 +73,6 @@ describe("a row of the best lineup", () => {
     expect(row(PLAYING, live)).toEqual(["TE Good One ARI playing", "", "15.2 proj 20.3"]);
     // No range once his game is on (the ruling); the column draws his points so far, with a
     // tick at the score they point to.
-    expect(document.querySelector(".otl-range-line")).toBeNull();
     expect(sofar()?.getAttribute("data-tick")).toBe("true");
     expect(sofar()?.style.getPropertyValue("--b")).toBe("56.3%"); // 15.2 of the top, 27
     expect(sofar()?.style.getPropertyValue("--p")).toBe("75.2%"); // 20.3 of 27
@@ -81,7 +80,6 @@ describe("a row of the best lineup", () => {
 
   it("after his game: only his points", () => {
     expect(row(DONE, { live: LIVE })).toEqual(["TE Good One ARI final", "", "15.2"]);
-    expect(document.querySelector(".otl-range-line")).toBeNull();
     // His points fill the scale (he is the only seat), and there is no tick: the projection
     // is his score by now.
     expect(sofar()?.getAttribute("data-tick")).toBe("false");
@@ -142,12 +140,18 @@ describe("a row of the best lineup", () => {
     expect(document.querySelectorAll("tbody .otl-sofar")).toHaveLength(1);
     cleanup();
     row(DONE, { best: [...best, { slot: "FLEX", player: BEFORE }], live: LIVE });
-    // Before his game the range is drawn in the column on a computer and under the name on a
-    // phone; one shows at a time. The player whose game is over has his points in the column
-    // and nothing under his name.
-    expect(document.querySelectorAll("tbody .otl-range-bar")).toHaveLength(3);
-    expect(document.querySelectorAll("tbody .otl-range-line")).toHaveLength(1);
+    // The column holds both: his likely range before a game, his points once it is over.
+    // A phone has no column and no bar under a name.
+    expect(document.querySelectorAll("tbody .otl-range-bar")).toHaveLength(2);
+    expect(document.querySelectorAll("tbody .otl-seat-who .otl-range-bar")).toHaveLength(0);
     expect(document.querySelectorAll("tbody .otl-sofar")).toHaveLength(1);
+  });
+
+  it("draws no range for one who can't score: no 0–0 and no mark at zero", () => {
+    const out = { ...BEFORE, injury: "Out", projected: 0, counted: 0, low: 0, high: 0 };
+    row(out);
+    expect(document.querySelector(".otl-seat-pts")?.textContent).toBe("0.0");
+    expect(bar()).toBeNull();
   });
 
   it("scales to a score above every likely range, so a big game stays on the chart", () => {
