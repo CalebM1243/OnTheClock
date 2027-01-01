@@ -445,6 +445,22 @@ describe("buildView: what can be missing or wrong", () => {
     );
   });
 
+  it("counts no seconds down for an ESPN board it has stopped hearing", () => {
+    const heard = demoState();
+    const last = heard.live!.snapshot.picks.at(-1)!;
+    const now = Date.parse(last.pickedAt ?? last.observedAt) + 5000;
+    expect(buildView(heard, 7, now).clock?.secondsLeft).not.toBeNull();
+    const sleeper = withLive(demoState(), (live) => (live.snapshot.stale = true));
+    expect(buildView(sleeper, 7, now).clock?.secondsLeft).not.toBeNull();
+    const espn = withLive(demoState(), (live) => {
+      live.snapshot.stale = true;
+      (live.snapshot.context as { platform: string }).platform = "espn";
+    });
+    const clock = buildView(espn, 7, now).clock;
+    expect(clock?.headline).toBe(buildView(heard, 7, now).clock?.headline);
+    expect(clock?.secondsLeft).toBeNull();
+  });
+
   it("has a clock for every state of a draft", () => {
     const base = demoState();
     const clock = (change: (live: any) => void, slot: number | null = 7) =>

@@ -61,6 +61,8 @@ class Weekly:
 class Schedule(Protocol):
     async def upcoming(self) -> Slate | None: ...
 
+    async def ended(self) -> Slate | None: ...
+
 
 RecapReader = Callable[[int, League], Awaitable["Weekly | None"]]
 
@@ -141,12 +143,16 @@ class RecapAlerts:
                     continue
                 if not looked:
                     async with asyncio.timeout_at(end):
-                        slate, looked = await self.lines.upcoming(), True
+                        slate, looked = await self._week(), True
                 if slate is not None and slate.week > 1:
                     with alert_turn(account):
                         await self._account(account, wanted, slate, now, end)
             except Exception:
                 log.exception("phone alerts: an account's week recap failed")
+
+    async def _week(self) -> Slate | None:
+        """The week to come, or just after the season the empty week after its last."""
+        return await self.lines.upcoming() or await self.lines.ended()
 
     async def _account(
         self, account: int, leagues: list[League], slate: Slate, now: datetime, end: float

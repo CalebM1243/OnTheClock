@@ -15,7 +15,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -163,6 +163,7 @@ from ontheclock.domain.models import DraftContext
 from ontheclock.draft_readings import DraftReadings, pruning
 from ontheclock.dynasty.value_history import VALUES_FILE, ValueHistory, keep_today
 from ontheclock.features import EXPERT_MIX, HEADLINES, STAND_IN, YAHOO_LEAGUES, Features
+from ontheclock.ffc import snapshot as ffc
 from ontheclock.followed import FOLLOWED_FILE, FollowStore
 from ontheclock.gone_accounts import forget_gone
 from ontheclock.headlines import HEADLINES_FILE, HeadlineKeeper, Headlines
@@ -170,6 +171,7 @@ from ontheclock.imports import IMPORTS_FILE, ImportStore
 from ontheclock.injury_changes import INJURY_FILE, InjuryChanges
 from ontheclock.inseason import live_day
 from ontheclock.inseason import service as captures
+from ontheclock.inseason.capture import Prices
 from ontheclock.inseason.copied import CopyMarker
 from ontheclock.inseason.schedule import kickoffs_from
 from ontheclock.inseason.store import CaptureStore
@@ -2564,6 +2566,8 @@ def _add_healthz(app: FastAPI, settings: Settings) -> None:
             # background (docs/CAPACITY.md, "What is on the volume").
             **_disk_use(request.app),
             **_live_day_health(request.app),
+            # The day-by-day keepers that have stopped: what they miss is gone.
+            **_keepers_health(request.app),
             # How full the ESPN stores are against their totals (docs/CAPACITY.md).
             # The uploads are read here, on the event loop that changes them; the two
             # stores on disk are read in a thread.
@@ -2823,6 +2827,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
                 "capturesHead",
                 "capturesLinesAt",
                 "capturesRankersAt",
+                "capturesPricesAt",
                 "capturesCopiedAt",
                 "capturesWatchedSince",
             ),
@@ -2831,6 +2836,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
     with _CAPTURES_HEALTH:
         found = loop.health()
         head, lines_at, rankers_at = loop.head, loop.lines_at, loop.rankers_at
+        prices_at = loop.prices_at
         marker: CopyMarker | None = getattr(app.state, "copy_marker", None)
         since, copied = ("", "") if marker is None else marker.read()
     # The record's chain head (a hash; it names no one): the workflow logs it daily, so
@@ -2841,6 +2847,7 @@ def _captures_health(app: FastAPI) -> dict[str, str]:
         "capturesHead": head,
         "capturesLinesAt": lines_at,
         "capturesRankersAt": rankers_at,
+        "capturesPricesAt": prices_at,
         # When the operator's PC last finished copying the server's irreplaceable files,
         # and since when the server has been looking (#862).
         "capturesWatchedSince": since,
@@ -3167,6 +3174,7 @@ def _capture_loop(
         busy=lambda: _drafts_under_way(app),
         kickoffs=kickoffs_from(waivers.game_lines_of(app)),
         rankers=espn_rankers.http_fetch(),
+        prices=Prices(ffc.http_fetch),
     )
     app.state.captures = loop
     return loop
@@ -3188,12 +3196,16 @@ def _live_day(app: FastAPI, settings: Settings, reader: SleeperClient) -> live_d
 
 def _live_day_health(app: FastAPI) -> dict[str, dict[str, str | int]]:
     """``liveDay``: the next Sunday of live scores and how it is going. ``liveDayShort``:
-    only when one due today or tomorrow has no room."""
+    only when one due today or tomorrow has no room. ``liveDayFailing``: only while the
+    day due now is not being saved (from its midnight, before kickoff)."""
     loop: live_day.LiveDay | None = getattr(app.state, "live_day", None)
     if loop is None:
         return {}
     status = loop.status()
     found: dict[str, dict[str, str | int]] = {} if status is None else {"liveDay": status}
+    lost = loop.failing()
+    if lost is not None:
+        found["liveDayFailing"] = {"day": lost[0].isoformat(), "why": lost[1]}
     try:
         short = loop.short_of_room()
     except OSError as exc:
@@ -3202,6 +3214,30 @@ def _live_day_health(app: FastAPI) -> dict[str, dict[str, str | int]]:
     if short is not None:
         found["liveDayShort"] = {"day": short[0].isoformat(), "freeMb": short[1]}
     return found
+
+
+KEEPER_STALE_DAYS = 3
+"""A keeper that compares lists looks every day; past this it has stopped."""
+
+
+def _keepers_health(app: FastAPI) -> dict[str, list[str]]:
+    """``keepersStopped``: only when one of the day-by-day keepers
+    (:mod:`ontheclock.board.snapshots`) isn't keeping up."""
+    loop: AdpSnapshotLoop | None = getattr(app.state, "keepers", None)
+    if loop is None:
+        return {}
+    stopped = set(loop.failing())
+    today = datetime.now(UTC).date()
+    for name, attribute in (
+        ("club changes", "club_changes"),
+        ("depth chart moves", "depth_changes"),
+        ("injury changes", "injury_changes"),
+    ):
+        store = getattr(app.state, attribute, None)
+        day = None if store is None else store.last_day()
+        if day is not None and (today - day).days > KEEPER_STALE_DAYS:
+            stopped.add(name)
+    return {"keepersStopped": sorted(stopped)} if stopped else {}
 
 
 MODEL_FILES = ("archetypes.json", "adp.json")
@@ -3452,20 +3488,21 @@ def _advice_parts(
     app.state.advice = advice
     app.state.reports = reports
     # The prep board's daily ADP copy, from the projections advice already holds.
-    app.state.adp_snapshots = (
+    keepers = (
         None
         if projections is None
-        else asyncio.create_task(
-            AdpSnapshotLoop(
-                advice,
-                lambda: getattr(app.state, "adp_history", None),
-                dynasty=functools.partial(_keep_dynasty_values, app, projections),
-                clubs=functools.partial(_keep_club_changes, app, advice.players),
-                depth=functools.partial(_keep_depth_changes, app, advice.players),
-                early=lambda: getattr(app.state, "early_picks", None),
-            ).run(),
-            name="adp-snapshots",
+        else AdpSnapshotLoop(
+            advice,
+            lambda: getattr(app.state, "adp_history", None),
+            dynasty=functools.partial(_keep_dynasty_values, app, projections),
+            clubs=functools.partial(_keep_club_changes, app, advice.players),
+            depth=functools.partial(_keep_depth_changes, app, advice.players),
+            early=lambda: getattr(app.state, "early_picks", None),
         )
+    )
+    app.state.keepers = keepers
+    app.state.adp_snapshots = (
+        None if keepers is None else asyncio.create_task(keepers.run(), name="adp-snapshots")
     )
     return advice, reports
 

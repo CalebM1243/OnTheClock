@@ -25,7 +25,7 @@ from ontheclock.alerts_push.webpush import Delivery
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.lineups.league import LineupTeam, LineupWeek, Playoffs
 from ontheclock.sealing import DataKey
-from ontheclock.waivers.matchup import Game, WeekLines
+from ontheclock.waivers.matchup import Game, Slate, WeekLines
 from tests.unit.test_alerts_loop import SUNDAY, World, at, device, player, slate, week
 
 EVENING = at("2027-10-03", "17:30")
@@ -276,6 +276,30 @@ def test_the_week_played_comes_from_the_schedule_once_it_has_moved_on(store: Pus
     made.loop.lines.week = lines_week  # type: ignore[assignment,method-assign]
     made.run_to(EVENING + timedelta(minutes=10))
     assert made.bodies == ["You won, 118.4 to 101.2."]
+
+
+def test_the_seasons_last_week_still_gets_its_score(store: PushStore) -> None:
+    """Once its last game has kicked off the schedule has no week still to start."""
+    made = world(store)
+    made.schedule, made.done = None, Slate(2027, 19, {})
+    final = matchup(week=18)
+    made.reads["1"] = Read(replace(final, playoffs=Playoffs("final", "in", True)))
+    games = WeekLines({t: Game(None, None, True, SUNDAY) for t in ("BUF", "MIA")}, EVENING)
+
+    async def lines_week(season: int, number: int) -> WeekLines | None:
+        assert (season, number) == (2027, 18)
+        return games
+
+    made.loop.lines.week = lines_week  # type: ignore[assignment,method-assign]
+    made.run_to(EVENING + timedelta(minutes=10))
+    assert made.bodies == ["You won, 118.4 to 101.2. You won the title!"]
+
+
+def test_long_after_the_season_nothing_is_read(store: PushStore) -> None:
+    made = world(store)
+    made.schedule = None
+    made.run_to(EVENING + timedelta(minutes=10))
+    assert (made.sent, made.asked) == ([], 0)
 
 
 def test_the_memory_goes_with_the_account_and_with_the_switch(store: PushStore) -> None:

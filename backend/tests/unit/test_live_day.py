@@ -195,6 +195,53 @@ def test_it_does_not_start_with_little_room(
     assert made.sleeper.asked == []
 
 
+def look(made: Made, when: datetime) -> str:
+    made.now = when
+    return asyncio.run(made.loop.look())
+
+
+def test_three_looks_in_a_row_that_keep_nothing_are_told(tmp_path: Path) -> None:
+    made = Made(tmp_path, at("13:00"))
+    working = made.sleeper.get_raw_scores
+
+    async def broken(season: int, week: int) -> Any:
+        raise OSError("down")
+
+    made.sleeper.get_raw_scores = broken  # type: ignore[method-assign]
+    assert look(made, at("13:00")) == "failed"
+    assert look(made, at("13:06")) == "failed"
+    assert made.loop.failing() is None
+    look(made, at("13:12"))
+    assert made.loop.failing() == (DAY, "Sleeper's answer could not be read")
+    made.sleeper.get_raw_scores = working  # type: ignore[method-assign]
+    assert look(made, at("13:18")) == "kept"
+    assert made.loop.failing() is None
+
+
+def test_a_day_with_no_games_listed_is_told_and_forgotten_the_next_day(tmp_path: Path) -> None:
+    made = Made(tmp_path, at("13:00", "2027-01-10"))
+    for minute in ("13:00", "13:06", "13:12"):
+        assert look(made, at(minute, "2027-01-10")) == "no games"
+    assert made.loop.failing() == (date(2027, 1, 10), "Sleeper lists no games for the day")
+    made.now = at("13:00", "2027-01-11")
+    assert made.loop.failing() is None
+
+
+def test_waiting_and_other_days_are_not_failures(tmp_path: Path) -> None:
+    made = Made(tmp_path, at("09:00"))
+    for day in ("2027-01-02", "2027-01-03"):
+        for minute in ("09:00", "09:06", "09:12"):
+            look(made, at(minute, day))
+        assert made.loop.failing() is None
+
+
+def test_a_full_day_file_is_told_for_the_rest_of_the_day(tmp_path: Path) -> None:
+    made = Made(tmp_path, at("13:00"), max_day_bytes=10)
+    assert look(made, at("13:00")) == "full"
+    assert look(made, at("13:06")) == "off"
+    assert made.loop.failing() == (DAY, "its file reached its size limit")
+
+
 @pytest.mark.parametrize(
     ("when", "free", "found"),
     [

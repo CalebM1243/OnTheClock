@@ -183,7 +183,7 @@ signing out clears them, and the Practice page has a "Clear the list" button.
 | ESPN / Sleeper image servers                     | the viewer's IP and the player ids or team pictures shown                          | every page that lists players with pictures, and the League pages' team circles, from the browser                                          |
 | Apple, Google, Mozilla or Microsoft push service | an encrypted notification and the phone's push address                             | a test alert, kickoff alerts, Sunday waiver alerts and the trade deadline message, only for a phone turned on                              |
 | Sleeper API                                      | league, draft and user ids the person asks about                                   | Sleeper league pages and drafts (read by the server)                                                                                       |
-| Fantasy Football Calculator API                  | nothing about a person: public ADP lists, read by the `ffc snapshot` command       | daily July to mid-September by that command; by the server once a day for the average picks shown, and once for a past year someone drafts |
+| Fantasy Football Calculator API                  | nothing about a person: public ADP lists, read by the `ffc snapshot` command       | daily July to mid-September by that command and by the server's captures; by the server once a day for the average picks shown, and once for a past year someone drafts |
 
 ## In the browser (the web app's storage and cache)
 

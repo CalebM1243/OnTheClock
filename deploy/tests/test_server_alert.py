@@ -242,6 +242,51 @@ class WhatIsWrong(unittest.TestCase):
         self.assertEqual(sa.problems_in({**HEALTHY, "liveDayShort": {"day": 3}}), [])
         self.assertEqual(sa.problems_in({**HEALTHY, "liveDayShort": True}), [])
 
+    def test_a_sunday_being_lost_alerts_and_is_told_at_once(self) -> None:
+        lost = {"day": "2027-01-03", "why": "Sleeper's answer could not be read"}
+        (found,) = sa.problems_in({**HEALTHY, "liveDayFailing": lost})
+        self.assertTrue(found.startswith(f"{sa.LOST_SUNDAY}: "))
+        self.assertIn("2027-01-03", found)
+        self.assertIn("could not be read", found)
+        self.assertEqual(sa.urgent_in([found]), {sa.LOST_SUNDAY})
+        self.assertEqual(sa.problems_in({**HEALTHY, "liveDayFailing": {"day": 3}}), [])
+
+    def test_saving_that_stops_quietly_alerts(self) -> None:
+        def found(now: str, **said: object) -> list[str]:
+            return sa.problems_in({**HEALTHY, **said}, datetime.fromisoformat(now))
+
+        (stopped,) = found("2027-03-01T12:00:00+00:00", keepersStopped=["club changes"])
+        self.assertTrue(stopped.startswith("Daily saving stopped: "))
+        self.assertIn("club changes", stopped)
+        season = {"captures": "ok", "capturesNote": "2027 week 3"}
+        lines = {**season, "capturesLinesAt": "2027-09-20T00:00+00:00"}
+        self.assertEqual(found("2027-09-21T23:00:00+00:00", **lines), [])
+        (late,) = found("2027-09-22T00:00:00+00:00", **lines)
+        self.assertIn("betting lines", late)
+        off = {**lines, "capturesNote": "Sleeper says post"}
+        self.assertEqual(found("2027-10-22T00:00:00+00:00", **off), [])
+        for at in ("", "2027-08-06T00:00+00:00"):
+            (ranks,) = found("2027-08-10T00:00:00+00:00", capturesRankersAt=at)
+            self.assertIn("ranks", ranks)
+        fresh = "2027-08-09T00:00+00:00"
+        self.assertEqual(found("2027-08-10T00:00:00+00:00", capturesRankersAt=fresh), [])
+        self.assertEqual(found("2027-07-10T00:00:00+00:00", capturesRankersAt=""), [])
+        self.assertEqual(found("2027-08-10T00:00:00+00:00"), [])
+
+    def test_draft_prices_that_stop_alert(self) -> None:
+        def found(day: str, at: str) -> list[str]:
+            now = datetime.fromisoformat(f"{day}T00:00:00+00:00")
+            return sa.problems_in({**HEALTHY, "capturesPricesAt": at}, now)
+
+        # July: the site may not serve the season yet; once it has, copies must go on.
+        self.assertEqual(found("2027-07-20", ""), [])
+        (stopped,) = found("2027-07-20", "2027-07-10T00:00+00:00")
+        self.assertIn("draft prices", stopped)
+        (never,) = found("2027-08-06", "")
+        self.assertIn("draft prices", never)
+        self.assertEqual(found("2027-08-06", "2027-08-05T00:00+00:00"), [])
+        self.assertEqual(found("2027-10-01", "2027-09-15T00:00+00:00"), [])
+
     def test_an_older_server_without_alerts_is_fine(self) -> None:
         self.assertEqual(sa.problems_in({"status": "ok", "commit": "abc"}), [])
 
@@ -406,6 +451,17 @@ class Telling(unittest.TestCase):
         self.assertTrue(github.comments[1][-1].startswith("@owner "))
         sa.sync(github, sa.SERVER, [*self.DOWN, *self.SLOW], "r", NOW + sa.TELL_AFTER)
         self.assertEqual(len(github.comments[1]), 1)
+
+    def test_a_sunday_joining_an_untold_issue_is_told_at_once_and_only_once(self) -> None:
+        github = FakeGitHub()
+        sa.sync(github, sa.SERVER, self.SLOW, "r", NOW)
+        self.assertNotIn("assignees", github.issues[1])
+        both = [*self.SLOW, sa.trouble(sa.LOST_SUNDAY, "lost", "do")]
+        sa.sync(github, sa.SERVER, both, "r", NOW)
+        self.assertEqual(github.issues[1]["assignees"], ["owner"])
+        mails = len(self.mails(github))
+        self.assertEqual(sa.sync(github, sa.SERVER, both, "r", NOW), "unchanged")
+        self.assertEqual(len(self.mails(github)), mails)
 
     def test_an_untold_issue_that_changes_is_commented_on(self) -> None:
         github = FakeGitHub()

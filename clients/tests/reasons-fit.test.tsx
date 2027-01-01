@@ -50,6 +50,12 @@ describe("the closed card on a phone shows no part of a sentence", () => {
     expect(leadPart("Almost sure to be gone by your next turn.")).toBe(
       "Almost sure to be gone by your next turn",
     );
+    expect(leadPart("Adds 2.1 points to your team against what you'd expect to get later.")).toBe(
+      "Adds 2.1 points to your team",
+    );
+    expect(leadPart("WR and TE are still open, but nobody left there helps.")).toBe(
+      "WR and TE are still open",
+    );
     expect(leadPart("Fills your open RB spot.")).toBeNull();
   });
 });

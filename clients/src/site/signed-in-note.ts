@@ -91,9 +91,9 @@ export function noteSignedIn(store: NoteStore, on: boolean, mark: string | null 
   }
 }
 
-/** Someone signing in where nothing was ever saved has no earlier name or look to compare
+/** Someone signing in, or giving an access key, where nothing was ever saved has no earlier name or look to compare
  * with: what changed up to today counts as seen, so no dot greets them (#1711). */
-function startsSeen(store: NoteStore): void {
+export function startsSeen(store: NoteStore): void {
   const has = (key: string): boolean => Boolean(store.getItem?.(key));
   if (store.getItem === undefined || has(SEEN_KEY) || EARLIER_VISIT.some(has)) return;
   store.setItem(SEEN_KEY, new Date().toISOString().slice(0, 10));
