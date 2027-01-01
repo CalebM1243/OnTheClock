@@ -239,6 +239,21 @@ def test_an_old_espn_read_is_never_sent(store: PushStore) -> None:
     assert len(made.sent) == 1
 
 
+def test_an_espn_league_read_again_only_next_morning_still_gets_its_score(
+    store: PushStore,
+) -> None:
+    """The extension's computer slept through the night: the looks go on past the window."""
+    made = World(store, slate(BUF=SUNDAY, MIA=SUNDAY), EVENING)
+    watch(made, "7", platform="espn")
+    made.reads["7"] = Read(replace(matchup(), scored_at=SUNDAY + timedelta(hours=1)))
+    made.run_to(EVENING + timedelta(hours=2))
+    morning = at("2027-10-04", "09:30")
+    made.now = morning
+    made.reads["7"] = Read(replace(matchup(), scored_at=morning))
+    made.run_to(morning + timedelta(minutes=20))
+    assert len(made.sent) == 1
+
+
 def test_a_message_no_phone_got_is_tried_again(store: PushStore) -> None:
     made = world(store)
     made.outcome = Delivery.FAILED

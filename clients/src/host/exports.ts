@@ -12,6 +12,7 @@ import {
   teamName,
   totalPicks,
 } from "./model";
+import { downloadFile } from "../share/hand-over";
 
 /** A cell a spreadsheet won't run as a sum, quoted. */
 export function cell(value: string | number): string {
@@ -134,9 +135,5 @@ export function drawBoard(
 
 /** Hands the browser a file to keep. */
 export function download(name: string, blob: Blob): void {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = name;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  downloadFile(new File([blob], name, { type: blob.type }));
 }

@@ -479,6 +479,8 @@ words would have to be kept. A tap opens This week.
   nothing). Median leagues wait for every game and say whether you beat it. A guillotine
   league gets its score only; a team that is out, or a week with no matchup, nothing.
 - An ESPN score is sent only from a read made after the last game's end, never an older one.
+  While the read is older, the league goes on being looked at for a day, so a computer that
+  slept overnight still gets the score in the morning.
 - Once a week and league, saved before it goes. Kept in the table `finals`, sealed.
 
 The code is `alerts_push/final_score.py` and `alerts_push/final_alerts.py`.

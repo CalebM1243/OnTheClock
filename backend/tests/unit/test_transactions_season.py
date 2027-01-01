@@ -181,7 +181,7 @@ def _games_season(**settings: float) -> LeagueSeason:
         ({"playoff_week_start": 2, "playoff_teams": 1}, 1, 1),
         ({"playoff_week_start": 1, "playoff_teams": 0}, 14, None),  # unset: the default
         ({}, 14, None),
-        ({"playoff_week_start": 0, "playoff_teams": 6}, 18, 6),  # no playoffs
+        ({"playoff_week_start": 0, "playoff_teams": 6}, 18, None),  # no playoffs
     ],
 )
 def test_the_sleeper_schedule_splits_off_the_playoffs(

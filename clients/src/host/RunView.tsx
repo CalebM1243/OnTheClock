@@ -4,6 +4,7 @@ import { useState } from "preact/hooks";
 
 import { Board } from "./Board";
 import { download, drawBoard, teamList, toCsv } from "./exports";
+import { PrintNote } from "../site/PrintNote";
 import {
   clockWords,
   type Draft,
@@ -257,6 +258,7 @@ function Take(props: RunProps): JSX.Element {
       {button(sure ? "Yes, clear this draft" : "Start over", () =>
         sure ? set(null) : setSure(true),
       )}
+      <PrintNote class="oth-printnote" />
     </div>
   );
 }

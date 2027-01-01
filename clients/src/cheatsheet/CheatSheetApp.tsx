@@ -63,6 +63,7 @@ import { draftKey } from "../board/plan/model";
 import { PlanBlock, SheetPlan } from "./PlanBlock";
 import { MatesPage, MatesSwitch, SheetMates } from "./MatesPage";
 import { SheetName } from "./SheetName";
+import { PrintNote } from "../site/PrintNote";
 import { sheetFileName, sheetFileText } from "./sheet-file";
 import type { BoardPlayer } from "../core/api.gen";
 import { roundPick } from "../core/round-pick";
@@ -1053,6 +1054,7 @@ function SheetHead(props: {
         >
           Print or save as PDF
         </button>
+        <PrintNote class="cs-noprint cs-printnote" />
         <SaveSheet text={props.file} />
         {props.onBack !== undefined && (
           <button type="button" class="cs-noprint cs-back" onClick={props.onBack}>
