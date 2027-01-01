@@ -3144,7 +3144,7 @@ def _live_day(app: FastAPI, settings: Settings, reader: SleeperClient) -> live_d
 def _live_day_health(app: FastAPI) -> dict[str, dict[str, str | int]]:
     """``liveDay``: the next Sunday of live scores and how it is going. ``liveDayShort``:
     only when one due today or tomorrow has no room. ``liveDayFailing``: only while the
-    day being kept is being lost."""
+    day due now is not being saved (from its midnight, before kickoff)."""
     loop: live_day.LiveDay | None = getattr(app.state, "live_day", None)
     if loop is None:
         return {}

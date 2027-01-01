@@ -188,7 +188,8 @@ class LiveDay:
         return {"day": day.isoformat(), "did": self._did, "reads": reads, "lastReadAt": at}
 
     def failing(self) -> tuple[date, str] | None:
-        """The day being kept now that is being lost, and why."""
+        """The day due now that is not being saved, and why. Said from its midnight
+        (Eastern), before the first kickoff, so there is time to act."""
         now = self.clock()
         today = now.astimezone(EASTERN).date()
         if self._cut == today:
