@@ -163,6 +163,9 @@ describe("what the version covers", () => {
   // box on the settings page and Chrome's own question, then a tap for every change (#2010).
   const ROUTES_WITH_THEIR_OWN_YES: readonly string[] = [
     "/api/v1/espn/leagues/{}/lineup/orders/{}{}",
+    // Names the leagues it may change, for one the person ordered from their phone. The same box
+    // says so (#2011).
+    "/api/v1/espn/lineup-orders/next",
   ];
 
   it("lists every server route the extension's code names", () => {

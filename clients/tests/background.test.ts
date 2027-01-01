@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONSENT_KEY, CONSENT_VERSION } from "../src/extension/consent";
 import { DEV_RELOAD_ALARM } from "../src/extension/dev-reload";
 import { BACKGROUND_ALARM } from "../src/extension/espn-background";
+import { LINEUP_ASK_ALARM } from "../src/extension/lineup-ask";
 import { LEAGUES_KEY } from "../src/extension/espn-background-state";
 import { LEAGUE_MESSAGE, WAIVERS_SENT } from "../src/extension/espn-league";
 import {
@@ -677,6 +678,39 @@ describe("a development build", () => {
     await settle();
     expect(askedFor(HOME)).toEqual([]);
     expect(browser.runtime.reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("a change ordered from a phone (#2011)", () => {
+  const league = { leagueId: "123", season: 2026, teamId: 3, lastSentAt: Date.now() };
+  const asks = () => askedFor("/lineup-orders/next");
+
+  it("is asked for on the five-minute alarm and its own, and not on another", async () => {
+    await start({ serverUrl: SERVER, token: TOKEN, [LEAGUES_KEY]: [league] });
+    browser.alarms.onAlarm.emit({ name: "someone else's alarm" });
+    await settle();
+    expect(asks()).toHaveLength(0);
+    browser.alarms.onAlarm.emit({ name: BACKGROUND_ALARM });
+    await vi.waitFor(() => expect(asks()).toHaveLength(1));
+    await settle();
+    answer = () => ({ status: 200, body: { order: null, again: 60 } });
+    browser.alarms.onAlarm.emit({ name: LINEUP_ASK_ALARM });
+    await vi.waitFor(() =>
+      expect(browser.alarms.create).toHaveBeenCalledWith(LINEUP_ASK_ALARM, { delayInMinutes: 1 }),
+    );
+    expect(asks()).toHaveLength(2);
+  });
+
+  it("is not asked for once the box is off", async () => {
+    await start({
+      serverUrl: SERVER,
+      token: TOKEN,
+      [LEAGUES_KEY]: [league],
+      espnBackgroundOn: false,
+    });
+    browser.alarms.onAlarm.emit({ name: LINEUP_ASK_ALARM });
+    await settle();
+    expect(asks()).toHaveLength(0);
   });
 });
 
