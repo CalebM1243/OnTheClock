@@ -139,7 +139,8 @@ export async function loadLeaders(
   if (got.kind !== "problem") return got;
   const all = await ask(fetchFn, baseUrl, token, plainPath(asked), timeoutMs);
   // A season not begun or ended isn't a failed read, nor is a league not read yet: said as they are.
-  const asItIs = got.message === ESPN_404 ||
+  const asItIs =
+    got.message === ESPN_404 ||
     got.message.startsWith("Your season starts") ||
     got.message.startsWith(SEASON_OVER_START);
   const note = saysClosed(got.message)
