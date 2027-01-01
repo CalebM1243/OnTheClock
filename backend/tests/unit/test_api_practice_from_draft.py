@@ -129,9 +129,9 @@ def test_keepers_a_missing_team_and_bad_bodies_are_refused(
         fake_sleeper.load_scenario("league_snake_3rr")
         keepers = "1180000000000000101"
         follow(api, keepers)
-        refused = api.post(FROM, json={"draftId": keepers, "slot": 1})
-        assert refused.status_code == 422
-        assert "keepers" in refused.json()["detail"]
+        carried = api.post(FROM, json={"draftId": keepers, "slot": 1})
+        assert carried.status_code == 201, carried.text
+        assert any("kept player" in n for n in carried.json()["notes"])
 
 
 def espn_board(api: TestClient, headers: dict[str, str], picks: int = 2) -> dict[str, Any]:

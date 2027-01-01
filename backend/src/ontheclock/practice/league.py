@@ -239,6 +239,8 @@ class LeftOut:
     keepers: bool = False
     keeper_league: bool = False
     """The league is a keeper league, whether or not it lists anyone yet."""
+    unread_keepers: int = 0
+    """Kept players on the league's board that we couldn't match to a player."""
     traded_picks: bool = False
     swapped_with: str | None = None
     """The team the person swapped first-round spots with."""

@@ -110,6 +110,13 @@ export const CHEATSHEET_CSS = `
  * number down the left edge. Paper keeps the white page above. */
 @media screen and (max-width: 720px) {
   .cs-head button { flex: 1 1 auto; white-space: nowrap; }
+  /* Two to a row under Print, so the players start a screen sooner. Large text gets one. */
+  .cs-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8em), 1fr)); gap: var(--ot-space-2); align-items: center; flex: 1 0 100%; }
+  .cs-actions > :first-child, .cs-actions > p, .cs-actions > a { grid-column: 1 / -1; }
+  .cs-actions > a { order: 1; justify-content: center; }
+  .cs-head .cs-actions button { white-space: normal; }
+  .cs-head .cs-actions > :not(:first-child) { font-size: var(--ot-text-sm); }
+  .cs-head .cs-actions > button:not(:first-child), .cs-actions .cs-keep button { padding-inline: var(--ot-space-2); }
   .cs-sheet { background: var(--ot-surface); color: var(--ot-text); }
   .cs-head { border-color: var(--ot-line-strong); }
   .cs-head .cs-back { color: var(--ot-text); border-color: var(--ot-line-strong); }

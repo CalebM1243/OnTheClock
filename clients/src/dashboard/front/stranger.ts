@@ -1,10 +1,11 @@
 /**
- * Who gets the front page: someone with nothing saved in this browser, no draft or
- * pasted league in the address and no sign-in seen here. Everyone else gets the draft page as it always was.
+ * Who gets the front page: someone with no key, draft, chosen league or sign-in saved in this
+ * browser, and no draft or pasted league in the address. Everyone else gets the draft page.
+ * What a visitor without an account leaves behind by trying things (a name typed on the League
+ * page, ESPN pressed there, a hosted draft, practice settings) doesn't count.
  * Kept free of imports that load the live-draft code, so a stranger never downloads it.
  */
-import { SAVED_LEAGUE_KEYS } from "../../site/saved-league";
-import { SIGNED_IN_NOTE } from "../../site/signed-in-note";
+import { EARLIER_VISIT } from "../../site/signed-in-note";
 import type { TextStore } from "../remembered";
 
 export { noteSignedIn, SIGNED_IN_NOTE as SIGNED_IN_HINT } from "../../site/signed-in-note";
@@ -34,9 +35,6 @@ export function peekOf(hash: string): string {
   }
 }
 
-/** The key the draft page keeps its token, draft and teams under (remembered.ts). */
-const REMEMBERED_KEY = "ontheclock.dashboard.v1";
-
 function has(store: TextStore, key: string): boolean {
   try {
     return (store.getItem(key) ?? "") !== "";
@@ -45,14 +43,15 @@ function has(store: TextStore, key: string): boolean {
   }
 }
 
+/** A key or a sign-in: nothing a link can ask the front page for outranks these. */
+const KEYED = EARLIER_VISIT.slice(0, 2);
+
 /** True when this visit should open on the front page. */
 export function isStranger(store: TextStore, search: string, hash = ""): boolean {
   const query = new URLSearchParams(search);
   // `paste`: back from a sign-in that began with a pasted league (app.tsx).
   if ((query.get("draft") ?? "") !== "" || (query.get("paste") ?? "") !== "") return false;
-  if (has(store, REMEMBERED_KEY) || has(store, SIGNED_IN_NOTE)) return false;
-  // Sent from the League page to see a league without an account (front/Peek.tsx): the name
-  // typed there is saved, and must not cost this visitor the front page.
-  if (peekOf(hash) !== "") return true;
-  return !SAVED_LEAGUE_KEYS.some((key) => has(store, key));
+  // Sent from the League page to see a league without an account (front/Peek.tsx).
+  if (peekOf(hash) !== "") return !KEYED.some((key) => has(store, key));
+  return !EARLIER_VISIT.some((key) => has(store, key));
 }

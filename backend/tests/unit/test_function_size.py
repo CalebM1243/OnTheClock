@@ -24,6 +24,8 @@ import sys
 import textwrap
 from pathlib import Path
 
+import pytest
+
 SRC = Path(__file__).resolve().parents[2] / "src" / "ontheclock"
 
 LIMITS = {"C901": 15, "PLR0915": 50}
@@ -123,6 +125,7 @@ def too_large(
     return problems
 
 
+@pytest.mark.rule
 def test_no_function_is_larger_than_it_may_be() -> None:
     problems = too_large(measure(SRC))
     assert not problems, "Functions too large:\n" + "\n".join(problems)

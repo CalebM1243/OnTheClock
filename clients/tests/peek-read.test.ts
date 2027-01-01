@@ -130,6 +130,7 @@ describe("what is kept of each answer", () => {
       playoffStart: 15,
       lastScored: 5,
       bestBall: false,
+      chopped: false,
       winnerRoster: null,
       spots: ["QB", "RB", "SUPER_FLEX", "DEF"],
     });
@@ -176,6 +177,7 @@ describe("what is kept of each answer", () => {
       ties: 1,
       points: 700.05,
       possible: 800.99,
+      out: null,
     });
     expect(rosterOf({ roster_id: 1 })).toMatchObject({ ownerId: null, wins: 0, possible: null });
     expect(rosterOf({ owner_id: ME })).toBeNull();

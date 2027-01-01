@@ -2829,6 +2829,13 @@ function earlyOn(
   return earlyWords(at.early, options[0] as Option, other, at.hasOdds);
 }
 
+/** `leads`: between level players what he adds is the first thing to know, and a phone
+ * shows only one. */
+function withAdded(reasons: string[], added: string | null, leads: boolean): string[] {
+  if (added === null) return reasons;
+  return leads ? [added, ...reasons] : [...reasons, added];
+}
+
 /** The toss-up badge and the reasons of the best-pick card. On the person's turn with
  * advice for an earlier board only the reason about the slot is given, since "x% to be
  * there" would be about another pick. */
@@ -3640,6 +3647,13 @@ function choosingSlot(state: DraftState): number | null {
   return news !== null && news.block === null ? (news.nominatingSlot ?? null) : null;
 }
 
+/** An ESPN board that is behind has its picks from a room no longer heard, so the time
+ * left worked out from them would be a number counting down for an old pick. */
+function withoutOldTime(clock: ClockView | null, snapshot: DraftSnapshot): ClockView | null {
+  const old = snapshot.stale && snapshot.context.platform === "espn";
+  return clock !== null && old ? { ...clock, secondsLeft: null } : clock;
+}
+
 /** The clock, unless the board on screen is an old one nothing is updating. */
 function shownClock(
   state: DraftState,
@@ -3686,7 +3700,7 @@ export function buildView(
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);
   const teams = teamChoices(snapshot);
-  const clock = shownClock(state, snapshot, managerId, nowMs, lastBid);
+  const clock = withoutOldTime(shownClock(state, snapshot, managerId, nowMs, lastBid), snapshot);
   const behind = state.live.feed === "stopped" || snapshot.stale;
   const report = reportView(state, slot);
   const moment = momentOf(clock, nowMs);

@@ -66,8 +66,11 @@ on the page is the live one, fed by the same `PracticeSource`.
 - **Safety**: every pick carries the pick number the page believes is next (undo: the last), and a
   mismatch changes nothing (409), so a lost answer or a second tab can't skip or double a pick;
   `unlisted` fills a pick with someone the list lacks (kept in `entered` as `unlisted`); a league
-  whose draft order isn't set is refused by hand instead of shuffled; traded picks and keepers
-  aren't read (said in the draft's notes).
+  whose draft order isn't set is refused by hand instead of shuffled.
+- **By hand, keepers and traded picks**: read as for a practice draft (typed ones too; "Practice
+  without them" does not apply). Kept players who cost a pick are on the board from the start and
+  the clock skips those picks; `entered` and Undo hold only the picks the person entered. A list
+  saved before this that names a kept player has him dropped on Start again.
 - **Kept players and traded picks** (`practice/kept.py`, `read_sleeper_league`,
   `espn_practice_context`): a computer snake draft of a league keeps them while the draft is
   still to be held. Sleeper's kept players are each team's list plus the keeper picks already on
@@ -103,7 +106,7 @@ on the page is the live one, fed by the same `PracticeSource`.
   already follows into a new by-hand draft: settings, teams, order, traded picks, scoring and every
   pick so far, in one request. A pick the list doesn't have goes in as someone not on the list.
   Same ownership as the live channel: another account's feed, or a draft the server isn't
-  following, is a 404 (the same answer); an auction, a draft with keepers, an order not set, a
+  following, is a 404 (the same answer); an auction, an order not set, a
   board with a missing pick, or a draft that is over is a 422. The followed draft keeps running
   (`PracticeDrafts.from_board`, `tests/unit/test_practice_from_board.py`). The panel offers it as
   **Go on by hand** on the phone page and in the extension once the board has been behind for 20
@@ -111,7 +114,7 @@ on the page is the live one, fed by the same `PracticeSource`.
   in a new tab, which makes the request and takes the ask out of the address. Nothing is kept in
   the browser for that draft, so after a server restart press the button again. The browser test is
   `clients/tests/e2e/by-hand-carry.e2e.mjs`.
-- Not covered: auctions, keepers, changing a pick in the middle (undo back to it), joining the
+- Not covered: auctions, changing a pick in the middle (undo back to it), joining the
   hand-entered picks back into the live draft.
 
 ## ESPN leagues
@@ -361,7 +364,7 @@ whole-draft planner. It answers only your picks in each run, with your own kept 
 round he costs. Nothing is kept as a draft.
 
 - The first ask starts the work and answers `working` with how many runs are done. Ask
-  again later, with growing pauses. Once 5 runs are in, each answer carries all of them so
+  again every second and a half for the first half minute, then less often. Once 5 runs are in, each answer carries all of them so
   far, and the card shows them, says how many are in, and sharpens as more finish.
 - A live draft goes first. One run plays at a time for the whole server, on one thread at
   the lowest priority with a pause after each draft, and none while a live draft is

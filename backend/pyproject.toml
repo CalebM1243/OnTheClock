@@ -110,6 +110,7 @@ filterwarnings = [
     "ignore:Using `httpx` with `starlette.testclient` is deprecated",
 ]
 markers = [
+    "rule: guards a rule of ours in seconds; .github/scripts/before_push.py runs these",
     "live: hits the real Sleeper API; skipped unless ONTHECLOCK_LIVE_TESTS=1",
     "replay: a real draft through the whole server, timed; CI runs it in its own job",
     "chaos: draft night with failures injected, real server process; CI runs it in its own job",

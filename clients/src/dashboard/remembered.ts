@@ -6,6 +6,7 @@
 import { ESPN_FEED_ID } from "../core/ids";
 import { draftIdFromInput } from "../core/sleeper";
 import { clearSavedLeague } from "../site/saved-league";
+import { startsSeen } from "../site/signed-in-note";
 
 /** A draft worth remembering: a Sleeper draft's number or an ESPN feed id. */
 export function followed(text: string): string | null {
@@ -149,6 +150,14 @@ export function saveRemembered(
   const before = loadRemembered(store).token;
   if (before !== "" && remembered.token !== "" && before !== remembered.token) {
     clearSavedLeague(store);
+  }
+  // A first key here: no dot for changes made before this person came (#1711).
+  if (before === "" && remembered.token !== "") {
+    try {
+      startsSeen(store);
+    } catch {
+      // Blocked or full storage: the dot may show once.
+    }
   }
   const merged =
     previous === undefined

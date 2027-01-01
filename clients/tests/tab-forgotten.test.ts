@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { TextStore } from "../src/dashboard/remembered";
+import { browserStore } from "../src/site/browser-store";
 import { PLATFORM_KEY, SLEEPER_CHOICE_KEY } from "../src/league/load";
 import { tabLeague } from "../src/league/page-league";
 import { watchLeaving } from "../src/site/left-elsewhere";
@@ -9,7 +9,7 @@ import { SIGNED_IN_NOTE } from "../src/site/signed-in-note";
 
 const FIRST = JSON.stringify({ leagueId: "111", username: "first" });
 const SECOND = JSON.stringify({ leagueId: "222", username: "second" });
-const store: TextStore & { removeItem(key: string): void } = localStorage;
+const store = browserStore();
 
 function choose(league: string): void {
   store.setItem(PLATFORM_KEY, "sleeper");

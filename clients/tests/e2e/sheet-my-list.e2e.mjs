@@ -176,6 +176,12 @@ try {
         const wide = await page.evaluate(() => globalThis.document.documentElement.scrollWidth);
         check(wide <= width, `${name}: nothing runs off a ${width} px screen (${wide})`);
         if (shots) await page.screenshot({ path: join(shots, `list-${name}.png`), fullPage: true });
+        if (width === 390) {
+            const top = async (label) =>
+                (await page.getByRole("button", { name: label }).boundingBox()).y;
+            const save = await top("Save as a spreadsheet");
+            check(save === (await top("Change settings")), `${name}: two buttons share a row`);
+        }
         await context.close();
     }
     await namesOpen();
