@@ -12,6 +12,9 @@ ${CALM_CSS}
 .otl-calm-words .otl-money-tag { display: inline-block; margin: -8px 0; padding: 8px 0; vertical-align: baseline; }
 /* Money left and the age together would break the title in two on a phone: their own line. */
 @media ${UPRIGHT} { section[aria-labelledby="otl-moves-title"] > .otl-heading-tags:has(> * + *) { float: none; justify-content: flex-start; margin: 0 0 var(--ot-space-1); } }
+/* A player to move out of IR comes before every claim: its own strip, clear of the one below. */
+.otl-irnote { margin: var(--ot-space-2) 0 var(--ot-space-3); padding: var(--ot-space-2) var(--ot-space-3); border-radius: var(--ot-radius-md); background: var(--ot-inset); }
+.otl-irnote > .otl-ir { margin: 0; }
 /* The first claim on Waivers, large: his face, then what he adds, then who makes way. */
 .otl-row[data-lead] { gap: var(--ot-space-3); padding-bottom: var(--ot-space-4); }
 .otl-row[data-lead] > .otl-job-main { display: contents; }
