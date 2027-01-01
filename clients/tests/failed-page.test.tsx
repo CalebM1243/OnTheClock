@@ -94,11 +94,12 @@ describe("the league's bar above a page that failed", () => {
     return retry;
   }
 
-  // The bar's quiet read of its own ticks (#2979) is not a read of the league.
+  // Only the read that fills in the league's settings, which Try again asks for again. The
+  // bar's quiet reads of other things about this league (its ticks, #2979; its format) may
+  // or may not have landed by the time we look.
   const leagueReads = (fetch: ReturnType<typeof vi.fn>): number =>
-    fetch.mock.calls.filter(
-      ([url]) => String(url).includes("1180000000000000001") && !String(url).includes("prep-done"),
-    ).length;
+    fetch.mock.calls.filter(([url]) => String(url).includes("/keepers/sleeper/1180000000000000001"))
+      .length;
 
   it("shows no size that nobody read", () => {
     show(false, never);
