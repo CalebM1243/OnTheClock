@@ -33,7 +33,7 @@ export function pickLine(draft: PracticeState): string {
   return `${place}, ${draft.yourTurn ? "your pick" : (draft.clockTeam ?? "next team")}`;
 }
 
-function describe(player: PracticePlayer): string {
+export function describe(player: PracticePlayer): string {
   return `${player.name} (${[player.position, player.nflTeam].filter(Boolean).join(", ")})`;
 }
 
@@ -87,7 +87,7 @@ function lookUp(
 
 /** The players matching `query`, and which query they are for (so Enter never takes a
  * match of what was typed a moment ago). */
-function useMatches(
+export function useMatches(
   api: Client,
   draft: PracticeState,
   query: string,
@@ -288,13 +288,16 @@ function EnterBox(props: {
 
 /** Ends the draft and drops the browser's copy of its picks, after asking when picks would
  * be lost. */
-function EndDraft(props: {
+export function EndDraft(props: {
   readonly api: Client;
   readonly draft: PracticeState;
   readonly onEnded: () => void;
 }): JSX.Element {
   const [asking, setAsking] = useState(false);
-  const n = props.draft.entered.length; // kept players are the league's, not typed here
+  // Kept players are the league's, not typed here.
+  const auction = props.draft.auction !== null;
+  const n = auction ? props.draft.picksMade : props.draft.entered.length;
+  const what = auction ? "sale" : "pick";
   const end = (): void => {
     void endPractice(props.api, props.draft.draftId).then(() => props.onEnded());
   };
@@ -312,7 +315,7 @@ function EndDraft(props: {
   return (
     <div class="otp-confirm" role="group" aria-label="End this draft">
       <span>
-        End this draft and drop its {n} {n === 1 ? "pick" : "picks"}?
+        End this draft and drop its {n} {n === 1 ? what : `${what}s`}?
       </span>
       <button type="button" class="otp-secondary" onClick={end}>
         Yes, drop them

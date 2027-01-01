@@ -41,6 +41,7 @@ import { Covered } from "./Covered";
 import { Finished } from "./Finished";
 import { PickedForYou } from "./start-round";
 import { finishedBoard } from "./past-list";
+import { HandSales } from "./HandSales";
 import { HandBoard } from "./Hand";
 import type { Client, PracticeSettings, PracticeState } from "./load";
 import { loadLast } from "./past-list";
@@ -390,7 +391,17 @@ export function ActiveDraft(a: ActiveDraftProps): JSX.Element {
           />
         )}
         <AdviceSide a={a} session={session} pace={pace} tagged={tagged} />
-        {draft.byHand ? (
+        {draft.byHand && draft.auction !== null ? (
+          <HandSales
+            api={api}
+            draft={draft}
+            onNew={a.onDrop}
+            sender={sender}
+            onGone={a.onGone}
+            keyForm={a.keyForm}
+            said={session.told.onBlock ?? null}
+          />
+        ) : draft.byHand ? (
           <HandBoard
             api={api}
             draft={draft}

@@ -62,6 +62,7 @@ from ontheclock.practice.auction import AuctionTurnError, AuctionView
 from ontheclock.practice.drafts import (
     PRACTICE_ID_PATTERN,
     DraftFullError,
+    HandAuction,
     HandDraft,
     HandDraftsOpenError,
     HeldDraft,
@@ -210,6 +211,10 @@ class PracticeState(DomainModel):
     """The first round the person picked in; left out when it is round 1."""
     picked_for_you: int = Field(default=0, exclude_if=_none_of, json_schema_extra=OMITTED)
     """How many of their players were picked for them before it; left out when none were."""
+    sales: list[SaleOut] = Field(
+        default_factory=list, exclude_if=lambda sales: not sales, json_schema_extra=OMITTED
+    )
+    """An auction entered by hand: every sale, in order."""
 
 
 class PracticePlayer(DomainModel):
@@ -277,6 +282,30 @@ class OpenPickOut(DomainModel):
 class PracticeEntry(DomainModel):
     players: list[EntryPlayer]
     open: list[OpenPickOut]
+
+
+class PracticeBlock(DomainModel):
+    player_id: str | None = Field(default=None, min_length=1, max_length=40)
+    """By hand: who is up for bids; ``None``: nobody."""
+
+
+class PracticeSale(DomainModel):
+    """A sale of an auction entered by hand."""
+
+    player_id: str = Field(min_length=1, max_length=40)
+    slot: int = Field(ge=1, le=32)
+    price: int = Field(ge=1, le=100_000)
+    sale_no: int = Field(ge=1, le=MAX_HAND_PICKS)
+    """The next number is a new sale; an earlier one corrects that sale."""
+
+
+class SaleOut(DomainModel):
+    number: int
+    player_id: str
+    name: str
+    position: str | None
+    slot: int
+    price: int
 
 
 class PracticeAgain(DomainModel):
@@ -470,6 +499,7 @@ def _state(view: PracticeView) -> PracticeState:
         notes=list(view.notes),
         auction=_auction(view.auction),
         by_hand=view.by_hand,
+        sales=[SaleOut.model_validate(x, from_attributes=True) for x in view.sales],
         entered=list(view.entered),
         can_undo=view.can_undo,
         start_round=view.start_round,
@@ -1094,7 +1124,7 @@ async def practice_undo(request: Request, draft_id: PracticeId, drafts: Drafts) 
     body = _validate((await _body(request)) or b"{}", PracticeUndo)
     draft = _mine(request, drafts, draft_id)
     try:
-        if isinstance(draft, HandDraft):
+        if isinstance(draft, HandDraft | HandAuction):
             return _state(await draft.undo(expected=body.last_pick_no, count=body.count))
         return _state(await draft.undo(expected=body.last_pick_no))
     except PracticeError as exc:
@@ -1136,6 +1166,36 @@ async def practice_paste(request: Request, draft_id: PracticeId, drafts: Drafts)
     draft = _by_hand(_mine(request, drafts, draft_id))
     try:
         return _state(await draft.enter(body.player_ids, expected=body.pick_no))
+    except PracticeError as exc:
+        raise _refused(exc) from exc
+
+
+def _hand_auction(draft: HeldDraft) -> HandAuction:
+    if not isinstance(draft, HandAuction):
+        raise HTTPException(status_code=422, detail="this isn't an auction entered by hand")
+    return draft
+
+
+@router.post("/{draft_id}/block", response_model=PracticeState)
+@counts_as(Feature.PRACTICE)
+async def practice_block(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    """An auction by hand: who is up for bids."""
+    body = await _parse(request, PracticeBlock)
+    draft = _hand_auction(_mine(request, drafts, draft_id))
+    try:
+        return _state(await draft.put_up(body.player_id))
+    except PracticeError as exc:
+        raise _refused(exc) from exc
+
+
+@router.post("/{draft_id}/sale", response_model=PracticeState)
+@counts_as(Feature.PRACTICE)
+async def practice_sale(request: Request, draft_id: PracticeId, drafts: Drafts) -> PracticeState:
+    """An auction by hand: a new sale, or an earlier one corrected."""
+    body = await _parse(request, PracticeSale)
+    draft = _hand_auction(_mine(request, drafts, draft_id))
+    try:
+        return _state(await draft.sell(body.player_id, body.slot, body.price, body.sale_no))
     except PracticeError as exc:
         raise _refused(exc) from exc
 

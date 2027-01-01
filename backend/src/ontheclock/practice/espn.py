@@ -287,7 +287,7 @@ def espn_practice_context(
     if left_out is not None:
         left_out.order = where
     if slot_map is None:
-        if need_order:
+        if need_order and read.settings.draft_type is not DraftType.AUCTION:
             raise LeagueNotUsableError(ORDER_NOT_SET)
         order = list(ids)
         rng.shuffle(order)

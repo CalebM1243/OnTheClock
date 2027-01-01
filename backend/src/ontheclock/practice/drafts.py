@@ -48,9 +48,15 @@ from ontheclock.adapters.errors import NotFoundError
 from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.client import SleeperClient, redacting_logs
 from ontheclock.domain.enums import DraftStatus, DraftType, Platform
-from ontheclock.domain.events import PickMade, PicksInvalidated
+from ontheclock.domain.events import (
+    AuctionBlock,
+    AuctionBlockChanged,
+    PickMade,
+    PicksInvalidated,
+)
 from ontheclock.domain.models import DraftContext, DraftPick, Manager, PlayerRef
 from ontheclock.engine import DraftEngine, UpcomingPick
+from ontheclock.engine.state import MIN_AUCTION_BID
 from ontheclock.practice.auction import AuctionRoom, AuctionView
 from ontheclock.practice.espn import EspnPracticeLeagues, KeptLeague, espn_practice_context
 from ontheclock.practice.kept import (
@@ -64,6 +70,7 @@ from ontheclock.practice.league import (
     MAX_HAND_PICKS,
     TRADES_LEFT_OUT,
     YOU,
+    HandSale,
     LeagueNotUsableError,
     LeftOut,
     Order,
@@ -84,6 +91,7 @@ from ontheclock.prediction.priors import Starts
 from ontheclock.prediction.simulate import simulate_availability
 from ontheclock.prediction.state import BatchState
 from ontheclock.prediction.universe import POSITION_GROUPS, Universe, universe_size_for
+from ontheclock.sanity.auction import sale_event
 from ontheclock.scouting.styles import TeamStyles, model_mark
 from ontheclock.sessions.predictions import PredictionService
 
@@ -380,6 +388,7 @@ class HeldDraft:
             leaguemates=leaguemates(self.engine),
             notes=self.notes,
             auction=self._auction_view(),
+            sales=self._sales(),
             by_hand=self.by_hand,
             entered=self._entered(),
             can_undo=not self.engine.is_complete() and self._can_undo(),
@@ -396,6 +405,10 @@ class HeldDraft:
 
     def _auction_view(self) -> AuctionView | None:
         return None
+
+    def _sales(self) -> tuple[SaleMade, ...]:
+        """An auction by hand: every sale, in order."""
+        return ()
 
     def _entered(self) -> tuple[str, ...]:
         """By hand: the players on the board, in pick order (the page keeps a copy)."""
@@ -1032,6 +1045,211 @@ class HandDraft(HeldDraft):
             return self._view()
 
 
+@dataclass(frozen=True)
+class SaleMade:
+    """A sale of an auction entered by hand, as the page lists and corrects it."""
+
+    number: int
+    player_id: str
+    name: str
+    position: str | None
+    slot: int
+    price: int
+
+
+class HandAuction(HeldDraft):
+    """An auction the person enters by hand: who is up, and who won him for how much. No
+    computer bidders; the panel's advice is fed as a practice auction's is."""
+
+    by_hand = True
+
+    def __init__(
+        self,
+        *,
+        draft_id: str,
+        context: DraftContext,
+        me: Manager,
+        owner: object | None,
+        client: str,
+        public: Universe,
+        notes: Sequence[str],
+        limits: PracticeLimits,
+        monotonic: Callable[[], float],
+        extra: Sequence[PlayerRef] = (),
+    ) -> None:
+        super().__init__(
+            draft_id=draft_id, context=context, me=me, owner=owner, client=client,
+            notes=notes, limits=limits, monotonic=monotonic, extra=extra,
+        )  # fmt: skip
+        teams = context.settings.teams
+        self._set_pool(
+            [_player_of(public, j) for j in range(public.size)],
+            dict(zip(public.player_ids, public.expected_pick(teams).tolist(), strict=True)),
+        )
+        self._by_id = {p.platform_id: p for p, _ in self._pool}
+        self._block: PlayerRef | None = None
+        self._changes = 0
+
+    async def start(self) -> PracticeView:
+        async with self._lock:
+            return self._view()
+
+    def _auction_view(self) -> AuctionView:
+        mine = self.engine.team(self.me.platform_id)
+        return AuctionView(
+            budget=self.context.settings.auction_budget or 0,
+            budget_left=mine.budget_left or 0,
+            max_bid=mine.max_bid or 0,
+            spots_left=mine.roster_spots_left,
+            phase=None,
+            block=self._block,
+            nominator=None,
+            last_sale=None,
+        )
+
+    def _can_undo(self) -> bool:
+        return bool(self.engine.picks)
+
+    def _sales(self) -> tuple[SaleMade, ...]:
+        return tuple(
+            SaleMade(
+                number=p.pick_no,
+                player_id=UNLISTED
+                if p.player.player_key.startswith("unlisted:")
+                else p.player.platform_id,
+                name=p.player.name,
+                position=p.player.position.value if p.player.position else None,
+                slot=p.draft_slot,
+                price=p.auction_amount or 0,
+            )
+            for p in self.engine.picks
+        )
+
+    async def put_up(self, player_id: str | None) -> PracticeView:
+        """``player_id`` is up for bids (``None``: nobody is), so the panel says what he is
+        worth and the most to pay."""
+        async with self._lock:
+            self.last_used = self._monotonic()
+            self._show(None if player_id is None else self._free(player_id, None))
+            return self._view()
+
+    async def sell(self, player_id: str, slot: int, price: int, number: int) -> PracticeView:
+        """Sale ``number``: ``player_id`` to the team in ``slot`` for ``price``. The next
+        number is a new sale; an earlier one is corrected where it stands."""
+        async with self._lock:
+            self.last_used = self._monotonic()
+            self._record(player_id, slot, price, number)
+            return self._view()
+
+    async def restore(self, sales: Sequence[HandSale]) -> None:
+        """All of these sales, in order, or (if one can't be) an error that names it."""
+        async with self._lock:
+            for number, sale in enumerate(sales, start=len(self.engine.picks) + 1):
+                try:
+                    self._record(sale.player, sale.slot, sale.price, number)
+                except PracticeError as exc:
+                    raise PracticeError(f"sale {number}: {exc}") from exc
+
+    async def undo(self, *, expected: int | None = None, count: int = 1) -> PracticeView:
+        """Take the last sale back. ``expected``: how many sales the page believes there are."""
+        async with self._lock:
+            self.last_used = self._monotonic()
+            picks = self.engine.picks
+            if expected is not None and expected != len(picks):
+                raise StaleBoardError(
+                    f"the board has moved on: {len(picks)} sales are on it, not {expected}"
+                )
+            if count > len(picks):
+                raise NothingToUndoError("there is no sale to take back")
+            self._may_change()
+            from_pick = picks[-count].pick_no
+            self.engine.apply(PicksInvalidated(from_pick_no=from_pick))
+            self.source.invalidate(from_pick)
+            return self._view()
+
+    def _may_change(self) -> None:
+        if self.engine.is_complete():
+            raise NothingToUndoError(
+                "every spot is sold and the auction is over; start a new one to change a sale"
+            )
+        if self._changes >= MAX_UNDOS:
+            raise NothingToUndoError("this auction has been changed too often; start a new one")
+        self._changes += 1
+
+    def _free(self, player_id: str, number: int | None) -> PlayerRef:
+        """The player, if nobody has him (but for sale ``number`` itself)."""
+        if player_id == UNLISTED:
+            return _unlisted(number or len(self.engine.picks) + 1)
+        player = self._by_id.get(player_id)
+        if player is None:
+            raise PlayerUnavailableError("that player is not on the list")
+        if any(
+            p.player.player_key == player.player_key and p.pick_no != number
+            for p in self.engine.picks
+        ):
+            raise PlayerUnavailableError(f"{player.name} is already sold")
+        return player
+
+    def _record(self, player_id: str, slot: int, price: int, number: int) -> None:
+        picks = self.engine.picks
+        upcoming = len(picks) + 1
+        if number > upcoming:
+            raise StaleBoardError(f"the board has moved on: sale {upcoming} is next, not {number}")
+        if number < upcoming:
+            self._may_change()
+        elif self.engine.is_complete():
+            raise DraftFullError("every roster is full")
+        winner = self.context.slot_to_manager_id.get(slot)
+        if winner is None:
+            raise PracticeError(f"there is no team {slot} in this auction")
+        player = self._free(player_id, number)
+        self._check_price(winner, price, picks[number - 1] if number < upcoming else None)
+        made = sale_event(self.context, number, winner, player, price).pick
+        made = made.model_copy(update={"observed_at": datetime.now(UTC)})
+        later = picks[number:]
+        if number < upcoming:  # the followers of the board start over from this sale
+            self.engine.apply(PicksInvalidated(from_pick_no=number))
+            self.source.invalidate(number)
+        for pick in (made, *later):
+            self.engine.apply(PickMade(pick=pick))
+            self.source.add(pick, last=self.engine.is_complete() and pick is (later or [made])[-1])
+        # A new sale empties the block; so does a correction that sells the player on it.
+        on_block = self._block is not None and self._block.player_key == player.player_key
+        if number == upcoming or on_block:
+            self._show(None)
+
+    def _check_price(self, winner: str, price: int, old: DraftPick | None) -> None:
+        """Refuses a price ``winner`` can't pay while keeping $1 for each open spot."""
+        team = self.engine.team(winner)
+        theirs = old is not None and old.manager.platform_id == winner
+        spots = team.roster_spots_left + (1 if theirs else 0)
+        left = (team.budget_left or 0) + ((old.auction_amount or 0) if theirs and old else 0)
+        name = team_names(self.context).get(winner, winner)
+        who = "You" if winner == self.me.platform_id else name
+        if spots <= 0:
+            raise PracticeError(f"{who}: that roster is full.")
+        most = left - MIN_AUCTION_BID * (spots - 1)
+        if price > most:
+            raise PracticeError(
+                f"{who} can pay ${most} at most: ${MIN_AUCTION_BID} is kept for each other "
+                "open spot."
+            )
+
+    def _show(self, player: PlayerRef | None) -> None:
+        self._block = player
+        at = datetime.now(UTC)
+        block = (
+            None
+            if player is None
+            else AuctionBlock(
+                platform_id=player.platform_id,
+                player_key=player.player_key,
+                bid=MIN_AUCTION_BID,
+            )
+        )
+        self.source.block(AuctionBlockChanged(block=block, at=at))
+
+
 class PracticeAuction(HeldDraft):
     """A practice auction (see :mod:`ontheclock.practice.auction`); the room's sales
     are made on a worker thread."""
@@ -1374,6 +1592,7 @@ class PracticeView:
     auction: AuctionView | None = None
     by_hand: bool = False
     entered: tuple[str, ...] = ()
+    sales: tuple[SaleMade, ...] = ()
     can_undo: bool = False
     start_round: int = 1
     picked_for_you: int = 0
@@ -1555,14 +1774,16 @@ class PracticeDrafts:
         draft: HeldDraft
         if by_hand:
             if context.settings.draft_type is DraftType.AUCTION:
-                raise PracticeError("only snake drafts can be entered by hand")
-            hand = await self._by_hand(context, me, owner, client, left_out=left_out)
-            draft = hand
-            if settings.picks:
-                # All or nothing, and before anything else of this client's is ended.
-                # A list kept from before kept players were placed here may name them.
-                kept_ids = hand.kept_ids()
-                await hand.enter([i for i in settings.picks if i not in kept_ids])
+                draft = await self._hand_auction(context, me, owner, client, left_out)
+                # All or nothing, as the picks of a snake draft below.
+                await draft.restore(settings.sales)
+            else:
+                draft = hand = await self._by_hand(context, me, owner, client, left_out=left_out)
+                if settings.picks:
+                    # All or nothing, and before anything else of this client's is ended.
+                    # A list kept from before kept players were placed here may name them.
+                    kept_ids = hand.kept_ids()
+                    await hand.enter([i for i in settings.picks if i not in kept_ids])
         elif context.settings.draft_type is DraftType.AUCTION:
             budget = context.settings.auction_budget
             if budget is not None and budget < context.roster.size:
@@ -1890,20 +2111,7 @@ class PracticeDrafts:
         rng: np.random.Generator,
         left_out: Sequence[str] = (),
     ) -> PracticeAuction:
-        """The players and their draft positions come from the pick models' ADP table
-        for the same league as a snake draft (the pick model itself is not used: it
-        does not predict auctions)."""
-        twin = context.model_copy(
-            update={
-                "settings": context.settings.model_copy(
-                    update={"draft_type": DraftType.SNAKE, "auction_budget": None}
-                )
-            }
-        )
-        predictor = self._predictions.predictor(twin)
-        table = predictor.table_for(await self._predictions.room_places(twin), context.season)
-        size = universe_size_for(context.settings.total_picks, len(table.entries))
-        public = Universe.from_adp(table, size=size)
+        public = await self._auction_table(context)
         room = shifted_universe(public, self.limits.room_shift, rng)
         return PracticeAuction(
             draft_id=context.draft_id,
@@ -1976,6 +2184,52 @@ class PracticeDrafts:
             extra=await self._extras(context.season),
             board_kept=board_kept,
         )
+
+    async def _hand_auction(
+        self,
+        context: DraftContext,
+        me: Manager,
+        owner: object | None,
+        client: str,
+        left_out: LeftOut,
+    ) -> HandAuction:
+        budget = context.settings.auction_budget
+        if budget is not None and budget < context.roster.size:
+            raise PracticeError(BUDGET_TOO_SMALL)
+        notes = ["You enter each sale; the panel says what the player up is worth to you."]
+        if left_out.keeper_league or left_out.keepers:
+            notes.append("Kept players aren't read for an auction: enter each as a sale.")
+        if left_out.last_season:
+            notes.append(last_season_note(left_out.last_season))
+        public = await self._auction_table(context)
+        return HandAuction(
+            draft_id=context.draft_id,
+            context=context,
+            me=me,
+            owner=owner,
+            client=client,
+            public=public,
+            notes=notes,
+            limits=self.limits,
+            monotonic=self._monotonic,
+            extra=await self._extras(context.season),
+        )
+
+    async def _auction_table(self, context: DraftContext) -> Universe:
+        """The players of an auction with their draft positions: the pick models' ADP
+        table for the same league as a snake draft (the pick model itself is not used: it
+        does not predict auctions)."""
+        twin = context.model_copy(
+            update={
+                "settings": context.settings.model_copy(
+                    update={"draft_type": DraftType.SNAKE, "auction_budget": None}
+                )
+            }
+        )
+        predictor = self._predictions.predictor(twin)
+        table = predictor.table_for(await self._predictions.room_places(twin), context.season)
+        size = universe_size_for(context.settings.total_picks, len(table.entries))
+        return Universe.from_adp(table, size=size)
 
     async def _league_context(
         self,
@@ -2171,6 +2425,7 @@ __all__ = [
     "PRACTICE_ID_PATTERN",
     "PRACTICE_PREFIX",
     "DraftFullError",
+    "HandAuction",
     "HandDraft",
     "HandEntry",
     "HeldDraft",
@@ -2185,6 +2440,7 @@ __all__ = [
     "PracticeError",
     "PracticeLimits",
     "PracticeView",
+    "SaleMade",
     "SetupKept",
     "TooManyPracticeDraftsError",
 ]

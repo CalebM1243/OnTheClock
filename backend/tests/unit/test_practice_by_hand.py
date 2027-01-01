@@ -21,7 +21,7 @@ from ontheclock.practice.drafts import (
     PracticeLimits,
     StaleBoardError,
 )
-from ontheclock.practice.league import MAX_HAND_PICKS, PracticeSettings
+from ontheclock.practice.league import MAX_HAND_PICKS, HandSale, PracticeSettings
 from ontheclock.prediction.live import LivePredictor
 from ontheclock.report.simulate import SimSettings
 from ontheclock.sessions import DraftSession
@@ -278,8 +278,8 @@ async def test_a_bad_copy_makes_no_draft_and_ends_none() -> None:
 
 
 def test_settings_that_cant_be_entered_by_hand_are_refused() -> None:
-    with pytest.raises(ValueError, match="only snake"):
-        PracticeSettings(teams=8, mode="byHand", draft_type="auction")
+    with pytest.raises(ValueError, match="sales go with byHand"):
+        PracticeSettings(teams=8, sales=[HandSale(player="a", slot=1, price=1)])
     with pytest.raises(ValueError, match="byHand"):
         PracticeSettings(teams=8, picks=["a"])
 

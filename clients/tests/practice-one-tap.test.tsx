@@ -124,7 +124,7 @@ describe("a league to practice in", () => {
     render(form({ api }));
     await ready();
     fireEvent.click(screen.getByRole("radio", { name: "I enter every pick" }));
-    expect(inFold(screen.getByText(/Snake drafts only/))).toBe(false);
+    expect(inFold(screen.getByText(/or in an auction each sale/))).toBe(false);
     expect(screen.queryByText(/like your leaguemates/)).toBeNull();
   });
 
