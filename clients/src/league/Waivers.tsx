@@ -1470,7 +1470,7 @@ function IrNotices(props: {
   return (
     <>
       {returns.map((back) => (
-        <div key={back.player.playerId}>
+        <div key={back.player.playerId} class="otl-irnote">
           <p class="otl-ir">
             {back.drop?.playerId === back.player.playerId ? (
               <>

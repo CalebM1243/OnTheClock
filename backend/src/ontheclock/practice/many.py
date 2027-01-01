@@ -45,8 +45,9 @@ ROUNDS = 6
 RUNS = 40
 SOON = 5
 """Runs in hand before an answer shows them, while the rest are played."""
-PAUSE_SECONDS = 0.25
-"""Rest after each draft."""
+PAUSE_SECONDS = 0.05
+"""Rest after each draft: a moment for whatever else the server has to answer. The thread
+runs at the lowest priority, so a longer rest only makes the person wait."""
 QUIET_SECONDS = 5.0
 """How often a run waiting for a live draft to end looks again."""
 MAX_KEPT = 64

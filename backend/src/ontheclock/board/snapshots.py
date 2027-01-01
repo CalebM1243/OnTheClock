@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import UTC, date, datetime
@@ -29,6 +30,8 @@ log = logging.getLogger(__name__)
 INTERVAL_SECONDS = 3600.0
 FIRST_DELAY_SECONDS = 120.0
 """After a start, let the server settle (and a deploy's checks pass) first."""
+FAILED_LOOKS = 24
+"""This many hourly looks in a row that failed (a day) and the keeper has stopped."""
 
 
 async def keep_week(store: EarlyPicks, advice: AdviceService, today: date) -> bool:
@@ -77,6 +80,21 @@ class AdpSnapshotLoop:
         self.first_delay_seconds = first_delay_seconds
         self.kept = 0
         """Copies kept so far (for tests and logs)."""
+        self._failed: dict[str, int] = {}
+
+    def failing(self) -> list[str]:
+        """The keepers that have failed every look for a day, by name."""
+        return sorted(name for name, looks in self._failed.items() if looks >= FAILED_LOOKS)
+
+    async def _look(self, name: str, said: str, keep: Callable[[], Awaitable[object]]) -> None:
+        """One keeper's turn: a failure is logged, counted and never ends the loop."""
+        try:
+            await keep()
+        except Exception:
+            log.warning("%s; trying again in an hour", said, exc_info=True)
+            self._failed[name] = self._failed.get(name, 0) + 1
+        else:
+            self._failed.pop(name, None)
 
     async def tick(self) -> bool:
         """Keep today's copy if it is missing; whether one was kept."""
@@ -107,40 +125,26 @@ class AdpSnapshotLoop:
     async def run(self) -> None:
         await asyncio.sleep(self.first_delay_seconds)
         while True:
-            try:
-                await self.tick()
-            except Exception:  # an outage or a bug must not end the loop
-                log.warning(
-                    "could not keep today's ADP copy; trying again in an hour", exc_info=True
-                )
-            try:
-                if self._dynasty is not None:
-                    await self._dynasty(self._today())
-            except Exception:
-                log.warning(
-                    "could not keep today's dynasty values; trying again in an hour", exc_info=True
-                )
-            try:
-                if self._clubs is not None:
-                    await self._clubs(self._today())
-            except Exception:
-                log.warning(
-                    "could not look for club changes; trying again in an hour", exc_info=True
-                )
-            try:
-                if self._depth is not None:
-                    await self._depth(self._today())
-            except Exception:
-                log.warning(
-                    "could not look for depth chart moves; trying again in an hour", exc_info=True
-                )
-            try:
-                await self.tick_week()
-            except Exception:
-                log.warning(
-                    "could not keep this week's early picks; trying again in an hour", exc_info=True
-                )
+            await self.run_once()
             await asyncio.sleep(self.interval_seconds)
+
+    async def run_once(self) -> None:
+        """Every keeper's turn: an outage or a bug in one must not stop the others."""
+        # An outage or a bug must not end the loop, so each is tried on its own.
+        await self._look("average picks", "could not keep today's ADP copy", self.tick)
+        await self._keeper("dynasty values", "could not keep today's dynasty values", self._dynasty)
+        await self._keeper("club changes", "could not look for club changes", self._clubs)
+        await self._keeper("depth chart moves", "could not look for depth chart moves", self._depth)
+        await self._look("early picks", "could not keep this week's early picks", self.tick_week)
+
+    async def _keeper(
+        self, name: str, said: str, keep: Callable[[date], Awaitable[object]] | None
+    ) -> None:
+        if keep is not None:
+            await self._look(name, said, functools.partial(self._for_today, keep))
+
+    async def _for_today(self, keep: Callable[[date], Awaitable[object]]) -> None:
+        await keep(self._today())
 
     async def tick_week(self) -> bool:
         """Keep this week's early picks if missing; whether a copy was kept."""

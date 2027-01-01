@@ -14,6 +14,8 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from ontheclock.alerts_push.status_news import PLAYING, grade
+from ontheclock.domain.enums import RosterSlot
+from ontheclock.lineups.advice import DEFENDER_GROUPS
 from ontheclock.lineups.league import EMPTY, LineupTeam, LineupWeek
 from ontheclock.lineups.live import GAME, OVER
 
@@ -62,14 +64,17 @@ class Ends:
 
 def _playing_teams(week: LineupWeek, ends: Ends, now: datetime) -> set[str]:
     """The NFL teams whose games the two lineups still hang on. A starter who is out before
-    his game has none. A starter nothing is known of holds it to the week's last game."""
+    his game (or on a bye, or an empty slot) has none, but a bench player who could still
+    take that slot has. A starter nothing is known of holds it to the week's last game."""
     sides: list[LineupTeam] = [week.mine]
     if week.opponent is not None:
         sides.append(week.opponent)
     teams: set[str] = set()
     for side in sides:
+        open_slots: list[str | None] = []  # None: any position could fill it
         for pid in side.active if week.best_ball else (side.starters or ()):
             if pid == EMPTY:
+                open_slots.append(None)
                 continue
             player = week.players.get(pid) or week.defenders.get(pid)
             if player is None:
@@ -77,9 +82,45 @@ def _playing_teams(week: LineupWeek, ends: Ends, now: datetime) -> set[str]:
                 continue
             team = player.team
             if team is None or team not in ends.kickoffs:
+                open_slots.append(player.position)
                 continue
             if grade(player.injury) not in (PLAYING, "doubtful") and now < ends.kickoffs[team]:
+                open_slots.append(player.position)
                 continue
+            teams.add(team)
+        if open_slots and not week.best_ball:
+            teams |= _fill_ins(week, side, open_slots, ends, now)
+    return teams
+
+
+def _fits(want: str, have: str, seats: tuple[RosterSlot, ...]) -> bool:
+    """Whether a ``have`` could come in for a ``want``: the same position, or one of the
+    league's seats takes both (a flex, a superflex's quarterback, a defender flex)."""
+    want, have = DEFENDER_GROUPS.get(want, want), DEFENDER_GROUPS.get(have, have)
+    return want == have or any({want, have} <= {p.value for p in s.eligible} for s in seats)
+
+
+def _fill_ins(
+    week: LineupWeek,
+    side: LineupTeam,
+    open_slots: list[str | None],
+    ends: Ends,
+    now: datetime,
+) -> set[str]:
+    """The teams of the bench players who could still be moved into one of ``open_slots``:
+    healthy, their game not begun, and of a position that could come in."""
+    started = set(side.starters or ())
+    teams: set[str] = set()
+    for pid in side.active:
+        player = week.players.get(pid) or week.defenders.get(pid)
+        if pid in started or player is None or grade(player.injury) not in (PLAYING, "doubtful"):
+            continue
+        team, have = player.team, player.position
+        if team is None or team not in ends.kickoffs or now >= ends.kickoffs[team]:
+            continue
+        if have is not None and any(
+            want is None or _fits(want, have, week.seats) for want in open_slots
+        ):
             teams.add(team)
     return teams
 

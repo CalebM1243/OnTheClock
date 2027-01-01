@@ -62,6 +62,7 @@ import { unappliedNote } from "./unapplied";
 import { rookieDraft } from "./rookie";
 import { EARLY_HEADINGS, WAIT_HEADINGS, earlyPick, saysEarly, type EarlyPick } from "./early-pick";
 import { bareId } from "./player-id";
+import { clubName } from "./short-name";
 import { withNextPicks, type NextView } from "./next-picks";
 
 export type Tone = "live" | "busy" | "problem" | "ended";
@@ -1242,6 +1243,8 @@ function roleReason(
     const better = open === position ? `a better ${position}` : "a better player for that slot";
     return `Could fill your open ${slotName(open)} slot, but ${better} is expected later, so he is counted as a backup.`;
   }
+  // The card's tag says "1st backup WR" already.
+  if (roleShown && option.depth !== null) return null;
   if (option.depth === null) return `Bench depth at ${position}.`;
   return `Bench depth: your ${ordinal(option.depth)} backup ${position}.`;
 }
@@ -1270,6 +1273,8 @@ export interface ReasonExtras {
   /** The card draws the level players side by side, each with his chance, so no sentence
    * says which of them is likelier to be gone. */
   readonly tilesShown?: boolean;
+  /** The heading says he can wait, so his chance to last is said though a tile shows it. */
+  readonly waits?: boolean;
   /** The band above says the lead over the next player. */
   readonly leadShown?: boolean;
   /** The card says the role: don't say which slot he starts in as well. */
@@ -1398,10 +1403,11 @@ function staysReason(
   return `${likely}.`;
 }
 
-/** "Smith-Njigba", "St. Brown", "Harrison Jr."; a defense (or one word) keeps its name. */
+/** "Smith-Njigba", "St. Brown", "Harrison Jr."; a defense goes by its club ("Rams"). */
 export function surname(name: string, position: string | null): string {
   const space = name.indexOf(" ");
-  return position === "DEF" || space < 0 ? name : name.slice(space + 1);
+  if (position === "DEF") return clubName(name);
+  return space < 0 ? name : name.slice(space + 1);
 }
 
 /** The tie's one useful difference: which of the named players is likelier to be gone.
@@ -1422,9 +1428,13 @@ function goneSooner(
   return `${surname(soonest.name, soonest.position)} is likelier to be gone by ${next}.`;
 }
 
-/** The opening of a reason about lasting, which says the chance and the pick by itself
- * ("Only 7% likely to last to 3.12"); null for any other reason. */
+/** The opening of a reason that says enough by itself: the chance and the pick ("Only 7%
+ * likely to last to 3.12"), or what he adds; null for any other reason. */
 export function leadPart(reason: string): string | null {
+  const alone =
+    /^(?:Adds [\d.,]+ points? to your team|[A-Z, and]+ (?:is|are) still open|Could fill your open \w+ slot)/;
+  const opening = alone.exec(reason);
+  if (opening !== null) return opening[0];
   const found =
     /^(?:Almost sure to be gone by|(?:Only )?[<>]?\d+% likely to last to) (?:\d+\.\d\d|your next (?:turn|pick))/.exec(
       reason,
@@ -1441,7 +1451,8 @@ function lastingReasons(
   extra: ReasonExtras,
 ): string[] {
   const reasons: string[] = [];
-  if (best.stays !== null) reasons.push(staysReason(best.stays, runnerUp, followingLabel, extra));
+  if (best.stays !== null && !(extra.tilesShown === true && extra.waits !== true))
+    reasons.push(staysReason(best.stays, runnerUp, followingLabel, extra));
   if (extra.tossUp === true && extra.tilesShown !== true) {
     const options = [best, ...(extra.rest ?? (runnerUp === undefined ? [] : [runnerUp]))];
     const sooner = goneSooner(best, namedInTossUp(options, planned), followingLabel, extra);
@@ -2388,6 +2399,13 @@ export function waitsUnderMore(row: Pick<OptionRow, "behind" | "chance">): boole
   return row.behind > NEAR_BEST_POINTS && Math.round(row.chance * 100) >= SURE_TO_LAST;
 }
 
+/** `waitsUnderMore` while the pick is still being worked out: the first order is from before
+ * the whole-draft check, and may have a kicker or a defense second in round 2. */
+export function waitsWhileWorking(row: Pick<OptionRow, "behind" | "chance" | "position">): boolean {
+  const late = row.position === "K" || row.position === "DEF";
+  return waitsUnderMore(row) || (late && (row.behind ?? 0) > NEAR_BEST_POINTS);
+}
+
 /** The options after the best one, as table rows (ranked from `from`). */
 function otherRows(
   options: readonly Option[],
@@ -2804,6 +2822,13 @@ function earlyOn(
   return earlyWords(at.early, options[0] as Option, other, at.hasOdds);
 }
 
+/** `leads`: between level players what he adds is the first thing to know, and a phone
+ * shows only one. */
+function withAdded(reasons: string[], added: string | null, leads: boolean): string[] {
+  if (added === null) return reasons;
+  return leads ? [added, ...reasons] : [...reasons, added];
+}
+
 /** The toss-up badge and the reasons of the best-pick card. On the person's turn with
  * advice for an earlier board only the reason about the slot is given, since "x% to be
  * there" would be about another pick. */
@@ -2844,7 +2869,9 @@ function cardWords(
     {
       rest: options.slice(1, 5),
       tossUp: tossUp !== null,
+      // The tiles say each one's chance, where there is one to say.
       tilesShown: band?.kind === "toss",
+      waits: early.waits,
       leadShown: band?.kind === "lead",
       roleShown: true,
       open: at.open,
@@ -2857,13 +2884,9 @@ function cardWords(
     },
   );
   // Where the band doesn't say what he adds, "Why" does; not for one who can wait.
-  return {
-    tossUp,
-    band,
-    level,
-    reasons: early.waits ? reasons : withAdds(reasons, first, band, served, at.fresh),
-    early: early.heading,
-  };
+  const added = early.waits ? null : addsReason(first, band, served, at.fresh);
+  const all = withAdded(reasons, added, band?.kind === "toss" && at.open === null);
+  return { tossUp, band, level, reasons: all, early: early.heading };
 }
 
 const AT_POSITION: Readonly<Record<string, string>> = {
@@ -2890,24 +2913,20 @@ function cardBand(
   };
 }
 
-/** `reasons` with what he adds in words, where the band doesn't say it: on the clock with
- * fresh advice, outside rookie drafts, and only where he adds anything. */
-function withAdds(
-  reasons: string[],
+/** What he adds in words, where the band doesn't say it: on the clock with fresh advice,
+ * outside rookie drafts, and only where he adds anything. */
+function addsReason(
   best: Option,
   band: LeadBand | null,
   served: ServedAdvice,
   fresh: boolean,
-): string[] {
+): string | null {
   const elsewhere = band?.kind === "value" || served.dynasty?.kind === "rookie";
-  if (elsewhere || !fresh || !served.advice.onTheClock || !(best.teamValue >= 0.05)) return reasons;
+  if (elsewhere || !fresh || !served.advice.onTheClock || !(best.teamValue >= 0.05)) return null;
   const added = points(best.teamValue);
   const at = AT_POSITION[best.position ?? ""] ?? "that position";
   const word = added === "1" ? "point" : "points";
-  return [
-    ...reasons,
-    `Adds ${added} ${word} to your team against what you'd expect to get at ${at} later.`,
-  ];
+  return `Adds ${added} ${word} to your team against what you'd expect to get at ${at} later.`;
 }
 
 /** The band: what he adds where the order isn't the whole-draft check's; where it is,
@@ -3622,6 +3641,13 @@ function choosingSlot(state: DraftState): number | null {
   return news !== null && news.block === null ? (news.nominatingSlot ?? null) : null;
 }
 
+/** An ESPN board that is behind has its picks from a room no longer heard, so the time
+ * left worked out from them would be a number counting down for an old pick. */
+function withoutOldTime(clock: ClockView | null, snapshot: DraftSnapshot): ClockView | null {
+  const old = snapshot.stale && snapshot.context.platform === "espn";
+  return clock !== null && old ? { ...clock, secondsLeft: null } : clock;
+}
+
 /** The clock, unless the board on screen is an old one nothing is updating. */
 function shownClock(
   state: DraftState,
@@ -3668,7 +3694,7 @@ export function buildView(
   const managerId = slot === null ? null : (snapshot.context.slotToManagerId[String(slot)] ?? null);
   const nflTeams = knownNflTeams(snapshot, state.advice);
   const teams = teamChoices(snapshot);
-  const clock = shownClock(state, snapshot, managerId, nowMs, lastBid);
+  const clock = withoutOldTime(shownClock(state, snapshot, managerId, nowMs, lastBid), snapshot);
   const behind = state.live.feed === "stopped" || snapshot.stale;
   const report = reportView(state, slot);
   const moment = momentOf(clock, nowMs);

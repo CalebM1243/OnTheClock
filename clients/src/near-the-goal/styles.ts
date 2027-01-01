@@ -14,5 +14,6 @@ export const NEAR_GOAL_CSS = `
 .otng-card .otng-name { min-width: 4.5em; }
 .otng-bar { display: block; height: 4px; margin-top: 2px; background: var(--ot-line); border-radius: var(--ot-radius-sm); }
 .otng-bar i { display: block; height: 100%; background: var(--ot-accent); border-radius: var(--ot-radius-sm); }
+@media (forced-colors: active) { .otng-bar { height: 6px; border: 1px solid CanvasText; } .otng-bar i { forced-color-adjust: none; background: CanvasText; } }
 @media (max-width: 480px) { .otng-card .otng-table .otng-pic { display: none; } .otng-card { padding-left: var(--ot-space-2); padding-right: var(--ot-space-2); } }
 `;

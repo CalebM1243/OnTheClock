@@ -22,9 +22,10 @@ from ontheclock.alerts_push.final_score import (
 from ontheclock.alerts_push.loop import Read
 from ontheclock.alerts_push.store import League, PushStore
 from ontheclock.alerts_push.webpush import Delivery
+from ontheclock.domain.enums import RosterSlot
 from ontheclock.lineups.league import LineupTeam, LineupWeek, Playoffs
 from ontheclock.sealing import DataKey
-from ontheclock.waivers.matchup import Game, WeekLines
+from ontheclock.waivers.matchup import Game, Slate, WeekLines
 from tests.unit.test_alerts_loop import SUNDAY, World, at, device, player, slate, week
 
 EVENING = at("2027-10-03", "17:30")
@@ -107,6 +108,35 @@ def test_the_feed_can_say_sooner_and_a_long_game_waits_for_it() -> None:
 def test_a_starter_ruled_out_before_his_game_is_not_waited_for() -> None:
     late = ends(BUF=SUNDAY, MIA=MONDAY_NIGHT)
     assert decided(matchup(theirs=0.0, injury="Out"), late, EVENING) is not None
+
+
+@pytest.mark.parametrize(
+    ("seat", "out", "spare", "waited"),
+    [
+        ("RB", "RB", "RB", True),
+        ("RB", "RB", "WR", False),  # no seat of this league takes both
+        ("FLEX", "RB", "WR", True),
+        ("FLEX", "RB", "QB", False),
+        ("SUPER_FLEX", "RB", "QB", True),
+        ("SUPER_FLEX", "QB", "WR", True),
+        ("IDP_FLEX", "LB", "DB", True),
+    ],
+)
+def test_a_bench_player_who_can_still_take_an_out_starters_slot_is_waited_for(
+    seat: str, out: str, spare: str, waited: bool
+) -> None:
+    """The slot is still open until the bench player's game: "You lost" could be wrong."""
+    late = ends(BUF=SUNDAY, MIA=MONDAY_NIGHT)
+    base = matchup(theirs=0.0)
+    players = {
+        **base.players,
+        "B": player("B", "MIA", 8.0, "Out", position=out),
+        "C": player("C", "MIA", 9.0, position=spare),
+    }
+    side = replace(base.opponent, active=("B", "C"))  # type: ignore[type-var]
+    week_ = replace(base, seats=(RosterSlot(seat),), players=players, opponent=side)
+    assert (decided(week_, late, EVENING) is None) is waited
+    assert decided(week_, late, MONDAY_NIGHT + timedelta(hours=5)) is not None
 
 
 def test_a_game_moved_to_tuesday_is_waited_for() -> None:
@@ -209,6 +239,21 @@ def test_an_old_espn_read_is_never_sent(store: PushStore) -> None:
     assert len(made.sent) == 1
 
 
+def test_an_espn_league_read_again_only_next_morning_still_gets_its_score(
+    store: PushStore,
+) -> None:
+    """The extension's computer slept through the night: the looks go on past the window."""
+    made = World(store, slate(BUF=SUNDAY, MIA=SUNDAY), EVENING)
+    watch(made, "7", platform="espn")
+    made.reads["7"] = Read(replace(matchup(), scored_at=SUNDAY + timedelta(hours=1)))
+    made.run_to(EVENING + timedelta(hours=2))
+    morning = at("2027-10-04", "09:30")
+    made.now = morning
+    made.reads["7"] = Read(replace(matchup(), scored_at=morning))
+    made.run_to(morning + timedelta(minutes=20))
+    assert len(made.sent) == 1
+
+
 def test_a_message_no_phone_got_is_tried_again(store: PushStore) -> None:
     made = world(store)
     made.outcome = Delivery.FAILED
@@ -246,6 +291,30 @@ def test_the_week_played_comes_from_the_schedule_once_it_has_moved_on(store: Pus
     made.loop.lines.week = lines_week  # type: ignore[assignment,method-assign]
     made.run_to(EVENING + timedelta(minutes=10))
     assert made.bodies == ["You won, 118.4 to 101.2."]
+
+
+def test_the_seasons_last_week_still_gets_its_score(store: PushStore) -> None:
+    """Once its last game has kicked off the schedule has no week still to start."""
+    made = world(store)
+    made.schedule, made.done = None, Slate(2027, 19, {})
+    final = matchup(week=18)
+    made.reads["1"] = Read(replace(final, playoffs=Playoffs("final", "in", True)))
+    games = WeekLines({t: Game(None, None, True, SUNDAY) for t in ("BUF", "MIA")}, EVENING)
+
+    async def lines_week(season: int, number: int) -> WeekLines | None:
+        assert (season, number) == (2027, 18)
+        return games
+
+    made.loop.lines.week = lines_week  # type: ignore[assignment,method-assign]
+    made.run_to(EVENING + timedelta(minutes=10))
+    assert made.bodies == ["You won, 118.4 to 101.2. You won the title!"]
+
+
+def test_long_after_the_season_nothing_is_read(store: PushStore) -> None:
+    made = world(store)
+    made.schedule = None
+    made.run_to(EVENING + timedelta(minutes=10))
+    assert (made.sent, made.asked) == ([], 0)
 
 
 def test_the_memory_goes_with_the_account_and_with_the_switch(store: PushStore) -> None:

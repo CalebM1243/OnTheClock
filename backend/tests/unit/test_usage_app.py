@@ -58,6 +58,7 @@ def _api_routes(tmp_path: Path) -> dict[tuple[str, str], APIRoute]:
         }
 
 
+@pytest.mark.rule
 def test_every_api_route_is_counted_or_says_why_not(tmp_path: Path) -> None:
     unmarked = sorted(
         key

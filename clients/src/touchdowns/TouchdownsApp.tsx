@@ -9,6 +9,7 @@ import { useEffect, useState } from "preact/hooks";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import type { KeepersFetch } from "../keepers/ask";
 import { Loading } from "../league/Loading";
+import { More } from "../league/More";
 import { LeagueLine } from "../site/LeagueLine";
 import { PageHeader } from "../site/PageHeader";
 import { Problem } from "../site/Problem";
@@ -51,6 +52,13 @@ function useLuck(
 function Credit(): JSX.Element {
   return (
     <>
+      <More label="What expected means">
+        <p class="otl-note">
+          Expected is what an average player scores from the same spots on the field. A gap often
+          evens out. It doesn&apos;t say when, and our projections don&apos;t use it. Good players
+          can beat the average for years.
+        </p>
+      </More>
       <p class="otl-note">
         Expected touchdowns by ffopportunity (ffverse), from nflverse play data, under CC BY-SA 4.0.
         These tables are shared under the same licence.

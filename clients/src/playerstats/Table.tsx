@@ -1,5 +1,6 @@
 /** The table itself: a face and name that stay put while the numbers slide, column heads
  * that sort, and the sorted column tinted by size. 50 rows at first, then "Show more". */
+import { useKeptPlace } from "../site/AgainButton";
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 
@@ -96,9 +97,19 @@ function Head(props: {
 }): JSX.Element {
   const sorted = props.sort === props.name;
   const order = props.dir === "up" ? "ascending" : "descending";
+  // The table is drawn anew in its new order: the keyboard comes back to this heading.
+  const ref = useRef<HTMLButtonElement>(null);
+  const what = `sort ${props.name}`;
+  useKeptPlace(what, ref);
   return (
     <th scope="col" aria-sort={sorted ? order : undefined}>
-      <button type="button" aria-label={props.said} onClick={() => props.onSort(props.name)}>
+      <button
+        ref={ref}
+        type="button"
+        data-asks={what}
+        aria-label={props.said}
+        onClick={() => props.onSort(props.name)}
+      >
         {props.short}
       </button>
     </th>

@@ -10,7 +10,8 @@ import { useEffect, useState } from "preact/hooks";
 import type { LikelyView, OpponentRow, OpponentsView } from "../core/view";
 import { CanBid, MoneyLeft } from "./AuctionFloor";
 import { Notes } from "./common";
-import { percent, shortName } from "../core/format";
+import { percent } from "../core/format";
+import { draftName } from "../core/short-name";
 import { onPanelMoved, panelWindow } from "../core/panel-window";
 import { Pic } from "./pics";
 import { MateSaid } from "./mate-said";
@@ -132,7 +133,7 @@ export function Likely({
               }}
             />
             <span class="otc-turn-player" title={[one.name, one.position, one.nflTeam].join(" · ")}>
-              <LikelyName one={one} words={shortName(one.name, one.position)} />
+              <LikelyName one={one} words={draftName(one.name, one.position)} />
             </span>
             <b class="num">{percent(one.chance)}</b>
           </li>

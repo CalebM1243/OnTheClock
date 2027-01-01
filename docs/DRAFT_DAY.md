@@ -123,3 +123,10 @@ is in the draft's **Report** tab on the website, for the account that followed i
 - No card: an auction, a dynasty or practice draft, a draft whose models changed on the way, or one
   followed without an account.
 - The totals over all drafts are on `/admin/usage`.
+
+## Away from the screen
+
+On the live draft page, the bell beside the clock has **Voice**. It says when you are two picks
+away, that you are on the clock (with the best pick) and that ten seconds are left. Choosing it
+says one sample sentence. Keep the screen on: a locked phone says nothing, and an iPhone needs
+one tap on the page after a reload before it will speak.
