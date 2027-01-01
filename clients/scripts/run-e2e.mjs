@@ -66,6 +66,8 @@ export const OWN_PARTS = {
         "host.e2e.mjs",
         "open-pages.e2e.mjs",
         "first-screen.e2e.mjs",
+        // The pages screens.mjs leaves out, looked at and pressed; about 105 s on four cores.
+        "more-screens.e2e.mjs",
     ],
     // Slowest first, so the last file started is a short one (23 to 76 s each, 12-26).
     slow: [
@@ -159,6 +161,8 @@ const LONGER_LIMITS_MS = {
     "a11y-light.e2e.mjs": 8 * 60 * 1000,
     "league-pages.e2e.mjs": 8 * 60 * 1000,
     "focus-sweep.e2e.mjs": 7.5 * 60 * 1000,
+    // Stops itself at 7 minutes.
+    "more-screens.e2e.mjs": 7.5 * 60 * 1000,
     "focus-sweep-2.e2e.mjs": 7.5 * 60 * 1000,
     "league-pages-2.e2e.mjs": 8 * 60 * 1000,
     // These two stop themselves at 5 and 4 minutes.

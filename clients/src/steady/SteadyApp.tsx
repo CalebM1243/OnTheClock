@@ -6,7 +6,7 @@
 import type { JSX } from "preact";
 import { KeptLine, useLast } from "../site/use-kept";
 import { PlayerOpener } from "../player/Tap";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
 import { KeyForm, SignInRanOut } from "../site/KeyForm";
@@ -25,6 +25,7 @@ import {
 } from "./load";
 import { SteadyList } from "./SteadyPage";
 import { Loading } from "../league/Loading";
+import { useKeptPlace } from "../site/AgainButton";
 
 export const HEADING = "Steady or up and down";
 
@@ -54,6 +55,28 @@ function useList(
   });
 }
 
+/** The switch goes away while the other season is read, and comes back with it. */
+function SeasonButton(props: {
+  readonly season: number;
+  readonly pressed: boolean;
+  readonly onSeason: (season: number) => void;
+}): JSX.Element {
+  const ref = useRef<HTMLButtonElement>(null);
+  const what = `season ${props.season}`;
+  useKeptPlace(what, ref);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      data-asks={what}
+      aria-pressed={props.pressed}
+      onClick={() => props.onSeason(props.season)}
+    >
+      {props.season}
+    </button>
+  );
+}
+
 /** The season the list is of, with a switch once this one and last both have a list. */
 function Season(props: {
   list: Extract<Loaded, { kind: "ok" }>["list"];
@@ -67,14 +90,12 @@ function Season(props: {
       {seasons.length > 1 && (
         <div class="ot-seg" role="group" aria-label="Season">
           {seasons.map((one) => (
-            <button
+            <SeasonButton
               key={one}
-              type="button"
-              aria-pressed={one === season}
-              onClick={() => props.onSeason(one)}
-            >
-              {one}
-            </button>
+              season={one}
+              pressed={one === season}
+              onSeason={props.onSeason}
+            />
           ))}
         </div>
       )}

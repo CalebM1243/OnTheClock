@@ -111,6 +111,20 @@ function keep(what: string, around: readonly Element[]): void {
   watcher.observe(place, { childList: true, subtree: true });
 }
 
+/** For a button that goes away while the page asks: the keyboard waits on the loading line, and
+ * ends on the button with the same `data-asks` once it is back. */
+export function useKeptPlace(what: string, ref: RefObject<HTMLButtonElement | null>): void {
+  useLayoutEffect(() => {
+    const button = ref.current;
+    return () => {
+      if (button === null || document.activeElement !== button) return;
+      const around: Element[] = [];
+      for (let box = button.parentElement; box !== null; box = box.parentElement) around.push(box);
+      keep(what, around);
+    };
+  }, [what]);
+}
+
 /** A "Try again" button that goes away while the page asks. */
 export function AgainButton(props: {
   /** What it asks for: tells it from other such buttons on the page. */
@@ -121,15 +135,7 @@ export function AgainButton(props: {
 }): JSX.Element {
   const { what, kind, onClick } = props;
   const ref = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => {
-    const button = ref.current;
-    return () => {
-      if (button === null || document.activeElement !== button) return;
-      const around: Element[] = [];
-      for (let box = button.parentElement; box !== null; box = box.parentElement) around.push(box);
-      keep(what, around);
-    };
-  }, [what]);
+  useKeptPlace(what, ref);
   return (
     <button
       ref={ref}

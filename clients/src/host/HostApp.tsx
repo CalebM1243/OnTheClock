@@ -7,6 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { TextStore } from "../dashboard/remembered";
 import type { LeagueFetch } from "../league/load";
+import { useHeadingOnNew } from "../site/AgainButton";
 import { PageHeader } from "../site/PageHeader";
 import { NO_CONNECTION, Problem } from "../site/Problem";
 import { SiteFooter } from "../ui/SiteNav";
@@ -72,6 +73,8 @@ export function HostApp(props: HostAppProps): JSX.Element {
   const now = props.now ?? Date.now;
   const { draft, saved, set } = useDraft(props.storage, props.tv);
   const { players, again } = usePlayers(props, now);
+  // "Start the draft" and "End the draft" take their screen with them.
+  useHeadingOnNew(draft === null);
   if (props.tv) return <Television {...props} draft={draft} now={now} />;
   return (
     <div class="ots-frame oth-frame">

@@ -21,6 +21,7 @@ import { Problem } from "../site/Problem";
 import { SignInPage, useSignedOut } from "../site/SignInGate";
 import { wasSignedIn } from "../site/signed-in-note";
 import { useAddedRows } from "../ui/added-rows";
+import { focusHeading } from "../site/AgainButton";
 import { PicturesFrom } from "../ui/pics";
 import { SiteFooter } from "../ui/SiteNav";
 import {
@@ -396,7 +397,15 @@ function Columns(props: {
             whose={props.whose}
             week={weeks <= 1}
           />
-          <button type="button" class="ot-btn" onClick={() => props.onPosition(position)}>
+          <button
+            type="button"
+            class="ot-btn"
+            onClick={() => {
+              // The columns, and this button, go away with them.
+              focusHeading();
+              props.onPosition(position);
+            }}
+          >
             All {name.toLowerCase()}
           </button>
         </section>
