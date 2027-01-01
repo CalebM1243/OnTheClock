@@ -50,7 +50,7 @@ February to April an empty projections list is normal and not looked at.
 **Dated reminders.** The few things only the owner can do, with their days, are in
 `deploy/reminders.json`. `reminders.yml` opens one issue (label `reminder`) on each day, or
 up to 30 days late, never twice, and adds one comment if it is still open after two weeks.
-Close it when it's done.
+One marked `yearly` comes back on the same date every year. Close it when it's done.
 
 **Nobody watching.** If the health check itself stops, no issue can say so. So after 24
 hours without it, the server sends the owner's phones (those with phone alerts on, for an

@@ -732,12 +732,32 @@ class Reminders(unittest.TestCase):
         sa.remind(github, [self.ONE, {**self.ONE, "id": "b"}], NOW)
         self.assertEqual(len(github.issues), 2)
 
+    def test_a_yearly_one_comes_back_each_year_once(self) -> None:
+        github = FakeGitHub()
+        yearly = {**self.ONE, "yearly": True}
+        for days, issues in ((0, 1), (300, 1), (366, 2), (370, 2), (366 + 365, 3)):
+            sa.remind(github, [yearly], NOW + timedelta(days=days))
+            self.assertEqual(len(github.issues), issues, days)
+        self.assertIn(sa.REMINDER_MARKER.format("a-2028"), github.issues[2]["body"])
+
+    def test_a_yearly_one_due_in_december_is_still_late_in_january(self) -> None:
+        yearly = {**self.ONE, "day": "2027-12-20", "yearly": True}
+        self.assertEqual(
+            sa.occurrence(yearly, date(2029, 1, 5)), ("a-2028", date(2028, 12, 20))
+        )
+        self.assertEqual(sa.occurrence(yearly, date(2027, 1, 5)), ("a", date(2027, 12, 20)))
+
+    def test_one_not_marked_yearly_never_comes_back(self) -> None:
+        github = FakeGitHub()
+        sa.remind(github, [self.ONE], NOW + timedelta(days=366))
+        self.assertEqual(len(github.issues), 0)
+
     def test_the_file_is_complete_and_says_two_plain_sentences(self) -> None:
         listed = json.loads(sa.REMINDERS.read_text(encoding="utf-8"))
         self.assertEqual(len({r["id"] for r in listed}), len(listed))
         for reminder in listed:
             date.fromisoformat(reminder["day"])
-            self.assertEqual(set(reminder), {"id", "day", "title", "text"})
+            self.assertEqual(set(reminder) - {"yearly"}, {"id", "day", "title", "text"})
 
 
 class Restarts(unittest.TestCase):
