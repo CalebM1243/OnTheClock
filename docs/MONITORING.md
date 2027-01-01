@@ -154,7 +154,7 @@ within about two hours), so you are told only about what lasts:
 - **Still open after 3 hours:** the health check (every 15 minutes) assigns the issue to
   you, and GitHub emails you once. From then on, changes go into the issue's text without
   comments.
-- **The site is down, or a Sunday of live scores is being lost** (three looks in a row kept
+- **The site is down, or a Sunday of live scores is not being saved** (three looks in a row kept
   nothing, or the day's file hit its size): you are assigned at once, also if an open issue
   changes to that. What isn't read during the games can't be read later.
 - **All is well again:** the issue's text says when, and it closes itself. If you were
