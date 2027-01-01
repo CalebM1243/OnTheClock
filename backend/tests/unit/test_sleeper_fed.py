@@ -1779,7 +1779,15 @@ async def test_a_poll_that_hangs_marks_the_board_degraded(
 
     monkeypatch.setattr(sleeper_client, "get_draft_picks", hangs_once)
     driver.at(20.0, set_picks(all_picks), set_status("complete"))
-    source = driver.source(sleeper_client, slow_seconds=0.01)
+    source = SleeperDraftSource(
+        sleeper_client,
+        DRAFT_ID,
+        config=PollingConfig(picks_seconds=3),
+        clock=lambda: FIXED_NOW,
+        monotonic=driver.monotonic,
+        sleep=driver.sleep,
+        slow_seconds=0.01,
+    )
     seen: list[DraftEvent] = []
     async with asyncio.timeout(5):
         async for event in source.events():

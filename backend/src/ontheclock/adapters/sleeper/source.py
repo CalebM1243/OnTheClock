@@ -27,7 +27,7 @@ a hint past that is ignored and the regular polling carries on. The picks still 
 only from Sleeper, so a hint can make the board quicker but never wrong.
 
 **When Sleeper won't answer.** After ``degrade_after_failures`` failed polls, or one still
-unanswered after ``slow_seconds``, the board is reported as degraded. Sleeper may refuse
+unanswered after ``SLOW_SECONDS``, the board is reported as degraded. Sleeper may refuse
 or ignore the server while it still answers the person's browser, so picks the extension
 feeds go on the board while the server waits to try again (the one-viewer and add-only
 rules below still hold), and such a draft is not given up on.
@@ -143,6 +143,10 @@ keep a start time of days ago while they wait for the commissioner: past
 every ``NEAR_START_SECONDS`` (``near_start_seconds``), so a start is noticed within
 that long."""
 
+SLOW_SECONDS = 12.0
+"""A poll of a running draft still unanswered after this long marks the board as
+degraded: a Sleeper that hangs takes half a minute to fail once."""
+
 type Listing = Callable[[], Mapping[str, _HasPosition] | None]
 """Sleeper's player list by player id, or ``None`` while it isn't held."""
 
@@ -175,9 +179,6 @@ class PollingConfig:
     distrust_seconds: float = 300.0
     """How long feeds are refused after Sleeper contradicted one (a pick it supplied is
     gone or different, or an auction's block was not what Sleeper says)."""
-    slow_seconds: float = 12.0
-    """A poll of a running draft still unanswered after this long marks the board as
-    degraded: a Sleeper that hangs takes half a minute to fail once."""
     degrade_after_failures: int = 2
     """Consecutive failed polls before a :class:`SourceDegraded` event (one blip is normal)."""
     give_up_after_failures: int = 30
@@ -197,7 +198,6 @@ class PollingConfig:
             "fed_draft_seconds",
             "verify_seconds",
             "distrust_seconds",
-            "slow_seconds",
         ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be > 0")
@@ -261,10 +261,14 @@ class SleeperDraftSource:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         players: Listing | None = None,
         near_start_seconds: float = NEAR_START_SECONDS,
+        slow_seconds: float = SLOW_SECONDS,
     ) -> None:
         if near_start_seconds <= 0:
             raise ValueError("near_start_seconds must be > 0")
         self._near_start_seconds = near_start_seconds
+        if slow_seconds <= 0:
+            raise ValueError("slow_seconds must be > 0")
+        self._slow_seconds = slow_seconds
         self._client = client
         self._draft_id = draft_id
         self._config = config or PollingConfig()
@@ -779,10 +783,10 @@ class SleeperDraftSource:
 
     async def _is_slow(self, tick: asyncio.Future[bool]) -> bool:
         """True if ``tick``, on a running draft, is still unanswered after
-        ``slow_seconds``."""
+        ``SLOW_SECONDS``."""
         if self._live_context.status is not DraftStatus.DRAFTING:
             return False
-        answered, _ = await asyncio.wait({tick}, timeout=self._config.slow_seconds)
+        answered, _ = await asyncio.wait({tick}, timeout=self._slow_seconds)
         return not answered
 
     async def _fed_until_retry(self, seconds: float) -> AsyncIterator[DraftEvent]:
