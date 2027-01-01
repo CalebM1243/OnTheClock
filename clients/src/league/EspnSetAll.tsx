@@ -182,7 +182,10 @@ function Ask(props: {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), [view.at]);
   const n = view.all.filter((one) => one.order !== null).length;
-  const phone = way.kind === "phone" ? ` Your computer makes it. ${everyText(way.computer)}` : "";
+  const phone =
+    way.kind === "phone"
+      ? ` Your computer makes ${n === 1 ? "it" : "them"}. ${everyText(way.computer)}`
+      : "";
   return (
     <section class="ots-card ola-set" aria-labelledby="ola-set-title">
       <h2 id="ola-set-title" ref={title} tabIndex={-1}>
@@ -193,7 +196,9 @@ function Ask(props: {
           <League key={one.leagueId} one={one} moves={view.at === "confirm"} />
         ))}
       </ul>
-      {view.at === "confirm" && <p>This changes your real teams on ESPN.{phone}</p>}
+      {view.at === "confirm" && (
+        <p class="ola-set-real">This changes your real teams on ESPN.{phone}</p>
+      )}
       {view.at !== "going" && (
         <div class="ola-set-buttons">
           {view.at === "confirm" && (
@@ -215,6 +220,7 @@ export const SET_ALL_CSS = `
 .ots-frame .ola-set-list { display: flex; flex-direction: column; gap: var(--ot-space-3); margin: 0; padding: 0; list-style: none; }
 .ots-frame .ola-set-list ul { margin: var(--ot-space-1) 0 0; padding-left: 1.2em; }
 .ots-frame .ola-set-list p { margin: var(--ot-space-1) 0 0; color: var(--ot-muted); }
+.ots-frame .ola-set-real { margin: var(--ot-space-4) 0 0; }
 .ola-set-buttons { display: flex; flex-wrap: wrap; gap: var(--ot-space-2); margin-top: var(--ot-space-4); }
 .ola-set-start { align-self: flex-start; }
 .ots-frame .ola-set-away { margin: 0; color: var(--ot-muted); }
