@@ -32,9 +32,9 @@ from ontheclock.api.waivers import (
     EspnLeagueId,
     Lines,
     _caller_key,
-    current_league,
     get_waivers,
     get_waivers_of,
+    last_read_of,
     league_place,
 )
 from ontheclock.domain.models import DomainModel, ScoringSettings
@@ -284,7 +284,7 @@ async def sleeper_player_splits(
 async def espn_player_splits(
     request: Request, league_id: EspnLeagueId, player_id: PlayerId, lines: Lines
 ) -> PlayerSplits:
-    kept = await current_league(request, league_id, this_week_only=False)
+    kept = await last_read_of(request, league_id)  # a finished season's scoring too
     snapshot = None if kept is None else kept.snapshot
     scoring = None if snapshot is None else league_scoring_of(snapshot)
     if snapshot is None or scoring is None:
