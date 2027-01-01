@@ -159,9 +159,7 @@ def test_a_draft_already_held_keeps_nothing_and_says_so(
         assert "keepers" in " ".join(state["notes"]).lower()
 
 
-def test_a_draft_entered_by_hand_has_them_too(
-    fake_sleeper: FakeSleeperAPI, tmp_path: Path
-) -> None:
+def test_a_draft_entered_by_hand_has_them_too(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
     keeper_league(fake_sleeper)
     with practice_api(tmp_path) as api:
         answer = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": "4", "mode": "byHand"})

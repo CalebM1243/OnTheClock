@@ -2822,6 +2822,13 @@ function earlyOn(
   return earlyWords(at.early, options[0] as Option, other, at.hasOdds);
 }
 
+/** `leads`: between level players what he adds is the first thing to know, and a phone
+ * shows only one. */
+function withAdded(reasons: string[], added: string | null, leads: boolean): string[] {
+  if (added === null) return reasons;
+  return leads ? [added, ...reasons] : [...reasons, added];
+}
+
 /** The toss-up badge and the reasons of the best-pick card. On the person's turn with
  * advice for an earlier board only the reason about the slot is given, since "x% to be
  * there" would be about another pick. */
@@ -2878,9 +2885,7 @@ function cardWords(
   );
   // Where the band doesn't say what he adds, "Why" does; not for one who can wait.
   const added = early.waits ? null : addsReason(first, band, served, at.fresh);
-  // Between level players it is the first thing to know, and a phone shows only one.
-  const leads = band?.kind === "toss" && at.open === null;
-  const all = added === null ? reasons : leads ? [added, ...reasons] : [...reasons, added];
+  const all = withAdded(reasons, added, band?.kind === "toss" && at.open === null);
   return { tossUp, band, level, reasons: all, early: early.heading };
 }
 
