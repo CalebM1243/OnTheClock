@@ -2444,7 +2444,11 @@ the time limit adds nothing.
    takes the next at his position.
 3. Each finished roster is scored by its best lineup over drawn season-weeks, free
    agents included. Every option is played on 40 runs, the best ones on all 100.
-4. Options within 3 points of the best go to the least crowded bench.
+4. Options within 1 point of the best are a near tie: a starter goes first, then the
+   least crowded bench. The width is 3 points when every pick left is owed to an open
+   starting slot, and when the best is one more spare quarterback or tight end behind a
+   spare we have. Once every pick left is owed to an open QB, TE, K or DEF slot, one of
+   those is filled whatever it costs on paper.
 
 The formulas and numbers are the tested ones (`tests/fixtures/planner/boards.npz` holds 24
 boards with the tested code's answers). Change them only with a new test. The adjusted

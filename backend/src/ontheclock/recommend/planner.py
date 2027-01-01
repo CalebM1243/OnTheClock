@@ -10,10 +10,12 @@ For a snake redraft, with our team on the clock:
    that would have had him takes the next of his position instead;
 3. score each finished roster by its best lineup over drawn season-weeks, free agents
    included;
-4. options within :data:`NEAR` points of the best go to the least crowded bench.
+4. options about level with the best (:func:`_tie_width`) go to a starter, then to the
+   least crowded bench.
 
 The numbers and formulas are the ones that were tested (issue #682: about 3 points a
-season over the live advice on 600 drafts), so change them only with a new test.
+season over the live advice on 600 drafts; near ties and the last picks in January 2027 on
+1,600 others), so change them only with a new test.
 
 Positions are 0..5 = QB RB WR TE K DEF. A starting slot is a bit mask of the positions
 it takes. Points are season points.
@@ -54,7 +56,10 @@ KEEP = 6
 PER_POSITION = 3
 WIRE_SHARE = 0.45
 NEAR = 3.0
-OWED = 4.0
+"""Options this close are shown as level, and the widest near tie (:func:`_tie_width`)."""
+CLOSE = 1.0
+"""The usual near tie. At 3 points a kicker or defense who would start beat a better bench
+player rounds before he had to be taken."""
 POOL_PER_POSITION = 70
 """The most available players of a position the planner looks at."""
 SEASON_WEEKS = 17
@@ -823,20 +828,21 @@ def _settled(
     ties, settled."""
     board_pos, picks = inputs.board_pos, inputs.picks
     have = np.bincount(inputs.own_pos, minlength=6)
-    # last picks: a starting slot of QB, TE, K or DEF still open goes first when it is
-    # within OWED points
+    # last picks: once every pick left is owed to an open QB, TE, K or DEF starting slot,
+    # one of those is filled whatever it costs on paper
     short = [max(0, own_slots[p] - have[p]) if p in (0, 3, 4, 5) else 0 for p in range(6)]
     if len(picks) <= sum(short):
         fills = np.array([short[board_pos[j]] > 0 for j in options])
-        if fills.any() and score[fills].max() >= score.max() - OWED:
+        if fills.any() and score[fills].max() > -1e8:
             score = np.where(fills, score, -1e9)
     # near ties: a starter first, then the least crowded bench, then the score
     flex = sorted((int(s) for s in slots if s & (s - 1)), key=lambda s: s.bit_count())
     must = len(picks) <= sum(max(0, own_slots[p] - have[p]) for p in range(6))
     best = score.max()
+    near = NEAR if must else _tie_width(inputs, int(options[score.argmax()]), flex, own_slots)
     standing: list[tuple[int, float, float]] = []
     for a, j in enumerate(options):
-        if score[a] < best - NEAR or score[a] < -1e8:
+        if score[a] < best - near or score[a] < -1e8:
             standing.append((-1, 0, 0))
             continue
         starts, crowded = _place(inputs, int(j), flex, own_slots)
@@ -845,6 +851,19 @@ def _settled(
     score = score.copy()
     score[winner] = best + 1
     return Ranking(options, score, float(best))
+
+
+def _tie_width(inputs: PlanInputs, leader: int, flex: list[int], own_slots: Ints) -> float:
+    """How near the best option (board player ``leader``) another must score to be settled
+    by the benches. Wider when he would be one more spare quarterback or tight end behind
+    a spare we have: without that, teams collect them for a point."""
+    p = int(inputs.board_pos[leader])
+    if p not in (_NUMBER[Position.QB], _NUMBER[Position.TE]):
+        return CLOSE
+    spares = int((inputs.own_pos == p).sum()) - int(own_slots[p])
+    if spares < 1 or _place(inputs, leader, flex, own_slots)[0]:
+        return CLOSE
+    return NEAR
 
 
 def _place(inputs: PlanInputs, j: int, flex: list[int], own_slots: Ints) -> tuple[bool, float]:
