@@ -24,6 +24,7 @@ button.otag-bar { flex: 1; min-width: 0; min-height: 44px; padding: 0; border: 0
 button.otag-bar:disabled { cursor: default; }
 .otag-age { flex: 0 0 2ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--ot-muted); font-size: var(--ot-text-sm); }
 .otag-track { flex: 1; min-width: 0; height: 14px; }
+@media (forced-colors: active) { .otag-track { border: 1px solid CanvasText; } .otag-track span { forced-color-adjust: none; background: CanvasText; } }
 .otag-track span { display: block; height: 100%; min-width: 0; border-radius: var(--ot-radius-sm); background: var(--ot-accent-mark); }
 .otag-count { flex: 0 0 8ch; white-space: nowrap; text-align: left; font-variant-numeric: tabular-nums; font-size: var(--ot-text-sm); }
 .otag-faces { display: flex; flex-wrap: wrap; justify-content: flex-end; max-width: 45%; }

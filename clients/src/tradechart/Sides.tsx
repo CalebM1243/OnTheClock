@@ -1,6 +1,6 @@
 /** Your trade: the two sides with their sums, and the check's answer right under them. */
 import type { JSX } from "preact";
-import { useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type { FoundPlayer, TradeChartOut } from "../core/api.gen";
 import { PlayerCell, PlayerPic } from "../ui/PlayerPic";
@@ -205,19 +205,27 @@ export function Sides(props: SidesProps): JSX.Element {
   // Without a chart to tap, the search boxes are the only way in.
   const bare = !opened && !someone && props.chart !== null;
   const ids = (players: readonly FoundPlayer[]): string[] => players.map((p) => p.playerId);
+  // "Find a player by name" gives way to the search boxes: the keyboard goes on in the first.
+  const section = useRef<HTMLElement>(null);
+  const asked = useRef(false);
+  useLayoutEffect(() => {
+    if (!asked.current || bare) return;
+    asked.current = false;
+    section.current?.querySelector("input")?.focus();
+  }, [bare]);
+  const find = (): void => {
+    asked.current = true;
+    setOpened(true);
+  };
   const { result, run } = useAnswer(
     props.finder,
     requestBody(props.setup, ids(give), ids(get), ids(team)),
   );
   return (
-    <section class="ots-card" aria-labelledby="ottb-trade">
+    <section ref={section} class="ots-card" aria-labelledby="ottb-trade">
       <h2 id="ottb-trade">Your trade</h2>
       <p class="otl-note">Tap Give or Get beside a player below, or find him by name.</p>
-      {bare ? (
-        <Nobody onFind={() => setOpened(true)} />
-      ) : (
-        <Full {...props} result={result} run={run} />
-      )}
+      {bare ? <Nobody onFind={find} /> : <Full {...props} result={result} run={run} />}
     </section>
   );
 }

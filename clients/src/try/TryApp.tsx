@@ -69,7 +69,7 @@ function Screen(props: {
     );
   }
   if (view.kind === "between" && view.picks.length > 0) {
-    return <Between picks={view.picks} onDone={visit.arrive} />;
+    return <Between picks={view.picks} heading={heading} onDone={visit.arrive} />;
   }
   // The first screen says what the page is; after a move it is only a wait.
   return visit.moved ? <p class="ots-status">Loading…</p> : <Intro />;

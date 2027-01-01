@@ -26,6 +26,7 @@ export const CLASS_CSS = `
 .odc-beat { display: flex; flex-basis: 100%; align-items: center; gap: var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .odc-bar { flex: 1; min-width: 0; height: 4px; border-radius: var(--ot-radius-sm); background: var(--ot-inset); overflow: hidden; }
 .odc-bar i { display: block; height: 100%; background: var(--ot-accent-mark); }
+@media (forced-colors: active) { .odc-tabs button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; } .odc-bar { height: 6px; border: 1px solid CanvasText; } .odc-bar i { forced-color-adjust: none; background: CanvasText; } }
 .odc-none, .odc-credit { color: var(--ot-text-2); }
 .odc-alike summary { min-height: 44px; margin-bottom: calc(-1 * var(--ot-space-2)); display: list-item; align-content: center; font-size: var(--ot-text-sm); cursor: pointer; }
 .odc-alike ul { list-style: none; margin: 0; padding: 0; }
