@@ -4,7 +4,9 @@
  * the order from the server, the team from ESPN, the check (lineup-write.ts), the server's
  * leave (once per order, and the switch that stops all of this), the one request to ESPN
  * (espn-write.ts), then the team from ESPN again. "Done" is said only when that last read
- * shows it. Runs only when our own site asks, never by itself.
+ * shows it. Runs only for a change the person said yes to: when our own site asks, or for one
+ * ordered from their phone (lineup-ask.ts), which also has a `taker`, the server's word that
+ * the order is this computer's.
  */
 import type { OrderOut } from "../core/api.gen";
 import { leagueViewsUrl } from "../core/espn-waivers";
@@ -72,6 +74,7 @@ class Run {
     private readonly server: { url: string; token: string },
     private readonly leagueId: string,
     private readonly id: string,
+    private readonly taker: string | null,
   ) {}
 
   private async fetched(
@@ -101,8 +104,12 @@ class Run {
         "Content-Type": "application/json",
         ...(token === "" ? {} : { Authorization: `Bearer ${token}` }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(tail === "" ? {} : { body: JSON.stringify({ ...body, ...this.held() }) }),
     });
+  }
+
+  private held(): { taker?: string } {
+    return this.taker === null ? {} : { taker: this.taker };
   }
 
   private readTeam(order: OrderOut) {
@@ -182,12 +189,16 @@ export class LineupRuns {
 
   constructor(private readonly deps: RunDeps) {}
 
-  set(leagueId: string, order: string): Promise<SetReply> {
+  get busy(): boolean {
+    return this.going !== null;
+  }
+
+  set(leagueId: string, order: string, taker: string | null = null): Promise<SetReply> {
     const key = `${leagueId}/${order}`;
     if (this.going !== null) {
       return this.going.key === key ? this.going.reply : Promise.resolve({ state: "busy" });
     }
-    const reply = this.run(leagueId, order).finally(async () => {
+    const reply = this.run(leagueId, order, taker).finally(async () => {
       this.going = null;
       await this.deps.rest().catch(() => undefined);
     });
@@ -195,10 +206,10 @@ export class LineupRuns {
     return reply;
   }
 
-  private async run(leagueId: string, order: string): Promise<SetReply> {
+  private async run(leagueId: string, order: string, taker: string | null): Promise<SetReply> {
     const server = await this.deps.server();
     if (!server.ok || server.token === "") return { state: "signed-out" };
     if (!(await this.deps.allowed())) return { state: "not-allowed" };
-    return new Run(this.deps, server, leagueId, order).go();
+    return new Run(this.deps, server, leagueId, order, taker).go();
   }
 }
