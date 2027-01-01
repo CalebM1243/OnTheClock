@@ -14,7 +14,7 @@ For a snake redraft, with our team on the clock:
    least crowded bench.
 
 The numbers and formulas are the ones that were tested (issue #682: about 3 points a
-season over the live advice on 600 drafts; the width of a near tie in January 2027 on
+season over the live advice on 600 drafts; near ties and the last picks in January 2027 on
 1,600 others), so change them only with a new test.
 
 Positions are 0..5 = QB RB WR TE K DEF. A starting slot is a bit mask of the positions
