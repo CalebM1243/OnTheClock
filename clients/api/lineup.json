@@ -209,6 +209,59 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/lineup/orders/{order_id}/cancel": {
+   "post": {
+    "operationId": "cancel_order_api_v1_espn_leagues__league_id__lineup_orders__order_id__cancel_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "order_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{32}$",
+       "title": "Order Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OrderOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Cancel Order",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/lineup/orders/{order_id}/result": {
    "post": {
     "operationId": "end_order_api_v1_espn_leagues__league_id__lineup_orders__order_id__result_post",
@@ -272,6 +325,59 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/lineup/orders/{order_id}/send": {
+   "post": {
+    "operationId": "send_order_api_v1_espn_leagues__league_id__lineup_orders__order_id__send_post",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "in": "path",
+      "name": "order_id",
+      "required": true,
+      "schema": {
+       "pattern": "^[A-Za-z0-9_-]{32}$",
+       "title": "Order Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/OrderOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Send Order",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
   "/api/v1/espn/leagues/{league_id}/lineup/orders/{order_id}/start": {
    "post": {
     "operationId": "start_order_api_v1_espn_leagues__league_id__lineup_orders__order_id__start_post",
@@ -297,6 +403,23 @@
       }
      }
     ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/StartIn"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "Body"
+       }
+      }
+     }
+    },
     "responses": {
      "200": {
       "content": {
@@ -368,6 +491,27 @@
     ]
    }
   },
+  "/api/v1/espn/lineup-computer": {
+   "get": {
+    "operationId": "lineup_computer_api_v1_espn_lineup_computer_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/ComputerOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Lineup Computer",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
   "/api/v1/espn/lineup-notice": {
    "get": {
     "operationId": "lineup_notice_api_v1_espn_lineup_notice_get",
@@ -423,6 +567,47 @@
      }
     },
     "summary": "Agree To Notice",
+    "tags": [
+     "lineup"
+    ]
+   }
+  },
+  "/api/v1/espn/lineup-orders/next": {
+   "post": {
+    "operationId": "next_order_api_v1_espn_lineup_orders_next_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NextIn"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/NextOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Next Order",
     "tags": [
      "lineup"
     ]
@@ -632,6 +817,36 @@
    "title": "AgreeIn",
    "type": "object"
   },
+  "ComputerOut": {
+   "additionalProperties": false,
+   "properties": {
+    "every": {
+     "title": "Every",
+     "type": "integer"
+    },
+    "here": {
+     "title": "Here",
+     "type": "boolean"
+    },
+    "seenSeconds": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Seenseconds"
+    }
+   },
+   "required": [
+    "here",
+    "every"
+   ],
+   "title": "ComputerOut",
+   "type": "object"
+  },
   "MoveOut": {
    "additionalProperties": false,
    "properties": {
@@ -663,6 +878,74 @@
     "spot"
    ],
    "title": "MoveOut",
+   "type": "object"
+  },
+  "NextIn": {
+   "additionalProperties": false,
+   "properties": {
+    "leagues": {
+     "items": {
+      "pattern": "^\\d{1,12}$",
+      "type": "string"
+     },
+     "maxItems": 20,
+     "title": "Leagues",
+     "type": "array"
+    }
+   },
+   "required": [
+    "leagues"
+   ],
+   "title": "NextIn",
+   "type": "object"
+  },
+  "NextOrderOut": {
+   "additionalProperties": false,
+   "properties": {
+    "id": {
+     "title": "Id",
+     "type": "string"
+    },
+    "leagueId": {
+     "title": "Leagueid",
+     "type": "string"
+    },
+    "taker": {
+     "pattern": "^[A-Za-z0-9_-]{32}$",
+     "title": "Taker",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "leagueId",
+    "taker"
+   ],
+   "title": "NextOrderOut",
+   "type": "object"
+  },
+  "NextOut": {
+   "additionalProperties": false,
+   "properties": {
+    "again": {
+     "title": "Again",
+     "type": "integer"
+    },
+    "order": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/NextOrderOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    }
+   },
+   "required": [
+    "again"
+   ],
+   "title": "NextOut",
    "type": "object"
   },
   "NoticeOut": {
@@ -771,7 +1054,10 @@
         "refused",
         "late",
         "off",
-        "no_leave"
+        "no_leave",
+        "no_computer",
+        "replaced",
+        "cancelled"
        ],
        "type": "string"
       },
@@ -785,6 +1071,17 @@
      "title": "Season",
      "type": "integer"
     },
+    "secondsLeft": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Secondsleft"
+    },
     "state": {
      "enum": [
       "waiting",
@@ -795,6 +1092,11 @@
      ],
      "title": "State",
      "type": "string"
+    },
+    "taken": {
+     "default": false,
+     "title": "Taken",
+     "type": "boolean"
     },
     "teamId": {
      "title": "Teamid",
@@ -1047,7 +1349,10 @@
         "refused",
         "late",
         "off",
-        "no_leave"
+        "no_leave",
+        "no_computer",
+        "replaced",
+        "cancelled"
        ],
        "type": "string"
       },
@@ -1056,12 +1361,43 @@
       }
      ],
      "title": "Reason"
+    },
+    "taker": {
+     "anyOf": [
+      {
+       "pattern": "^[A-Za-z0-9_-]{32}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Taker"
     }
    },
    "required": [
     "outcome"
    ],
    "title": "ResultIn",
+   "type": "object"
+  },
+  "StartIn": {
+   "additionalProperties": false,
+   "properties": {
+    "taker": {
+     "anyOf": [
+      {
+       "pattern": "^[A-Za-z0-9_-]{32}$",
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Taker"
+    }
+   },
+   "title": "StartIn",
    "type": "object"
   },
   "StepIn": {

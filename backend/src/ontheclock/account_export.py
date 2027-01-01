@@ -297,6 +297,7 @@ def _lineup_orders(app: FastAPI, account_id: int, names: Names) -> Any:
     note = None if agreed is None else {"version": agreed[0], "at": when(agreed[1])}
     return {
         "agreedToTheNote": note,
+        "aComputerLastAskedForWorkAt": when(store.last_seen(key)),
         "changes": [
             {
                 "espnLeague": order.league_id,
@@ -307,6 +308,7 @@ def _lineup_orders(app: FastAPI, account_id: int, names: Names) -> Any:
                 "outcome": order.state,
                 "reason": order.reason,
                 "undo": order.undo_of is not None,
+                "sentFromAPhone": order.until is not None,
                 "team": order.team_id,
                 "spotsBefore": {str(player): slot for player, slot in order.before.items()},
                 "moves": [m.model_dump(by_alias=True) for m in order.moves],
@@ -600,6 +602,8 @@ TABLES: Mapping[str, str] = {
     "prizes": "prizes",
     "lineup_orders": "lineup-orders",
     "lineup_agreements": "lineup-orders",
+    "phone_orders": "lineup-orders",
+    "lineup_computers": "lineup-orders",
     "previews": "season-previews",
     "monday_leagues": "monday-mocks",
     "monday_weeks": "monday-mocks",

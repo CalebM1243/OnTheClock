@@ -240,8 +240,11 @@ export function LineupHandOff(
   const more = lineup.changes.some((c) => c.start !== null && !listed.has(c.start.playerId));
   const moved = seating(lineup) !== opening.before;
   const [offered, setOffered] = useState(false);
-  // Off for this account, or no extension here (never on a phone): the sheet as it was.
-  const may = useKnownProbe()?.espnLineup === true && go.platform === "espn" && canAskExtension();
+  // Off for this account, or no extension here and no ordering it from a phone: the sheet as
+  // it was.
+  const probe = useKnownProbe();
+  const phone = probe?.espnPhone === true;
+  const may = probe?.espnLineup === true && go.platform === "espn" && (phone || canAskExtension());
   const set = may
     ? {
         offered,
@@ -250,6 +253,7 @@ export function LineupHandOff(
             server={props.server}
             leagueId={go.leagueId}
             todo={props.todo}
+            phone={phone}
             onOffer={setOffered}
             check={props.check}
           />

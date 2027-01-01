@@ -26,11 +26,16 @@ export const HELLO_MS = 3000;
 export const SET_MS = 90_000;
 
 const NOTICE = "/api/v1/espn/lineup-notice";
-const ordersPath = (leagueId: string): string =>
+export const ordersPath = (leagueId: string): string =>
   `/api/v1/espn/leagues/${encodeURIComponent(leagueId)}/lineup/orders`;
 
 /** The status and the JSON; status 0 for no answer. Never throws. */
-async function call(server: Server, path: string, method: "GET" | "PUT" | "POST", body?: object) {
+export async function call(
+  server: Server,
+  path: string,
+  method: "GET" | "PUT" | "POST",
+  body?: object,
+) {
   const got = await ask(
     server.fetch,
     server.serverUrl,
@@ -70,7 +75,7 @@ export async function agree(server: Server, version: string): Promise<NoticeOut 
   return noticeOf(await call(server, NOTICE, "PUT", { version }));
 }
 
-function orderOf(body: unknown): OrderOut | null {
+export function orderOf(body: unknown): OrderOut | null {
   const whole =
     isRecord(body) &&
     typeof body.id === "string" &&
@@ -208,7 +213,21 @@ const REFUSED: Record<OrderReason, string> = {
   late: "This change is too old or was already used. Check your lineup, then try again.",
   off: `Setting your lineup from here is switched off for now. ${NOTHING} Set it on ESPN.`,
   no_leave: `Handcuff didn't answer. ${NOTHING} Try again.`,
+  no_computer: `Your computer didn't pick this up in time. ${NOTHING} Set it on ESPN.`,
+  replaced: "A newer change took this one's place.",
+  cancelled: `You took it back. ${NOTHING}`,
 };
+
+/** The same, where the person's computer made the change and they hold a phone. */
+const ON_COMPUTER: Partial<Record<OrderReason, string>> = {
+  not_yours: `Open this league on ESPN once on your computer, then try again. ${NOTHING}`,
+  signed_out: `Your computer is signed out of ESPN. ${NOTHING} Set it on ESPN.`,
+  no_answer: `ESPN didn't answer your computer. ${NOTHING} Try again.`,
+  late: `Your computer didn't finish in time. ${NOTHING} Set it on ESPN.`,
+};
+
+export const phoneWords = (reply: Exclude<SetReply, { state: "done" }>): string =>
+  (reply.state === "refused" ? ON_COMPUTER[reply.reason] : undefined) ?? endWords(reply);
 
 /** The extension was refused though all is on and agreed to for the person on this page. */
 export const OTHER_ACCOUNT = `Sign in to the Handcuff extension with the same account as here. ${NOTHING}`;

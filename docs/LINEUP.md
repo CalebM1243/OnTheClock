@@ -138,6 +138,37 @@ Before the switch is on for anyone:
 
 Then `owner` for a few weeks, and wider only while the count of refused changes stays low.
 
+## Ordering it from a phone (#2011, switched off)
+
+Needs `espn_lineup_phone` on as well as `espn_lineup_write`; each of them stops it, also for an
+order a computer has taken and not started. In a browser without the extension the same button
+then sends the order to the person's computer. Code: `api/phone_orders.py`, `lineup_orders.py`,
+`league/espn-way.ts`.
+
+1. Before the tap the page says whether a computer has asked for work in the last ten minutes.
+   If not, "Open ESPN" stays the main button.
+2. After the yes (`.../send`) the order waits at most 15 minutes, and never past two minutes
+   before the first kickoff of a player in it. The server's clock alone decides. One that ran
+   out is dead, whatever wakes up later. "Take it back" ends one that hasn't started.
+3. The extension asks for work (`/espn/lineup-orders/next`) every minute while a game starts
+   within three hours, somebody has the page open on a phone, or an order waits; every five
+   minutes otherwise. It names the leagues it can change. The first computer that asks gets the
+   order with a secret, and only that one can start and end it. If it hasn't started it after
+   90 seconds, another may take it, and the first no longer can.
+4. The change itself is steps 4 to 6 above, unchanged.
+5. A newer order for a league takes the place of a waiting one, never of one being made. A
+   started one with no word after four minutes is "we can't tell".
+6. An order that fails, runs out or can't be told goes to the person's phones as an alert,
+   several at once in one message. One taken back or replaced doesn't.
+
+**Several leagues.** With two or more ESPN leagues that have a change, Your leagues has "Set 2
+ESPN lineups": every move by league, one yes, one order a league, a result for each
+(`league/EspnSetAll.tsx`). A league with a move marked done by hand is left to its own page, and
+so is the first time (the note, and allowing it in the extension).
+
+Chrome must be running on the computer. It opens to people together with #2010 or after it,
+never before.
+
 ## A spot nobody on the bench can fill (issue #943)
 
 "No one on your bench fits" now continues with the free player the Waivers tab
