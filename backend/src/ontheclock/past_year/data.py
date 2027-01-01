@@ -31,12 +31,12 @@ from ontheclock.ffc.snapshot import BASE_URL, CALL_GAP_SECONDS, Fetch, http_fetc
 from ontheclock.news.gdelt import SUFFIXES, words
 from ontheclock.nflverse.cache import Cache, NflverseError
 from ontheclock.seasons_past.build import club_then, standard_points, stats_of
+from ontheclock.seasons_past.last import LAST_SEASON
 
 log = logging.getLogger(__name__)
 
 FIRST: Final = 2015
-LAST: Final = 2025
-"""2026 joins once January's test of that season has run (#247)."""
+LAST: Final = LAST_SEASON
 FOLDER: Final = "past_year"
 VERSION: Final = 1
 """Part of the file's name: a changed layout is read anew."""

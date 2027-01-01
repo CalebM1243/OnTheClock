@@ -1,4 +1,4 @@
-"""Draft a past year (#3108): the board of a year from 2015 to 2025, the season once it is
+"""Draft a past year (#3108): the board of a finished year since 2015, the season once it is
 drafted, and what the account has drafted before.
 
 * ``GET /api/v1/past-year``: who can be drafted and the order the room wants them in. No
@@ -78,6 +78,8 @@ class PastYearDraft(DomainModel):
 
     seed: str = Field(pattern=SEED)
     year: int | None = Field(default=None, ge=FIRST, le=LAST)
+    through: int | None = Field(default=None, ge=FIRST, le=2100)
+    """For a surprise: the last year there was when the draft began."""
     scoring: Scoring = "ppr"
     teams: int = Field(ge=min(play.SIZES), le=max(play.SIZES))
     seat: int = Field(ge=1, le=max(play.SIZES))
@@ -220,14 +222,16 @@ def get_past_years_of(app: FastAPI) -> PastYears:
 # -------------------------------------------------------------------------------- answers
 
 
-async def _asked(request: Request, year: int | None, scoring: str, seed: str) -> Year:
+async def _asked(
+    request: Request, year: int | None, scoring: str, seed: str, through: int | None
+) -> Year:
     if year is not None and year < NO_HALF_BEFORE and scoring == "half":
         raise HTTPException(status_code=422, detail=NO_HALF)
     held_ = get_past_years_of(request.app)
     if year is not None:
         return await held_.year(year)
     try:
-        return await held_.year(play.surprise(seed, scoring))
+        return await held_.year(play.surprise(seed, scoring, through))
     except HTTPException:
         raise _closed("That year") from None  # the words must not give it away
 
@@ -246,12 +250,13 @@ async def board(
     teams: Annotated[int, Query(ge=min(play.SIZES), le=max(play.SIZES))] = 12,
     seat: Annotated[int, Query(ge=0, le=max(play.SIZES))] = 0,
     seed: Annotated[str | None, Query(pattern=SEED)] = None,
+    through: Annotated[int | None, Query(ge=FIRST, le=2100)] = None,
 ) -> PastYearBoard:
     """The board of ``year`` (none: a surprise) for ``seat`` (0: drawn). The same ``seed``
     gives the same draft again."""
     _size(teams, seat)
     seed = seed or secrets.token_hex(8)
-    found = await _asked(request, year, scoring, seed)
+    found = await _asked(request, year, scoring, seed, through)
     setup = play.Setup(seed, found.year, scoring, teams, seat or play.random_seat(seed, teams))
     listed, room = await turns_of(request.app).run(_caller_key(request), _lists, found, setup)
     return PastYearBoard(
@@ -289,7 +294,7 @@ def _lists(year: Year, setup: play.Setup) -> tuple[list[PastYearPlayer], list[in
 async def season(request: Request, body: PastYearDraft) -> PastYearSeason:
     """How the drafted team did, week by week. Kept for the account."""
     _size(body.teams, body.seat)
-    found = await _asked(request, body.year, body.scoring, body.seed)
+    found = await _asked(request, body.year, body.scoring, body.seed, body.through)
     setup = play.Setup(body.seed, found.year, body.scoring, body.teams, body.seat)
     key = _caller_key(request)
     try:

@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { PastYearBoard, PastYearPick, PastYearSeason } from "../src/core/api.gen";
-import { choose, firstChoices, GOING_KEY, loadGoing } from "../src/past-year/choices";
+import { choose, firstChoices, GOING_KEY, LAST, loadGoing } from "../src/past-year/choices";
 import { spotsOf } from "../src/past-year/Draft";
 import { PastYearApp } from "../src/past-year/PastYearApp";
 import { beforeLine, endLine, record } from "../src/past-year/words";
@@ -320,6 +320,26 @@ describe("the season", () => {
     expect(screen.getByRole("button", { name: "Start the draft" })).toBeTruthy();
   });
 
+  it("says up to which year a surprise was drawn, the same after a new season", async () => {
+    const { calls, fetch } = server({ ...BOARD, year: null });
+    const first = open(fetch);
+    press("Start the draft");
+    await heading(/^Your pick/);
+    expect(calls.at(-1)!.url).toContain(`through=${LAST}`);
+    await waitFor(() => expect(sessionStorage.getItem(GOING_KEY)).not.toBeNull());
+    const kept = JSON.parse(sessionStorage.getItem(GOING_KEY)!) as Record<string, unknown>;
+    first.unmount();
+    sessionStorage.setItem(GOING_KEY, JSON.stringify({ ...kept, through: 2020 }));
+    open(fetch);
+    await heading(/^Your pick/);
+    expect(calls.at(-1)!.url).toContain("through=2020");
+    await draftAll();
+    press("Play the season");
+    await heading("Week 1");
+    const sent = calls.find((c) => c.url.endsWith("/season"))!.body;
+    expect(sent).toMatchObject({ year: null, through: 2020 });
+  });
+
   it("starts over on what it can't read", () => {
     const kept = (text: string) => loadGoing(memory({ [GOING_KEY]: text }));
     const good = {
@@ -328,7 +348,8 @@ describe("the season", () => {
       picks: [1],
       weeks: null,
     };
-    expect(kept(JSON.stringify(good))).toEqual(good);
+    // Kept before a draft said its last year: the one there was then.
+    expect(kept(JSON.stringify(good))).toEqual({ ...good, through: 2025 });
     for (const bad of ["{", "null", "{}", JSON.stringify({ ...good, seed: "<b>" })]) {
       expect(kept(bad)).toBeNull();
     }
