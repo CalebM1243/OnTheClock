@@ -903,17 +903,30 @@ def _nudge(github: GitHub, issue: dict[str, Any], now: datetime) -> bool:
     return True
 
 
-def remind(github: GitHub, reminders: list[dict[str, str]], now: datetime) -> str:
+def occurrence(reminder: dict[str, Any], today: date) -> tuple[str, date]:
+    """The marker id and day of the reminder's time that counts on ``today``. One marked
+    ``yearly`` comes back on the same date each year after its first, as its own issue."""
+    first = date.fromisoformat(reminder["day"])
+    day = first
+    if reminder.get("yearly") and today > first:
+        day = first.replace(year=today.year)
+        if day > today:
+            day = first.replace(year=today.year - 1)
+    return (reminder["id"] if day == first else f"{reminder['id']}-{day.year}"), day
+
+
+def remind(github: GitHub, reminders: list[dict[str, Any]], now: datetime) -> str:
     """Open an issue for each reminder that is due and has none yet."""
     issues = all_reminders(github)
     opened = nudged = 0
     for reminder in reminders:
-        mark = REMINDER_MARKER.format(reminder["id"])
+        name, day = occurrence(reminder, now.date())
+        mark = REMINDER_MARKER.format(name)
         old = next((i for i in issues if mark in (i.get("body") or "")), None)
         if old is not None:
             nudged += _nudge(github, old, now)
             continue
-        late = (now.date() - date.fromisoformat(reminder["day"])).days
+        late = (now.date() - day).days
         if not 0 <= late <= LATE_DAYS:
             continue
         ensure_label(github, REMINDER)
