@@ -156,3 +156,11 @@ def test_a_league_without_the_median_gets_the_answer_it_got_before() -> None:
     assert LuckOut.of(on).model_dump(by_alias=True)["medianGame"] is True
     plain = WhatIfOut(teams=[], trades=[], games=[], cells=[], regular_weeks=14, playoff_teams=None)
     assert "median" not in plain.model_dump()
+
+
+def test_a_league_with_playoffs_switched_off_has_no_playoff_places() -> None:
+    # Sleeper keeps playoff_teams when a commissioner sets the start week to 0.
+    off = _season({"playoff_week_start": 0, "playoff_teams": 8})
+    assert sleeper_schedule(off).playoff_teams is None
+    on = _season({"playoff_week_start": 15, "playoff_teams": 4})
+    assert sleeper_schedule(on).playoff_teams == 4

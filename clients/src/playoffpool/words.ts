@@ -22,6 +22,7 @@ export function playerLine(player: PoolPlayerOut): string {
 
 export function clubLine(club: PoolClubOut): string {
   if (club.out) return "out";
+  if (club.champion === 1 && club.gamesLeft === 0) return "won it";
   return `final ${percent(club.superBowl)} · wins it ${percent(club.champion)}`;
 }
 

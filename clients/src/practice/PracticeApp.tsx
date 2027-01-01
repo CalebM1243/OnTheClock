@@ -39,6 +39,8 @@ import {
   RestartOffer,
   saveHandCopy,
   type HandCopy,
+  again,
+  kept,
 } from "./hand-copy";
 import { PastDrafts } from "./Past";
 import { PastYearRow } from "./next";
@@ -52,7 +54,7 @@ import { cleanSetup, saveSetup, type LeagueSetup } from "../site/league-setup";
 import { loadSetupWithLeague, sleeperUserOf } from "../site/league-link";
 import { DraftsOnly } from "../site/DraftsOnly";
 import { LeagueBar } from "../site/LeagueBar";
-import { SetupForm, StartProblem } from "./Setup";
+import { SetupForm, StartProblem, type SetupFormProps } from "./Setup";
 import type { SpotOffer } from "./Spot";
 import { SpotBoard } from "./SpotBoard";
 
@@ -221,7 +223,7 @@ function useRestart(
   };
   const startAgain = (copy: HandCopy): void => {
     setRestartProblem(null);
-    void startPractice(api, { ...copy.settings, picks: copy.entered }).then((answer) => {
+    void startPractice(api, again(copy)).then((answer) => {
       if (!answer.ok) {
         setRestartProblem(answer.message);
         return;
@@ -437,7 +439,7 @@ function BeforeDraft(a: {
   const { props, api, keyForm, show, lost, carry } = a;
   const { trouble, retry } = a.resume;
   const { restartProblem, startAgain, dropHand } = a.restart;
-  const kept = lost ?? leftOver(props.storage);
+  const copy = lost ?? leftOver(props.storage);
   return (
     <SetupScreen
       api={api}
@@ -447,7 +449,7 @@ function BeforeDraft(a: {
       token={api.token}
       keyForm={keyForm}
       onStarted={show}
-      keptPicks={kept?.entered.length ?? 0}
+      held={{ keptPicks: copy === null ? 0 : kept(copy), keptSales: copy?.sales !== undefined }}
     >
       <FromTry
         api={api}
@@ -461,9 +463,9 @@ function BeforeDraft(a: {
         <ResumeTrouble message={carry.problem} onRetry={carry.retry} />
       )}
       {trouble === null ? null : <ResumeTrouble message={trouble} onRetry={retry} />}
-      {kept === null || trouble !== null ? null : (
+      {copy === null || trouble !== null ? null : (
         <RestartOffer
-          copy={kept}
+          copy={copy}
           problem={restartProblem}
           onRestart={startAgain}
           onDrop={() => dropHand()}
@@ -515,7 +517,7 @@ function EndedDraft(props: {
       token={api.token}
       keyForm={props.keyForm}
       onStarted={onStarted}
-      keptPicks={0}
+      held={{ keptPicks: 0 }}
       hideForm
     >
       <section class="otp-restart otp-ended" role="status" aria-label="Practice draft ended">
@@ -552,8 +554,8 @@ function EndedDraft(props: {
 
 /** A by-hand draft this browser has picks of that isn't finished (and isn't open now). */
 function leftOver(storage: TextStore): HandCopy | null {
-  const kept = loadHandCopy(storage);
-  return kept !== null && kept.complete !== true && kept.entered.length > 0 ? kept : null;
+  const copy = loadHandCopy(storage);
+  return copy !== null && copy.complete !== true && kept(copy) > 0 ? copy : null;
 }
 
 function ResumeTrouble(props: {
@@ -606,7 +608,8 @@ function SetupScreen(props: {
   readonly token: string;
   readonly keyForm: ComponentChildren;
   readonly onStarted: (draft: PracticeState, settings: PracticeSettings) => void;
-  readonly keptPicks: number;
+  /** What the browser kept of an unfinished by-hand draft. */
+  readonly held: Pick<SetupFormProps, "keptPicks" | "keptSales">;
   readonly hideForm?: boolean;
   readonly children: ComponentChildren;
 }): JSX.Element {
@@ -654,7 +657,7 @@ function SetupScreen(props: {
               espn={props.espn}
               user={sleeperUserOf(props.props.storage)}
               onStarted={props.onStarted}
-              keptPicks={props.keptPicks}
+              {...props.held}
               past={past}
               onSpot={setSpot}
             />

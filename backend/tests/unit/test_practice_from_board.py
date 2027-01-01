@@ -9,7 +9,7 @@ from typing import cast
 import pytest
 
 from ontheclock.domain.enums import DraftStatus, Platform
-from ontheclock.domain.models import DraftPick, Keeper, PlayerRef, TradedPick
+from ontheclock.domain.models import DraftPick, PlayerRef, TradedPick
 from ontheclock.practice.drafts import (
     HandDraft,
     PracticeDraft,
@@ -45,13 +45,15 @@ async def live_board(held: PracticeDrafts, picks: int = 9) -> PracticeDraft:
 async def carried(
     held: PracticeDrafts, live: PracticeDraft, picks: list[DraftPick] | None = None
 ) -> HandDraft:
-    return await held.from_board(
+    copy = await held.from_board(
         live.context,
         live.engine.picks if picks is None else picks,
         live.me.platform_id,
         owner=None,
         client="c",
     )
+    assert isinstance(copy, HandDraft)
+    return copy
 
 
 async def test_the_copy_has_the_same_picks_teams_order_and_clock() -> None:
@@ -126,10 +128,6 @@ async def test_what_cant_be_entered_by_hand_is_refused_and_leaves_nothing() -> N
     )
     with pytest.raises(PracticeError, match="only snake"):
         await held.from_board(auction, [], live.me.platform_id, owner=None, client="c")
-    kept = Keeper(manager_id=live.me.platform_id, player_platform_id="p001")
-    keepers = live.context.model_copy(update={"keepers": (kept,)})
-    with pytest.raises(PracticeError, match="keepers"):
-        await held.from_board(keepers, [], live.me.platform_id, owner=None, client="c")
     with pytest.raises(PracticeError, match="not in this draft"):
         await held.from_board(live.context, [], "nobody", owner=None, client="c")
     gap = [p for p in live.engine.picks if p.pick_no != 2]
@@ -198,14 +196,6 @@ async def test_the_first_advice_on_the_copy_equals_the_followed_drafts(
     finally:
         await advice.close()
         await odds.close()
-
-
-async def test_a_keeper_pick_on_the_board_is_refused_even_if_the_league_lists_none() -> None:
-    held = drafts()
-    live = await live_board(held, picks=3)
-    picks = [*live.engine.picks[:2], live.engine.picks[2].model_copy(update={"is_keeper": True})]
-    with pytest.raises(PracticeError, match="keepers"):
-        await carried(held, live, picks)
 
 
 async def test_a_board_past_the_limit_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:

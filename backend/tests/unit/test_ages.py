@@ -101,7 +101,7 @@ def test_the_routes_answer_with_an_account_only() -> None:
         assert client.get(path).status_code == 401
     body = client.get("/api/v1/ages?scoring=ppr", headers=key).json()
     assert [p["position"] for p in body["positions"]] == ["QB", "RB", "WR", "TE"]
-    assert (body["first"], body["last"], body["withoutBirthDate"]) == (1999, 2025, 0)
+    assert (body["first"], body["last"], body["withoutBirthDate"]) == (1999, build.LAST, 0)
     rows = client.get("/api/v1/ages/seasons?position=RB&age=33&scoring=ppr", headers=key).json()
     assert rows["rows"][0]["age"] == 33
     assert client.get("/api/v1/ages/yours?players=a;b", headers=key).status_code == 422

@@ -477,6 +477,7 @@ def test_a_locked_trade_offers_file_renames_nothing_and_starts_with_offers_off(
     assert (folder / OFFERS_FILE).exists()
 
 
+@pytest.mark.rule
 def test_every_side_file_that_holds_an_account_number_is_searched_for_numbers() -> None:
     """The next store that keeps rows per account must be added to ``damaged._QUERIES``,
     table by table, or a new account could be given an old account's number."""
@@ -505,6 +506,7 @@ def test_every_side_file_that_holds_an_account_number_is_searched_for_numbers() 
         "advice_record.sqlite3",
         "chance_lines.sqlite3",
         "prizes.sqlite3",
+        "lineup_orders.sqlite3",
         "season_previews.sqlite3",
         "monday_mocks.sqlite3",
         "past_years.sqlite3",

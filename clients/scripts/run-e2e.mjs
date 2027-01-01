@@ -33,7 +33,14 @@ export const OWN_PARTS = {
     keys: ["focus-sweep-2.e2e.mjs"],
     // The League pages in halves, each with half of the row taps, which are 38 s alone and took
     // over 120 in "rest" (12-29).
-    league: ["league-pages.e2e.mjs", "row-taps.e2e.mjs"],
+    league: [
+        "league-pages.e2e.mjs",
+        "row-taps.e2e.mjs",
+        // The pages screens.mjs leaves out, looked at and pressed; about 105 s on four cores.
+        // It came from "boards" on 1-1, where live-board then took 161 to 181 of its 180 s (it
+        // takes about 110 without it). This part had two files and 136 s.
+        "more-screens.e2e.mjs",
+    ],
     league2: [
         "league-pages-2.e2e.mjs",
         "league-behaviour.e2e.mjs",
@@ -159,6 +166,8 @@ const LONGER_LIMITS_MS = {
     "a11y-light.e2e.mjs": 8 * 60 * 1000,
     "league-pages.e2e.mjs": 8 * 60 * 1000,
     "focus-sweep.e2e.mjs": 7.5 * 60 * 1000,
+    // Stops itself at 7 minutes.
+    "more-screens.e2e.mjs": 7.5 * 60 * 1000,
     "focus-sweep-2.e2e.mjs": 7.5 * 60 * 1000,
     "league-pages-2.e2e.mjs": 8 * 60 * 1000,
     // These two stop themselves at 5 and 4 minutes.

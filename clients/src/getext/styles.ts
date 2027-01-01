@@ -7,6 +7,7 @@ export const GETEXT_CSS = `
 @media ${WIDE_FROM} { .ots-frame > :not(.ots-header, .ot-sitefoot) { max-width: none; } }
 .ots-card p, .ote-get p, .ote-steps { color: var(--ot-text-2); overflow-wrap: anywhere; } .ote-get p { margin: 0 0 var(--ot-space-4); max-width: 56ch; }
 .ote-top { display: grid; gap: var(--ot-space-5); margin: 0 0 var(--ot-space-5); }
+.ote-top > * { min-width: 0; } .ote-phone .ot-btn { white-space: normal; max-width: 100%; }
 .ote-get .ots-title { margin: 0 0 var(--ot-space-3); }
 .ote-download { display: inline-flex; align-items: center; min-height: 48px; text-decoration: none; }
 .ote-get #ote-version { margin: 0; overflow-wrap: anywhere; font-size: var(--ot-text-xs); }
@@ -19,6 +20,7 @@ export const GETEXT_CSS = `
 .ote-art { align-self: center; display: grid; grid-template-columns: minmax(0, 1fr) 34%; gap: 10px; padding: 0 12px 12px; border-radius: var(--ot-radius-lg); background: var(--ot-inset); box-shadow: 0 0 0 1px var(--ot-line); font-style: normal; }
 .ote-art i, .ote-art em, .ote-art u { font-style: normal; text-decoration: none; }
 .ote-art-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; height: 34px; } .ote-art-bar i { width: 9px; height: 9px; border-radius: 50%; background: var(--ot-line-strong); } .ote-art-bar b { flex: 1; height: 16px; margin-left: 8px; border-radius: var(--ot-radius-pill); background: var(--ot-surface); }
+@media (forced-colors: active) { .ote-art-bar i, .ote-art-bar b { border: 1px solid CanvasText; } }
 .ote-art-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .ote-art-board i { display: grid; place-items: center; min-height: 44px; border-radius: var(--ot-radius-sm); background: color-mix(in srgb, var(--pos) 20%, var(--ot-pos-ground)); color: var(--pos); font: 700 var(--ot-text-base)/1 var(--ot-font-head); } .ote-art-board [data-pos=""] { background: var(--ot-surface); }
 .ote-art-panel { display: flex; flex-direction: column; gap: 9px; padding: 12px 10px; border-radius: var(--ot-radius-md); background: var(--ot-surface); box-shadow: 0 0 0 2px var(--ot-accent-mark); }
 .ote-art-panel strong { font: 700 var(--ot-text-base)/1 var(--ot-font-head); color: var(--ot-text); } .ote-art-panel em { height: 34px; border-radius: var(--ot-radius-sm); background: var(--ot-accent); } .ote-art-panel u { height: 8px; border-radius: 2px; background: var(--ot-line-strong); }

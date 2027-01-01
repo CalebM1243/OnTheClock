@@ -34,7 +34,7 @@ import { wishTab } from "../league/free-groups";
 import { nextWeeks } from "../league/weeks";
 import { playerHash } from "../player/address";
 import { loadPlayer } from "../player/load";
-import { against, nowWords, ownerWords, when } from "../player/now-words";
+import { against, hurtPart, nowWords, ownerWords, when } from "../player/now-words";
 import { loadNews } from "../today/load";
 import { dayTitle, nothingSince } from "../today/words";
 import {
@@ -96,9 +96,8 @@ function healthWords(name: string, view: PlayerView): string {
   const status = view.ahead?.player.injury ?? null;
   if (status === null || status === "") return `No injury listed for ${name}.`;
   const tag = injuryView(status)?.tag ?? status;
-  const part =
-    view.bodyPart === null || view.bodyPart === "" ? "" : `, ${view.bodyPart.toLowerCase()}`;
-  return `${name}: ${tag}${part}.`;
+  const hurt = hurtPart(view.bodyPart, tag);
+  return `${name}: ${tag}${hurt === null ? "" : `, ${hurt.toLowerCase()}`}.`;
 }
 
 /** This week's tile of his view, or, with no week ahead of him, why, or his season. */

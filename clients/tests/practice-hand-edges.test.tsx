@@ -45,7 +45,7 @@ function state(picksMade = 0, extra: Partial<PracticeState> = {}): PracticeState
     notes: [],
     auction: null,
     byHand: true,
-    entered: [],
+    entered: Array.from({ length: picksMade }, (_, i) => `${i + 1}`),
     canUndo: picksMade > 0,
     ...extra,
   };
@@ -445,5 +445,19 @@ describe("the offer to start again from the kept picks", () => {
     expect(onDrop).not.toHaveBeenCalled();
     press("Yes, drop them");
     expect(onDrop).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a keeper league entered by hand", () => {
+  it("sends the clock's pick, which is past the kept players on the board", async () => {
+    const start = state(1);
+    const { sent } = open(
+      (s) => (s.method === "POST" ? { status: 409, body: { detail: "moved on" } } : undefined),
+      { ...start, picksMade: 3, clock: { ...start.clock!, pickNo: 2 } },
+    );
+    await settle();
+    press("Someone not on this list");
+    await settle();
+    expect(sent.find((s) => s.path === "pick")?.body).toMatchObject({ pickNo: 2 });
   });
 });

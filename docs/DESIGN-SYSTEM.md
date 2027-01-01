@@ -183,7 +183,8 @@ for adding players could not be confirmed from a public source, so both links us
 ## Before you ship a screen
 
 These are faults that a look at a page standing still does not find. The browser checks in
-`clients/tests/e2e/` fail on most of them; add the new page to `screens.mjs` so they open it.
+`clients/tests/e2e/` fail on most of them. Add the new page to `screens.mjs`, or to
+`more-answers.mjs` with made-up answers (`more-screens.e2e.mjs` walks those), so they open it.
 
 - **Keep the keyboard's place.** A button that goes away once it has worked sends focus to what
   replaced it (`site/AgainButton.tsx` has the pieces). Never leave it on the page's body.

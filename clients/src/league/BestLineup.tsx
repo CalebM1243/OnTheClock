@@ -51,18 +51,13 @@ const across = (points: number, most: number): string =>
   `${(Math.min(1, Math.max(0, points / most)) * 100).toFixed(1)}%`;
 
 /** The likely scores as a bar on one scale for the whole lineup, with a mark at the points
- * counted. One quiet color for all: red, green and amber mean something in this app.
+ * counted, in the column a wide card has for it. A phone says the same in figures only. One quiet color for all: red, green and amber mean something in this app.
  * The figures stand under his points (`Points`), so it is hidden from screen readers. */
-function Bar(props: {
-  readonly player: LineupPlayerOut;
-  readonly most: number;
-  /** Where it stands: a column of its own in a wide card, a line under his name in a narrow one. */
-  readonly at: "column" | "line";
-}): JSX.Element {
-  const { player, most, at } = props;
+function Bar(props: { readonly player: LineupPlayerOut; readonly most: number }): JSX.Element {
+  const { player, most } = props;
   return (
     <span
-      class={at === "column" ? "otl-range-bar" : "otl-range-bar otl-range-line"}
+      class="otl-range-bar"
       aria-hidden="true"
       style={{
         "--a": across(player.low, most),
@@ -104,9 +99,10 @@ function Scale({ most }: { readonly most: number }): JSX.Element {
   );
 }
 
-/** His likely scores are worth a bar: we rate him, and his game is still to come. */
+/** His likely scores are worth showing: we rate him, his game is still to come, and he may
+ * score (a player ruled out would only get "0–0" and a mark at zero). */
 const isAhead = (player: LineupPlayerOut): boolean =>
-  player.unrated !== true && seatStage(player) === "before";
+  player.unrated !== true && seatStage(player) === "before" && (player.high > 0 || player.low < 0);
 
 /** His game is on or over and we rate him: his points so far are worth a bar. */
 const hasBegun = (player: LineupPlayerOut): boolean =>
@@ -118,7 +114,7 @@ function RangeCell({ seat, most }: { readonly seat: Seat; readonly most: number 
   if (player !== null && isAhead(player))
     return (
       <td class="num otl-range">
-        <Bar player={player} most={most} at="column" />
+        <Bar player={player} most={most} />
         <span class="ot-sr">{range(player)}</span>
       </td>
     );
@@ -201,8 +197,6 @@ function SeatWho(props: {
   readonly seat: LineupOut["best"][number];
   /** False while the scores are an older read. */
   readonly current: boolean;
-  /** The lineup's highest likely score. */
-  readonly most: number;
   /** Why he is to come out, where the answer says so and nobody fills his spot. */
   readonly out: string | undefined;
   /** A bench player with no game this week. */
@@ -242,7 +236,6 @@ function SeatWho(props: {
             : [<ClockWords clock={clock} />]
         }
       />
-      {isAhead(player) && !props.bye && <Bar player={player} most={props.most} at="line" />}
     </span>
   );
 }
@@ -273,7 +266,7 @@ function Points(props: {
       {stage === "before" && told !== null && (
         <span class="otl-seat-under otl-benched"> {told}</span>
       )}
-      {stage === "before" && told === null && !bye && (
+      {stage === "before" && told === null && !bye && isAhead(player) && (
         <span class="otl-seat-under" aria-hidden="true">
           {range(player)}
         </span>
@@ -303,7 +296,7 @@ export function SeatRow(props: {
       <td>
         <span class="otl-seat ot-taps">
           <Slot seat={seat} /> {player !== null && <Tap player={player} />}
-          <SeatWho seat={seat} current={current} most={most} out={props.out} bye={bye} />
+          <SeatWho seat={seat} current={current} out={props.out} bye={bye} />
         </span>
       </td>
       {ranged && (bye ? <td class="num otl-range" /> : <RangeCell seat={seat} most={most} />)}

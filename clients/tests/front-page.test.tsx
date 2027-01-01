@@ -65,12 +65,27 @@ describe("who is a stranger", () => {
     for (const key of [
       "ontheclock.dashboard.v1",
       "ontheclock.league.v1",
-      "ontheclock.setup.v1",
+      "ontheclock.league.espn.v1",
+      "ontheclock.league.yahoo.v1",
       SIGNED_IN_HINT,
     ]) {
       const store = new Store();
       store.setItem(key, "{}");
       expect(isStranger(store, ""), key).toBe(false);
+    }
+  });
+
+  it("is still someone who only tried things without an account", () => {
+    for (const key of [
+      "ontheclock.league.sleeperUser",
+      "ontheclock.league.platform.v1",
+      "ontheclock.host.v1",
+      "ontheclock.setup.v1",
+      "ontheclock.keepers.sleeperUser.v1",
+    ]) {
+      const store = new Store();
+      store.setItem(key, "x");
+      expect(isStranger(store, ""), key).toBe(true);
     }
   });
 

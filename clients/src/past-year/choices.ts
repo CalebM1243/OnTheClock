@@ -1,9 +1,13 @@
 /** What a draft of a past year is set up with, and the draft this tab was in the middle of. */
 import { boardFormat, hasSavedLeague, loadSetup, type Scoring } from "../site/league-setup";
 import type { TextStore } from "../dashboard/remembered";
+import held from "../../../backend/src/ontheclock/seasons_past/last_season.json";
 
 export const FIRST = 2015;
-export const LAST = 2025;
+/** The one number the server reads too. */
+export const LAST: number = held.lastSeason;
+/** The last year there was for a draft kept before it said which. */
+const FIRST_THROUGH = 2025;
 /** Fantasy Football Calculator has no half-point list before. */
 export const HALF_FROM = 2018;
 export const SIZES = [8, 10, 12] as const;
@@ -46,6 +50,8 @@ export function choose(was: Choices, next: Partial<Choices>): Choices {
 export interface Going {
   readonly choices: Choices;
   readonly seed: string;
+  /** The last year there was when it began: a surprise is drawn from up to there. */
+  readonly through: number;
   readonly picks: readonly number[];
   /** How many weeks have been seen; `null`: still drafting. */
   readonly weeks: number | null;
@@ -81,9 +87,10 @@ export function loadGoing(tab: Tab | null): Going | null {
     const choices = choicesIn(kept?.choices);
     if (kept === null || choices === null) return null;
     const { seed, picks, weeks } = kept;
+    const through = whole(kept.through, FIRST, LAST) ? kept.through : FIRST_THROUGH;
     if (typeof seed !== "string" || !/^[a-z0-9]{8,32}$/.test(seed)) return null;
     if (!Array.isArray(picks) || !picks.every((p) => whole(p, 0, 400))) return null;
-    return { choices, seed, picks, weeks: whole(weeks, 0, 17) ? weeks : null };
+    return { choices, seed, through, picks, weeks: whole(weeks, 0, 17) ? weeks : null };
   } catch {
     return null;
   }

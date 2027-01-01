@@ -407,6 +407,46 @@ describe("the player view", () => {
   });
 });
 
+describe("a player view with nothing to show", () => {
+  it("draws no chart of dashes, and says a season without him is over without a way that isn't here", async () => {
+    const none: PlayerView = {
+      ...VIEW,
+      status: null,
+      owner: null,
+      ahead: null,
+      matchup: null,
+      season: null,
+      games: [{ week: 1, points: null, bye: false }],
+      restPoints: null,
+      restWeeks: 0,
+      closed: "This league's season ended after week 17. The pages under More still work.",
+    };
+    const { sheet } = await open({ fetch: answers(none) });
+    await within(sheet).findByText("This season is over, and we have no games of his from it.");
+    expect(sheet.textContent).not.toContain("under More");
+    expect(within(sheet).queryByRole("group", { name: "Points each week" })).toBeNull();
+  });
+
+  it("says a defense with no week ahead of it is on its bye", async () => {
+    const off: PlayerView = { ...VIEW, ahead: null, matchup: null, restPoints: null, byeWeek: 10 };
+    const { sheet } = await open({ fetch: answers(off) });
+    await within(sheet).findByText("On your team");
+    expect(sheet.querySelector(".otv-tile")?.textContent).toContain("This weekBye");
+  });
+
+  it("says a suspension once", async () => {
+    const out: PlayerView = {
+      ...VIEW,
+      bodyPart: "Suspension",
+      ahead: { ...VIEW.ahead!, player: { ...VIEW.ahead!.player, injury: "Sus" } },
+    };
+    const { sheet } = await open({ fetch: answers(out) });
+    await within(sheet).findByText("On your team");
+    expect(sheet.textContent).toContain("Suspended");
+    expect(sheet.textContent).not.toContain("Suspension");
+  });
+});
+
 describe("the weeks", () => {
   it("come once each: played, then ahead", () => {
     expect(weeksOf(VIEW).map((w) => [w.week, w.points, w.ahead])).toEqual([

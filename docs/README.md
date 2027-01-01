@@ -22,6 +22,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 |---|---|
 | [DEPLOY.md](DEPLOY.md) | The Railway deploy, automatic deploys, new models without a deploy, accounts, Google sign-in |
 | [DRAFT_DAY.md](DRAFT_DAY.md) | One page for draft night: the day-before check, and running the server on the PC if Railway is down |
+| [NEW_PC.md](NEW_PC.md) | Moving to a new PC: what lives only on the old one, the order to copy it, and the check afterwards |
 | [MONITORING.md](MONITORING.md) | Alerts when the live server is in trouble, the status token, the 15-minute checks |
 | [CAPACITY.md](CAPACITY.md) | How many drafts one server handles, and what to do when more are needed |
 | [SECURITY.md](SECURITY.md) | What is kept where, removing someone, what must happen before anyone else gets access |
@@ -64,6 +65,7 @@ broken, or an `ontheclock` command in a doc doesn't match the real command line.
 | [ESPN_RANKINGS.md](ESPN_RANKINGS.md) | ESPN's own ranking as an ESPN room's list (predictions and auction prices) |
 | [KEEPERS.md](KEEPERS.md) | The keeper calculator (`/app/keepers/`) |
 | [PRACTICE.md](PRACTICE.md) | Practice drafts against computer leaguemates (`/app/practice/`) |
+| [PAST_SEASONS.md](PAST_SEASONS.md) | Turning the past-season pages over to a new season, once a year |
 | [REWIND.md](REWIND.md) | Replaying your past Sleeper drafts against the advice (`/app/rewind/`) |
 | [PREP_BOARD.md](PREP_BOARD.md) | The pre-draft prep board: value tiers, ADP sleepers and movers, notes shown as panel badges (`/app/board/`) |
 | [SCOUTING.md](SCOUTING.md) | The pre-draft scouting report: which leaguemate habits repeat (`/app/scouting/`) |

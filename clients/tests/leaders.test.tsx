@@ -141,6 +141,17 @@ describe("loadLeaders", () => {
     expect(got.kind === "ok" && got.note).toBe(SCORES_LATER);
   });
 
+  it("says a season that has ended as it is, not as a failed read", async () => {
+    const over = "This league's season ended after week 17.";
+    const { fetch } = server({
+      "/api/v1/espn/": () => json({ detail: over }, 409),
+      "/api/v1/week-leaders": () => json(WEEK),
+    });
+    const espn = asked({ source: { kind: "espn", id: "7" } });
+    const got = await loadLeaders(fetch, SERVER, "key", espn);
+    expect(got.kind === "ok" && got.note).toBe(over);
+  });
+
   it.each(["this league hasn't drafted yet", "waiver advice is for the regular season"])(
     "says only what is missing of a league not started (%s)",
     async (detail) => {

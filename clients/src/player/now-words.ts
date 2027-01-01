@@ -92,6 +92,13 @@ function playingWords(game: Game, now: Now, team: string | null): TileWords {
   };
 }
 
+/** The injured part, unless it only says the status again ("Suspended" and "Suspension"). */
+export function hurtPart(part: string | null, tag: string | undefined): string | null {
+  if (part === null || part === "") return null;
+  const start = (word: string): string => word.slice(0, 6).toLowerCase();
+  return tag !== undefined && start(part) === start(tag) ? null : part;
+}
+
 /** This week's tile: his points and his game, or, ruled out, that and why instead of a 0. */
 export function nowWords(
   view: PlayerView,
@@ -104,5 +111,6 @@ export function nowWords(
   const injury = injuryView(view.ahead?.player.injury);
   if (injury === null || injury.quiet || (now === null && week.points > 0))
     return { value: week.points.toFixed(1), under: gameWords(view) };
-  return { value: injury.tag, under: view.bodyPart === null ? [] : [view.bodyPart] };
+  const part = hurtPart(view.bodyPart, injury.tag);
+  return { value: injury.tag, under: part === null ? [] : [part] };
 }

@@ -139,7 +139,7 @@ def test_without_a_league_the_settings_asked_for_are_used() -> None:
         ppr = api.get("/api/v1/season-leaders", params={**asked, "scoring": "ppr"}).json()
         std = api.get("/api/v1/season-leaders", params={**asked, "scoring": "std"}).json()
         odd = api.get("/api/v1/season-leaders", params={"position": "DEF"})
-    assert (ppr["first"], ppr["last"], ppr["season"]) == (1999, 2025, 2006)
+    assert (ppr["first"], ppr["last"], ppr["season"]) == (1999, build.LAST, 2006)
     assert ppr["rows"][0]["points"] - std["rows"][0]["points"] == 56.0
     assert ppr["rows"][0]["line"]
     assert odd.status_code == 422

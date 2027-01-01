@@ -1,4 +1,6 @@
 /** Draft a past year (/app/past-year/). */
+import { PHONE } from "../site/phone";
+
 export const PAST_YEAR_CSS = `
 .otp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .otpy-note { color: var(--ot-muted); font-size: var(--ot-text-sm); margin: 0; }
@@ -13,6 +15,8 @@ export const PAST_YEAR_CSS = `
 .otpy-note a { display: inline-block; padding: 13px 0; margin: -13px 0; }
 .ots-frame .otpy-row h2 { margin: 0; font-size: var(--ot-text-sm); color: var(--ot-text-2); }
 .otpy-go { align-self: flex-start; }
+/* A phone shows the years, scoring and teams first: the button stays in reach over the bar. */
+@media ${PHONE} { html:has(.ot-bar) .ots-frame .otpy-setup .otpy-go { position: sticky; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); z-index: 3; align-self: stretch; } }
 .otpy-before > summary { font-weight: 650; }
 .otpy-before ul, .otpy-list, .otpy-team ul, .otpy-lineup ul, .otpy-others ul { list-style: none; margin: 0; padding: 0; }
 .otpy-before li { display: grid; grid-template-columns: 4rem 6rem 1fr; padding: var(--ot-space-1) 0; font-variant-numeric: tabular-nums; }
@@ -46,6 +50,8 @@ export const PAST_YEAR_CSS = `
 .otpy-score b { font: 700 var(--ot-text-title)/1 var(--ot-font-head); font-variant-numeric: tabular-nums; margin-left: var(--ot-space-1); }
 .otpy-result { padding: 2px var(--ot-space-3); border-radius: var(--ot-radius-pill); background: var(--ot-raised); font-size: var(--ot-text-sm); font-weight: 700; }
 .otpy-score[data-result="Won"] .otpy-result { background: var(--ot-text); color: var(--ot-bg); }
+/* At large text the five columns are wider than a phone: the card scrolls, not the page. */
+.otpy-table { min-width: 0; overflow-x: auto; }
 .ots-frame .otpy-table table { display: table; }
 .otpy-table th[scope="row"] { font-weight: 600; white-space: normal; }
 .otpy-table tr[data-mine] > * { background: var(--ot-accent-bg); color: var(--ot-accent-text); font-weight: 700; }

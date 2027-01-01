@@ -67,6 +67,7 @@ function Folds(props: { readonly record: DraftRecord; readonly source: PicSource
 function StillFree(props: { readonly record: DraftRecord }) {
   return (
     <LeftOver
+      heading="h3"
       rows={props.record.left ?? []}
       face={(player) => <PlayerPic player={player} source="sleeper" />}
       name={(player) => <TapName player={player} />}

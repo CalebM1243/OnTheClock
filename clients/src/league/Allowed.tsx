@@ -27,6 +27,7 @@ import {
   TOO_EARLY,
   UNREAD,
 } from "./allowed-words";
+import { useHold } from "../ui/hold";
 import { Loading } from "./Loading";
 import { usernameFor } from "./load";
 import { meta } from "./more-meta";
@@ -38,14 +39,18 @@ import { Stale } from "./Stale";
 import type { LeagueTab, TabProps } from "./types";
 import { useWeekLineup } from "./use-week-lineup";
 
-/** This week's starters; nobody while the lineup isn't here: the table stands without. */
-function useStarters(props: TabProps, leagueId: string): readonly LineupPlayerOut[] {
+/** This week's starters; nobody while the lineup isn't here: the table stands without.
+ * `settled`: it has come, or couldn't be read. */
+function useStarters(
+  props: TabProps,
+  leagueId: string,
+): { starters: readonly LineupPlayerOut[]; settled: boolean } {
   const { fetch, serverUrl, token, platform, storage, onKey } = props;
   const username = usernameFor(storage, leagueId);
   const asking = { fetch, serverUrl, token, platform, leagueId, username, onKey };
   const read = useWeekLineup(asking, props, true);
   const lineup = read.loaded?.kind === "ok" ? read.loaded.lineup : null;
-  return sidesOf(null, lineup).mine;
+  return { starters: sidesOf(null, lineup).mine, settled: read.loaded !== null };
 }
 
 /** From this width there is room for all the positions side by side. */
@@ -259,7 +264,7 @@ function Allowed(props: TabProps & { readonly leagueId: string }): JSX.Element {
   const { serverUrl, fetch, token, platform, leagueId } = props;
   const [loaded, setLoaded] = useState<LoadedAllowed | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const starters = useStarters(props, leagueId);
+  const { starters, settled } = useStarters(props, leagueId);
   useEffect(() => {
     let live = true;
     setLoaded(null);
@@ -271,7 +276,9 @@ function Allowed(props: TabProps & { readonly leagueId: string }): JSX.Element {
     };
   }, [fetch, serverUrl, token, platform, leagueId, attempt]);
   const again = (): void => setAttempt((n) => n + 1);
-  if (loaded === null) return <Loading shape="rows">Adding up the season…</Loading>;
+  // My starters stand above the table: drawn without them, it would then move a screen down.
+  const hold = useHold(loaded?.kind === "ok", settled);
+  if (loaded === null || hold) return <Loading shape="rows">Adding up the season…</Loading>;
   if (loaded.kind === "needs-key") return <NeedsKey wrongKey={loaded.wrongKey} />;
   if (loaded.kind === "stale") {
     return (

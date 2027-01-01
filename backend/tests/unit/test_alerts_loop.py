@@ -24,7 +24,7 @@ from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.lineups.league import EMPTY, LineupTeam, LineupWeek, Playoffs
 from ontheclock.sealing import DataKey
 from ontheclock.waivers.live import LivePlayer
-from ontheclock.waivers.matchup import Slate, next_slate
+from ontheclock.waivers.matchup import Slate, ended_slate, next_slate
 from ontheclock.waivers.replay import lineup_seats
 from tests.unit.push_forms import both_forms
 from tests.unit.test_alerts_webpush import AUTH, UA_PUBLIC
@@ -86,6 +86,8 @@ class World:
     def __init__(self, store: PushStore, kickoffs: Slate, start: datetime) -> None:
         self.now = start
         self.schedule: Slate | None = kickoffs
+        self.done: Slate | None = None
+        """The empty week after the season's last, once ``schedule`` is ``None``."""
         self.reads: dict[str, Read] = {}
         self.sent: list[dict[str, Any]] = []
         self.raw: list[bytes] = []
@@ -127,6 +129,9 @@ class World:
         class Lines:
             async def upcoming(self) -> Slate | None:
                 return world.schedule
+
+            async def ended(self) -> Slate | None:
+                return world.done
 
         class Sender:
             async def send(self, device: Subscription, payload: bytes, *, ttl: int) -> Delivery:
@@ -598,6 +603,11 @@ def test_the_week_with_the_next_game_is_read_from_the_schedule() -> None:
     assert set(found.kickoffs) == {"BUF", "MIA", "NYJ", "NE"}
     assert found.kickoffs["NE"] == SUNDAY
     assert next_slate(rows, at("2027-12-01", "09:00")) is None
+    # With nothing left to start, the week just played is behind an empty one, for a while.
+    assert ended_slate(rows, at("2027-10-01", "09:00")) is None  # a game is still to start
+    last = at("2027-10-07", "20:15")  # week 5's, the last in this file
+    assert ended_slate(rows, last + timedelta(days=1)) == Slate(2027, 6, {})
+    assert ended_slate(rows, last + timedelta(days=5)) is None
 
 
 def tags(world: World) -> list[str]:

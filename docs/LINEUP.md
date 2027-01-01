@@ -2,7 +2,9 @@
 
 The League page's **Lineup** tab (`/app/league/`): the chance your lineup beats this
 week's opponent, empty or injured starters, the changes to make, and a riskier or safer
-player when that really raises the chance. Read-only: it never changes a lineup.
+player when that really raises the chance. Handcuff
+changes your league only when you tap a button that says so (see
+"Setting an ESPN lineup from here").
 
 ## What it shows
 
@@ -83,7 +85,7 @@ a row taller.
 
 ## Making the changes on the league's site (#2003)
 
-The page never changes a lineup. In a Sleeper or ESPN league with a player to start, the
+The page changes nothing by itself. In a Sleeper or ESPN league with a player to start, the
 button under the changes is "Set it on Sleeper" (or ESPN). It lists the moves in an order
 that can be followed one by one (a swap that needs another starter to move first is split
 into both), with "Copy the moves" and one button that opens the league. The Waivers tab does
@@ -94,6 +96,78 @@ seconds (never while hidden), and ticks what it sees. Those reads add `refresh=t
 reads rosters and matchups past our own kept copy and Sleeper's, and stays on for ten
 minutes after the list is opened so an older copy can't bring back old advice. An ESPN league
 changes only when the extension next reads it, so the list says so.
+
+## Setting an ESPN lineup from here (#2010, switched off)
+
+With the switch `espn_lineup_write` on for the account and the browser extension in the same
+browser, the list of moves of an ESPN league also has "Set my lineup on ESPN". Without
+either, and on a phone, the list is as above. Lineup spots only: it never adds, drops, claims
+or trades, and never touches injured reserve.
+
+1. The first time, the page shows the operator's note and "I agree". The note is a setting of
+   the server (`ONTHECLOCK_ESPN_LINEUP_NOTICE`), not of this repository; without one there is
+   no button. A changed note asks again.
+2. The extension's settings page has a box for it, and Chrome asks for the host that takes the
+   change only then. The box also turns on "Keep my ESPN leagues up to date", which tells whose
+   team it is and reads the team before and after; turning that off turns this off.
+3. The page sends the server the steps. The server makes the moves from its own last read of
+   the team, with ESPN's slot numbers, and keeps them as one change (`lineups/espn_orders.py`,
+   `lineup_orders.py`, `api/lineup_orders.py`). The page lists every move and asks for a yes.
+4. After the yes the page tells the extension the number of the change and nothing else. The
+   extension gets the change with its own sign-in, reads the team from ESPN, and stops when the
+   week, any player or any spot is not as it was, when a named player's game has started, or
+   when a spot isn't one he may fill (`lineup-write.ts`, which comes with the extension part).
+5. It asks the server for leave, which is given once and not after ten minutes, and sends all
+   moves in one request (`espn-write.ts`, the only file that may). It never sends
+   again by itself.
+6. It reads the team again, up to three times, and only a read that shows every move is
+   "Done". Anything else is "Check your lineup on ESPN".
+
+"Undo" makes the reverse change and goes through steps 3 to 6 too. The page `/admin/usage`
+counts the changes that were made, refused and unanswered.
+
+Before the switch is on for anyone:
+
+* The owner supplies the note.
+* One real swap and its Undo in the owner's own league, with the owner there: ESPN's format was
+  worked out without sending anything, so this is the first time it is really tried. Check that
+  ESPN takes a request that comes from an extension, and a team with two managers. Also with someone else signed in to ESPN in that browser: it must
+  refuse and change nothing.
+* `ONTHECLOCK_EXTENSION_IDS` has the Web Store copy's id, or the page can't find that copy.
+* The store's listing has the new host's reason (docs/STORE_LISTING.md).
+
+Then `owner` for a few weeks, and wider only while the count of refused changes stays low.
+
+## Ordering it from a phone (#2011, switched off)
+
+Needs `espn_lineup_phone` on as well as `espn_lineup_write`; each of them stops it, also for an
+order a computer has taken and not started. In a browser without the extension the same button
+then sends the order to the person's computer. Code: `api/phone_orders.py`, `lineup_orders.py`,
+`league/espn-way.ts`.
+
+1. Before the tap the page says whether a computer has asked for work in the last ten minutes.
+   If not, "Open ESPN" stays the main button.
+2. After the yes (`.../send`) the order waits at most 15 minutes, and never past two minutes
+   before the first kickoff of a player in it. The server's clock alone decides. One that ran
+   out is dead, whatever wakes up later. "Take it back" ends one that hasn't started.
+3. The extension asks for work (`/espn/lineup-orders/next`) every minute while a game starts
+   within three hours, somebody has the page open on a phone, or an order waits; every five
+   minutes otherwise. It names the leagues it can change. The first computer that asks gets the
+   order with a secret, and only that one can start and end it. If it hasn't started it after
+   90 seconds, another may take it, and the first no longer can.
+4. The change itself is steps 4 to 6 above, unchanged.
+5. A newer order for a league takes the place of a waiting one, never of one being made. A
+   started one with no word after four minutes is "we can't tell".
+6. An order that fails, runs out or can't be told goes to the person's phones as an alert,
+   several at once in one message. One taken back or replaced doesn't.
+
+**Several leagues.** With two or more ESPN leagues that have a change, Your leagues has "Set 2
+ESPN lineups": every move by league, one yes, one order a league, a result for each
+(`league/EspnSetAll.tsx`). A league with a move marked done by hand is left to its own page, and
+so is the first time (the note, and allowing it in the extension).
+
+Chrome must be running on the computer. It opens to people together with #2010 or after it,
+never before.
 
 ## A spot nobody on the bench can fill (issue #943)
 

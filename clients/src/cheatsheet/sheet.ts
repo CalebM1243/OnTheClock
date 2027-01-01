@@ -39,6 +39,8 @@ export interface Row {
   readonly call?: Call;
   /** With `call`: his points without it. */
   readonly listedPoints?: number;
+  /** A keeper league has kept him: his own league's word, or the person's Keepers page. */
+  readonly kept?: "league" | "yours";
 }
 
 /** Statuses of a player who is not playing: left out of the tiers, listed apart. */

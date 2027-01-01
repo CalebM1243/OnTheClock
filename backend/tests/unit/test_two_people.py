@@ -53,6 +53,7 @@ NOTHING_HERE: dict[Route, str] = {
     ("GET", f"{ESPN}/season-preview"): "is made before week 1",
     ("GET", f"{API}/keepers/espn/{{league_id}}/everyone"): "the league here keeps no players",
     ("GET", f"{API}/picks"): "needs the NFL schedule",
+    ("GET", f"{API}/practice/{{draft_id}}/entry"): "her practice draft isn't entered by hand",
     ("GET", f"{API}/picks/{{season}}/{{week}}"): "needs the NFL schedule",
     ("GET", f"{API}/rewind/espn/{{league_id}}/{{season}}"): "needs Sleeper's player list",
     ("GET", f"{API}/rewind/espn/{{league_id}}/{{season}}/hindsight"): "needs Sleeper's list",

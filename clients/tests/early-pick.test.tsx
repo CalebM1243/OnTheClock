@@ -61,7 +61,9 @@ describe("the card on an early kicker", () => {
     expect(best.early).toBe("Why a kicker now");
     expect(best.reasons).toContain("Level Man is as good a pick.");
     expect(best.reasons.length).toBeLessThanOrEqual(3);
-    expect(best.reasons[0]).toMatch(/%/);
+    // The tiles beside say each one's chance; what he adds comes first.
+    expect(best.reasons[0]).toMatch(/^Adds /);
+    expect(best.reasons.join(" ")).not.toMatch(/likely to last/);
   });
 
   it("names no one where the level player is a defense", () => {
@@ -98,10 +100,26 @@ describe("the card on an early kicker", () => {
     expect(view({ planned: false }).advice.best!.early).toBeNull();
   });
 
-  it("shows the reasons under the heading, with no Why button", () => {
+  it("folds the reasons in a toss-up, and shows them all beside a clear best pick", () => {
+    render(<Panel view={view()} onChooseSlot={() => undefined} onRetry={() => undefined} />);
+    expect(document.querySelector(".otc-level-tiles")).not.toBeNull();
+    expect(document.querySelector(".otc-reasons-row")?.getAttribute("data-open")).toBe("false");
+    cleanup();
+    const clear = view();
+    const best = { ...clear.advice.best!, level: [], band: null };
+    render(
+      <Panel
+        view={{ ...clear, advice: { ...clear.advice, best } }}
+        onChooseSlot={() => undefined}
+        onRetry={() => undefined}
+      />,
+    );
+    expect(document.querySelector(".otc-reasons-row")?.getAttribute("data-open")).toBe("true");
+  });
+
+  it("has one heading and no Why button where nothing is cut", () => {
     render(<Panel view={view()} onChooseSlot={() => undefined} onRetry={() => undefined} />);
     expect(screen.getAllByText("Why a kicker now")).toHaveLength(1);
-    expect(document.querySelector(".otc-reasons-row")?.getAttribute("data-open")).toBe("true");
     expect(screen.queryByRole("button", { name: "Why" })).toBeNull();
   });
 });

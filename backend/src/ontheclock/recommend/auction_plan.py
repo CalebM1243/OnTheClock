@@ -103,6 +103,13 @@ _SUPERFLEX = _FLEX | {Position.QB}
 _BENCH_ROOM = (4, 4, 1, 0, 0, 1)
 """Backups of each position the plan may buy (a superflex league: two quarterbacks)."""
 _MOST_STARTERS = 8
+
+
+def bench_room(roster: RosterRequirements) -> int:
+    """The most backups the plan has a use for on a team of ``roster``."""
+    return sum(_BENCH_ROOM) + (1 if roster.count(RosterSlot.SUPER_FLEX) else 0)
+
+
 _NONE = -np.inf
 
 Table = NDArray[np.float32]

@@ -144,10 +144,17 @@ def _answer(
     )
 
 
-async def _season(app: FastAPI) -> int:
+async def _playoffs(app: FastAPI, rows: list[Any]) -> tuple[int, list[nfl_bracket.Game]]:
+    """The season whose pool is shown and its playoff games. Between the league's new year
+    and August that is last January's, as on the bracket page."""
     async with asyncio.timeout(_READ_SECONDS):
         state = obj(await app.state.sleeper_client.get_raw_nfl_state())
-    return int(str(state.get("season")))
+    season = int(str(state.get("season")))
+    games = await asyncio.to_thread(nfl_bracket.parse, rows, season)
+    if nfl_bracket.seeds(games) is None and state.get("season_type") == "off":
+        season -= 1
+        games = await asyncio.to_thread(nfl_bracket.parse, rows, season)
+    return season, games
 
 
 @router.get("/playoff-pool", response_model=PlayoffPoolOut)
@@ -156,11 +163,10 @@ async def playoff_pool_route(request: Request, scoring: Scoring = "ppr") -> Play
     app = request.app
     lines = get_game_lines(request)
     try:
-        season = await _season(app)
         rows = await lines.rows()
         if rows is None:
             raise HTTPException(503, "The NFL schedule couldn't be read. Try again.")
-        games = await asyncio.to_thread(nfl_bracket.parse, rows, season)
+        season, games = await _playoffs(app, rows)
         if nfl_bracket.seeds(games) is None:
             return PlayoffPoolOut(
                 season=season, status="waiting", champion=None, clubs=[], players=[]
@@ -173,7 +179,10 @@ async def playoff_pool_route(request: Request, scoring: Scoring = "ppr") -> Play
                 weeks, hurt = await _reads(app, season, today)
                 clubs = await asyncio.to_thread(nfl_bracket.play_out, games)
                 assert clubs is not None  # noqa: S101 - the seeds are there
-                players = await asyncio.to_thread(_players, listed_players(app), weeks, scoring)
+                listed = listed_players(app)
+                if any(g.round == "SB" and g.winner is not None for g in games):
+                    listed, hurt = {}, {}  # a finished pool keeps the clubs of that January
+                players = await asyncio.to_thread(_players, listed, weeks, scoring)
                 picks = playoff_pool.picks(players, clubs, hurt)
                 kept.answers = {k: v for k, v in kept.answers.items() if k[2:] == key[2:]}
                 kept.answers[key] = _answer(season, clubs, games, picks)

@@ -133,7 +133,7 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-spare strong { font-weight: 500; color: var(--ot-text-2); }
 .ots-frame .otl-seats .otl-spare .otl-seat-pts { font-weight: 500; color: var(--ot-text-2); }
 /* From the low to the high likely score, on one scale for the lineup; the mark is the points.
-   In a narrow card it is a line under his name, in the room the row has anyway. */
+   Only a card wide enough for their column draws them: under a name they crowded the row. */
 .otl-range-bar { position: relative; display: block; height: 10px; border-radius: var(--ot-radius-pill); }
 .otl-range-bar::before { content: ""; position: absolute; top: 0; bottom: 0; left: var(--a); width: calc(var(--b) - var(--a)); border-radius: var(--ot-radius-pill); background: var(--ot-other); }
 .otl-range-bar::after { content: ""; position: absolute; top: -4px; bottom: -4px; left: calc(var(--p) - 2px); width: 4px; border-radius: var(--ot-radius-pill); background: var(--ot-text); box-shadow: 0 0 0 2px var(--ot-surface); }
@@ -141,8 +141,6 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 .otl-sofar::before { left: 0; width: var(--b); }
 .otl-sofar::after { left: calc(var(--p) - 1px); width: 2px; background: var(--ot-text-2); }
 .otl-sofar[data-tick="false"]::after { content: none; }
-.otl-range-line { height: 4px; margin-top: 5px; background: var(--ot-raised); }
-.otl-range-line::after { top: -3px; bottom: -3px; left: calc(var(--p) - 1.5px); width: 3px; }
 .otl-range-scale { position: relative; display: block; height: 1.3em; }
 .otl-range-scale i { position: absolute; bottom: 0; transform: translateX(-50%); font-style: normal; font-variant-numeric: tabular-nums; }
 .otl-range-scale i::before { content: attr(data-n); }
@@ -152,7 +150,6 @@ section.otl-danger { border: 2px solid var(--ot-bad); }
 }
 /* Room for the scale: the bars take all of it, so the points don't stand a page away. */
 @container (min-width: 34em) {
-  .otl-seat-who .otl-range-line { display: none; }
   .otl-seats td:first-child { white-space: nowrap; }
   .otl-seats td:first-child .otl-seat-who { white-space: normal; width: max-content; max-width: 17em; }
   .ots-frame .otl-seats .otl-range, .ots-frame .otl-seats th:nth-child(2):not(:last-child) { width: 100%; padding-inline: var(--ot-space-4); }

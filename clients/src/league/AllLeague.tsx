@@ -107,6 +107,7 @@ function Also(props: {
   readonly found: AllLeagueOut;
   readonly names: TeamNames;
   readonly mine: number | null | undefined;
+  readonly bestBall: boolean;
 }): JSX.Element | null {
   const { pickup, benched } = props.found;
   if (pickup === null && benched === null) return null;
@@ -121,8 +122,9 @@ function Also(props: {
           <Row
             {...props}
             player={benched}
-            kicker="Best left on a bench"
-            under={`${benched.weeks} ${benched.weeks === 1 ? "week" : "weeks"} sat`}
+            // In best ball nobody sits a player: his week just didn't make the lineup.
+            kicker={props.bestBall ? "Best not counted" : "Best left on a bench"}
+            under={`${benched.weeks} ${benched.weeks === 1 ? "week" : "weeks"} ${props.bestBall ? "not counted" : "sat"}`}
           />
         )}
       </ul>
@@ -151,6 +153,7 @@ export function AllLeague({ card }: { readonly card: TransactionCard }): JSX.Ele
   }
   const names = markMine(card.teamNames, card.mine);
   const count = yours(found, card.mine);
+  const bestBall = card.regret?.bestBall === true;
   return (
     <div class="otl-page ota">
       <div class="otl-headline">
@@ -166,10 +169,11 @@ export function AllLeague({ card }: { readonly card: TransactionCard }): JSX.Ele
         <Lineup title="First team" players={found.first} names={names} mine={card.mine} />
         <Lineup title="Second team" players={found.second} names={names} mine={card.mine} second />
       </div>
-      <Also found={found} names={names} mine={card.mine} />
+      <Also found={found} names={names} mine={card.mine} bestBall={bestBall} />
       <p class="otl-note">
-        Regular season only. A player counts for the team that started him, with the points of those
-        weeks. Points left on a bench count for no team.
+        {bestBall
+          ? "Regular season only. A player counts for the team whose best lineup he made, with the points of those weeks."
+          : "Regular season only. A player counts for the team that started him, with the points of those weeks. Points left on a bench count for no team."}
       </p>
     </div>
   );

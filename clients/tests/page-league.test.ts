@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { ESPN_CHOICE_KEY, loadChoice, loadPlatform, saveChoice } from "../src/league/load";
 import { pageLeague, tabLeague } from "../src/league/page-league";
 import { rememberEspn, rememberPlatform, rememberSleeper } from "../src/site/league-link";
+import { loadRemembered, saveRemembered } from "../src/dashboard/remembered";
+import { forgetOnDevice } from "../src/site/sign-out";
 import { clearSavedLeague, TAB_LEAGUE_KEY } from "../src/site/saved-league";
 import { loadSetup, saveSetup } from "../src/site/league-setup";
 
@@ -16,6 +18,7 @@ function browser() {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => void data.set(key, value),
     removeItem: (key: string) => void data.delete(key),
+    keys: () => [...data.keys()],
   };
 }
 
@@ -171,5 +174,24 @@ describe("a reload of the League page with another league chosen in another wind
     sessionStorage.setItem(TAB_LEAGUE_KEY, "{}");
     clearSavedLeague(store);
     expect(sessionStorage.getItem(TAB_LEAGUE_KEY)).toBeNull();
+  });
+});
+
+describe("the last person's notes of what was seen, through the League page's store", () => {
+  const SEEN = "otc.news-seen.espn.11111111";
+
+  it("go when another key replaces theirs, and when they sign out", () => {
+    for (const forget of [
+      (page: ReturnType<typeof pageLeague>) =>
+        saveRemembered(page, { ...loadRemembered(page), token: "otc_next" }),
+      forgetOnDevice,
+    ]) {
+      const store = browser();
+      const page = pageLeague(store);
+      saveRemembered(page, { ...loadRemembered(page), token: "otc_first" });
+      page.setItem(SEEN, "x");
+      forget(page);
+      expect(store.getItem(SEEN)).toBeNull();
+    }
   });
 });

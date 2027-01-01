@@ -29,8 +29,8 @@ from ontheclock.api.stat_lines import stat_lines_of
 from ontheclock.api.swap import SleeperLeagueId, sleeper_key
 from ontheclock.api.waivers import (
     EspnLeagueId,
-    current_league,
     get_waivers,
+    last_read_of,
     league_place,
 )
 from ontheclock.domain.models import DomainModel, ScoringSettings
@@ -165,7 +165,7 @@ async def espn_points_from(
     service: Annotated[WaiverService, Depends(get_waivers)],
 ) -> PointsFrom:
     """As :func:`sleeper_points_from`, by the rules the extension read on ESPN."""
-    kept = await current_league(request, league_id, this_week_only=False)
+    kept = await last_read_of(request, league_id)  # a finished season's scoring too
     snapshot = None if kept is None else kept.snapshot
     scoring = None if snapshot is None else league_scoring_of(snapshot)
     if kept is None or snapshot is None or scoring is None:

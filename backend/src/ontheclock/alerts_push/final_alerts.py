@@ -78,6 +78,9 @@ class FinalAlerts:
         """By account and week, when it was last looked (forgotten by a restart)."""
         self._over: dict[tuple[int, int, str], datetime] = {}
         """By season, week and team, when the feed first said its game was over."""
+        self._late: dict[tuple[int, int], datetime] = {}
+        """By account and week, until when to go on looking because a league's scores were
+        read too early (forgotten by a restart)."""
 
     async def check(self, account: int, slate: Slate) -> None:
         kept = await asyncio.to_thread(self._store.final_memory, account)
@@ -123,7 +126,10 @@ class FinalAlerts:
         whether a league is still playing."""
         now = self._clock()
         week, kickoffs = await self._played(slate)
-        if not any(start <= now <= end for start, end in due_times(kickoffs.values())):
+        late = self._late.get((account, week))
+        if not (late is not None and now <= late) and not any(
+            start <= now <= end for start, end in due_times(kickoffs.values())
+        ):
             return False
         looked = self._looked.get((account, week))
         if looked is not None and (now - looked).total_seconds() < LOOK_SECONDS:
@@ -157,7 +163,10 @@ class FinalAlerts:
                 waiting = waiting or read.week.opponent is not None
                 continue
             if not _fresh(read, score):
-                continue  # never an old score
+                # Never an old score. An ESPN league read again only in the morning (the
+                # computer slept) still gets it.
+                self._late[(account, week)] = score.settled + TOO_OLD
+                continue
             item = self._item(league, read.week, score, stamp, memory, tag)
             if item is not None:
                 memory["held"].append(item)

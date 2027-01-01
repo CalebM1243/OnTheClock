@@ -47,10 +47,18 @@ looked at from February to August. Live scores are read only while someone looks
 unread feed is `not tried yet` and never alarms; an answer with no games is a bad read. From
 February to April an empty projections list is normal and not looked at.
 
+**Saved day by day.** "Daily saving stopped" means something that can't be fetched later
+has stopped without failing another check: average picks, dynasty values or early picks
+failing every hour for a day; club, depth chart or injury changes not looked at for 3 days
+(`keepersStopped` on `/healthz`); in the regular season, no betting lines kept for 48 hours;
+from 5 August to 5 September, no ESPN analysts' ranks for 72 hours; from 5 August to 15
+September, no draft prices from Fantasy Football Calculator for 72 hours (in July only once
+it has served the season).
+
 **Dated reminders.** The few things only the owner can do, with their days, are in
 `deploy/reminders.json`. `reminders.yml` opens one issue (label `reminder`) on each day, or
 up to 30 days late, never twice, and adds one comment if it is still open after two weeks.
-Close it when it's done.
+One marked `yearly` comes back on the same date every year. Close it when it's done.
 
 **Nobody watching.** If the health check itself stops, no issue can say so. So after 24
 hours without it, the server sends the owner's phones (those with phone alerts on, for an
@@ -148,7 +156,9 @@ within about two hours), so you are told only about what lasts:
 - **Still open after 3 hours:** the health check (every 15 minutes) assigns the issue to
   you, and GitHub emails you once. From then on, changes go into the issue's text without
   comments.
-- **The site is down:** you are assigned at once, also if an open issue changes to Down.
+- **The site is down, or a Sunday of live scores is not being saved** (three looks in a row kept
+  nothing, or the day's file hit its size): you are assigned at once, also if an open issue
+  changes to that. What isn't read during the games can't be read later.
 - **All is well again:** the issue's text says when, and it closes itself. If you were
   never told, you hear nothing. If you were, GitHub emails you that it closed.
 

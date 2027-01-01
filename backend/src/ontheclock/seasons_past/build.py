@@ -24,9 +24,10 @@ import httpx
 
 from ontheclock.adapters.sleeper.projections import STANDARD
 from ontheclock.domain.nfl import team_code
+from ontheclock.seasons_past.last import LAST_SEASON
 
 FIRST = 1999
-LAST = 2025
+LAST = LAST_SEASON
 KEPT = 60
 POSITIONS = ("QB", "RB", "WR", "TE", "K")
 URL = (
@@ -37,8 +38,9 @@ PLAYERS_URL = "https://github.com/nflverse/nflverse-data/releases/download/playe
 DATA = Path(__file__).parent / "years"
 IDS = Path(__file__).parent / "sleeper_ids.json"
 ROSTER_URL = "https://github.com/nflverse/nflverse-data/releases/download/rosters/roster_{year}.csv"
-ROSTERS = range(2018, 2027)
-"""Rosters with Sleeper's numbers; whoever is still around is on one of them."""
+FIRST_ROSTER = 2018
+"""Rosters with Sleeper's numbers, from here to the season after the last one; whoever is
+still around is on one of them."""
 
 # Sleeper's key for a stat, and the columns of nflverse's file that add up to it.
 _COLUMNS: Mapping[str, tuple[str, ...]] = {
@@ -180,19 +182,31 @@ def _download(url: str) -> str:
     return response.text
 
 
-def write_ids(folder: Path, out: Path, source: Path | None) -> None:
+def _roster(year: int, source: Path | None, optional: bool) -> str:
+    """A year's roster file; an ``optional`` one that isn't there yet is empty."""
+    try:
+        if source is None:
+            return _download(ROSTER_URL.format(year=year))
+        return (source / f"roster_{year}.csv").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        if optional:
+            return ""
+        raise
+    except httpx.HTTPStatusError as error:
+        if optional and error.response.status_code == 404:
+            return ""
+        raise
+
+
+def write_ids(folder: Path, out: Path, source: Path | None, last: int = LAST) -> None:
     wanted = {
         player[0]
         for path in folder.glob("[0-9][0-9][0-9][0-9].json")
         for player in json.loads(path.read_text(encoding="utf-8"))["players"]
     }
     rows: list[dict[str, str]] = []
-    for year in ROSTERS:
-        text = (
-            _download(ROSTER_URL.format(year=year))
-            if source is None
-            else (source / f"roster_{year}.csv").read_text(encoding="utf-8")
-        )
+    for year in range(FIRST_ROSTER, last + 2):
+        text = _roster(year, source, optional=year > last)
         rows.extend(csv.DictReader(io.StringIO(text)))
     held = json.dumps(ids_of(rows, wanted), separators=(",", ":"))
     out.write_text(held + "\n", encoding="utf-8", newline="\n")

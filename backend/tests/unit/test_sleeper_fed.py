@@ -3,6 +3,7 @@ admits fed drafts past the polling limit, and the endpoint takes what Sleeper se
 
 from __future__ import annotations
 
+import asyncio
 import copy
 from collections.abc import Callable
 from pathlib import Path
@@ -21,6 +22,8 @@ from ontheclock.domain.events import (
     DraftEvent,
     PickMade,
     PicksInvalidated,
+    SourceDegraded,
+    SourceRecovered,
     StatusChanged,
 )
 from ontheclock.main import create_app
@@ -1712,3 +1715,109 @@ def test_only_fed_picks_count_as_a_read_draft_room(
         assert read() is None
         assert api.post(url, json={"picks": picks}, headers=headers).json() == {"taken": True}
         assert read()["picks"] == len(picks)
+
+
+def refuse_server(fake: FakeSleeperAPI) -> None:
+    """Sleeper stops answering the server (it may still answer the person's browser)."""
+    for path in (PICKS, DRAFT, f"{DRAFT}/traded_picks"):
+        fake.broken[path] = 429
+
+
+async def while_refused(
+    driver: Driver, source: SleeperDraftSource, picks: list[dict[str, Any]], seconds: float
+) -> list[DraftEvent]:
+    """The events of a draft up to the moment Sleeper answers the server again."""
+    seen: list[DraftEvent] = []
+    then: list[int] = []
+
+    def heal(fake: FakeSleeperAPI) -> None:
+        then.append(len(seen))
+        fake.broken.clear()
+        fake.responses[PICKS] = picks
+        fake.responses[DRAFT] = fake.responses[DRAFT] | {"status": "complete"}
+
+    driver.at(seconds, heal)
+    async for event in source.events():
+        seen.append(event)
+    assert sorted(set(picks_made(seen))) == list(range(1, 31))  # it went on to the end
+    return seen[: then[0]]
+
+
+async def test_fed_picks_reach_the_board_while_sleeper_refuses_the_server(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]]
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client, give_up_after_failures=4)
+    driver.at(5.0, refuse_server)
+    for at in range(6, 300, 3):
+        driver.at(at, feed(source, all_picks[: min(30, 10 + at // 12)], None))
+    events = await while_refused(driver, source, all_picks, 280)
+
+    assert picks_made(events) == list(range(1, 31))
+    assert [e for e in events if isinstance(e, SourceDegraded)]
+    assert not [e for e in events if isinstance(e, SourceRecovered)]
+
+
+@pytest.mark.parametrize("case", ["shared", "contradicts", "shorter"])
+async def test_an_unchecked_feed_only_adds_for_its_one_viewer(
+    driver: Driver, sleeper_client: SleeperClient, all_picks: list[dict[str, Any]], case: str
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    source = driver.source(sleeper_client)
+    source.watched_by("one")
+    fed = copy.deepcopy(all_picks[:20])
+    if case == "shared":
+        source.watched_by("two")
+    elif case == "contradicts":
+        fed[2]["player_id"] = "1"
+    else:
+        fed = fed[:5]
+    driver.at(5.0, refuse_server)
+    for at in range(6, 100, 3):
+        driver.at(at, feed(source, fed, None))
+    events = await while_refused(driver, source, all_picks, 90)
+
+    assert picks_made(events) == list(range(1, 11))
+    assert not [e for e in events if isinstance(e, PicksInvalidated)]
+
+
+async def test_a_poll_that_hangs_marks_the_board_degraded(
+    driver: Driver,
+    sleeper_client: SleeperClient,
+    all_picks: list[dict[str, Any]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    driver.fake.responses[PICKS] = all_picks[:10]
+    real = sleeper_client.get_draft_picks
+    answer = asyncio.Event()
+    calls = 0
+
+    async def hangs_once(draft_id: str, *, fresh: bool = False) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            await answer.wait()
+        return await real(draft_id, fresh=fresh)
+
+    monkeypatch.setattr(sleeper_client, "get_draft_picks", hangs_once)
+    driver.at(20.0, set_picks(all_picks), set_status("complete"))
+    source = SleeperDraftSource(
+        sleeper_client,
+        DRAFT_ID,
+        config=PollingConfig(picks_seconds=3),
+        clock=lambda: FIXED_NOW,
+        monotonic=driver.monotonic,
+        sleep=driver.sleep,
+        slow_seconds=0.01,
+    )
+    seen: list[DraftEvent] = []
+    async with asyncio.timeout(5):
+        async for event in source.events():
+            seen.append(event)
+            if isinstance(event, SourceDegraded):
+                assert calls == 2  # said while the read still hangs
+                answer.set()
+
+    kinds = [type(e) for e in seen]
+    assert kinds.index(SourceDegraded) < kinds.index(SourceRecovered)
+    assert picks_made(seen) == list(range(1, 31))

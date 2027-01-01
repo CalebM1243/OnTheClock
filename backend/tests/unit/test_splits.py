@@ -30,6 +30,7 @@ def row(
 ) -> SleeperStatRow:
     stats = {
         "pts_std": points,
+        "rec_yd": points * 10,
         "off_snp": snaps,
         "tm_off_snp": 100,
         "rec_tgt": targets,

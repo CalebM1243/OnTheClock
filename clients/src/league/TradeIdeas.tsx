@@ -21,6 +21,7 @@ import {
   type LoadedTradeIdeas,
   type NamedPlayer,
 } from "./trade-load";
+import { CalmMark } from "./calm";
 import { Loading } from "./Loading";
 import { NeedsKey } from "./NeedsKey";
 import { More } from "./More";
@@ -266,7 +267,12 @@ function Found(props: {
   if (found.ideas.length === 0) {
     if (named === null && narrowed) return <NoneNarrowed asked={asked} onClear={props.onClear} />;
     return named === null ? (
-      <p>No trade looks worth offering this week.</p>
+      <div class="ots-card otl-week otl-flat">
+        <div class="otl-calm">
+          <CalmMark />
+          <p>No trade looks worth offering this week.</p>
+        </div>
+      </div>
     ) : (
       <p>
         No offer for {named.name} passes our checks: each one hurts you, costs them more than 2

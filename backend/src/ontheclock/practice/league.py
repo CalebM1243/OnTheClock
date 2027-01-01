@@ -52,6 +52,16 @@ LABEL: dict[str, str] = {"ppr": "ppr", "half": "half_ppr", "std": "std"}
 YOU = "You"
 
 
+class HandSale(DomainModel):
+    """One sale of an auction entered by hand."""
+
+    player: str = Field(min_length=1, max_length=40)
+    """The Sleeper player id, or ``unlisted``."""
+    slot: int = Field(ge=1, le=32)
+    """The team that won him."""
+    price: int = Field(ge=1, le=100_000)
+
+
 class PracticeSettings(DomainModel):
     """What the person chooses for a practice draft."""
 
@@ -106,6 +116,8 @@ class PracticeSettings(DomainModel):
     early: Literal["advice", "plan"] = "advice"
     """With ``start_round``: who picks for the person before it, the advice or "My plan"
     (the advice in a round the plan has nobody left for)."""
+    sales: list[HandSale] = Field(default_factory=list, max_length=MAX_HAND_PICKS)
+    """By hand, an auction: the sales to start again from."""
 
     @model_validator(mode="after")
     def _slots_fit(self) -> PracticeSettings:
@@ -129,8 +141,8 @@ class PracticeSettings(DomainModel):
         league = self.sleeper_league is not None or self.espn_league is not None
         if self.mode != "byHand" and self.picks:
             raise ValueError("picks go with byHand")
-        if self.mode == "byHand" and self.draft_type != "snake":
-            raise ValueError("only snake drafts can be entered by hand")
+        if self.mode != "byHand" and self.sales:
+            raise ValueError("sales go with byHand")
         if self.slot is not None and self.slot > self.teams and not league:
             raise ValueError("slot is past the last team")
         return self
@@ -239,6 +251,8 @@ class LeftOut:
     keepers: bool = False
     keeper_league: bool = False
     """The league is a keeper league, whether or not it lists anyone yet."""
+    unread_keepers: int = 0
+    """Kept players on the league's board that we couldn't match to a player."""
     traded_picks: bool = False
     swapped_with: str | None = None
     """The team the person swapped first-round spots with."""
@@ -393,7 +407,7 @@ async def read_sleeper_league(
     if left_out is not None:
         left_out.order = where
     if slot_map is None:
-        if need_order:
+        if need_order and draft.type != "auction":  # nobody's turn matters by hand
             raise LeagueNotUsableError(ORDER_NOT_SET)
         rng.shuffle(order)
         slot_map = dict(enumerate(order, start=1))

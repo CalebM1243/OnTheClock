@@ -51,7 +51,9 @@ function numbersOf(
   team: number,
 ): Pick<MySeason, "record" | "luck" | "bench" | "moves"> {
   const luck = card?.luck?.teams.find((t) => t.team === team);
-  const bench = card?.regret?.teams.find((t) => t.team === team);
+  // Best ball sets its own lineups: nothing was left on a bench.
+  const regret = card?.regret?.bestBall === true ? null : card?.regret;
+  const bench = regret?.teams.find((t) => t.team === team);
   const moves = card?.teams.find((t) => t.team === team);
   return {
     record: recordOf(luck),

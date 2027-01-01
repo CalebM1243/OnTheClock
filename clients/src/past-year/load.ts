@@ -64,6 +64,7 @@ export function loadBoard(
   door: Door,
   choices: Choices,
   seed: string | null,
+  through: number,
 ): Promise<Read<PastYearBoard>> {
   const asked = new URLSearchParams({
     scoring: choices.scoring,
@@ -71,6 +72,7 @@ export function loadBoard(
     seat: String(choices.seat),
   });
   if (choices.year !== null) asked.set("year", String(choices.year));
+  else asked.set("through", String(through));
   if (seed !== null) asked.set("seed", seed);
   return read(door, `${PATH}?${asked.toString()}`, "players");
 }
@@ -80,10 +82,12 @@ export function playSeason(
   door: Door,
   board: PastYearBoard,
   picks: readonly number[],
+  through: number,
 ): Promise<Read<PastYearSeason>> {
   const { seed, year, scoring, teams, seat, players } = board;
   const ids = picks.map((at) => players[at]?.id ?? "");
-  const body = JSON.stringify({ seed, year, scoring, teams, seat, picks: ids });
+  const drawn = year === null ? { through } : {};
+  const body = JSON.stringify({ seed, year, ...drawn, scoring, teams, seat, picks: ids });
   return read(door, `${PATH}/season`, "weeks", { method: "POST", body });
 }
 

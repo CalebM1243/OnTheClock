@@ -18,6 +18,11 @@
   "on": "all",
   "what": "the season recap",
   "before": "This page will hand out your season's awards.",
-  "early": ["{league}/transactions{user}", "{league}/awards{user}"],
+  "early": [
+    "{league}/transactions{user}",
+    "{league}/awards{user}",
+    "{league}/draft-report",
+    "{league}/playoff-odds{user}"
+  ],
   "related": ["awards", "all-league", "/app/yearbook/"]
 }

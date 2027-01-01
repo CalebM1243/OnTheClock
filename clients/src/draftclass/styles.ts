@@ -26,6 +26,7 @@ export const CLASS_CSS = `
 .odc-beat { display: flex; flex-basis: 100%; align-items: center; gap: var(--ot-space-1); color: var(--ot-muted); font-size: var(--ot-text-xs); }
 .odc-bar { flex: 1; min-width: 0; height: 4px; border-radius: var(--ot-radius-sm); background: var(--ot-inset); overflow: hidden; }
 .odc-bar i { display: block; height: 100%; background: var(--ot-accent-mark); }
+@media (forced-colors: active) { .odc-tabs button[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; } .odc-bar { height: 6px; border: 1px solid CanvasText; } .odc-bar i { forced-color-adjust: none; background: CanvasText; } }
 .odc-none, .odc-credit { color: var(--ot-text-2); }
 .odc-alike summary { min-height: 44px; margin-bottom: calc(-1 * var(--ot-space-2)); display: list-item; align-content: center; font-size: var(--ot-text-sm); cursor: pointer; }
 .odc-alike ul { list-style: none; margin: 0; padding: 0; }
@@ -35,8 +36,8 @@ export const CLASS_CSS = `
   .odc-choice span { font-size: var(--ot-text-sm); }
   .odc-note { font-size: var(--ot-text-xs); }
   /* Room for a second man: the title is read out, not drawn, as on the pages whose header
-   * names them; the year stands in its own box. */
-  .odc-page .ots-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+   * names them; the year stands in its own box. With no class to show, it is drawn. */
+  .odc-page:not(:has(.odc-unread, .ots-problem)) .ots-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .odc-card { padding: var(--ot-space-2) var(--ot-space-3); gap: 2px; }
   .odc-tests { row-gap: var(--ot-space-1); }
 }

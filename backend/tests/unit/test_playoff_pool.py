@@ -111,7 +111,8 @@ def test_the_best_seed_meets_the_lowest_left_after_an_upset() -> None:
     assert (clubs["BUF"].out, clubs["BUF"].games_left, clubs["BUF"].played) == (True, 0.0, 1)
 
 
-def test_a_played_super_bowl_names_the_champion() -> None:
+def finished() -> list[dict[str, str]]:
+    """The season with every playoff game played: DET won it."""
     rows = regular() + first_round(BUF=(20, 10), BAL=(20, 10), HOU=(20, 10),
                                    PHI=(20, 10), LAR=(20, 10), TB=(20, 10))  # fmt: skip
     rows += [
@@ -123,7 +124,11 @@ def test_a_played_super_bowl_names_the_champion() -> None:
         row("CON", "DET", "PHI", score=(20, 10)),
         row("SB", "KC", "DET", score=(10, 24)),
     ]
-    clubs = {c.team: c for c in nfl_bracket.play_out(parsed(rows), runs=50) or []}
+    return rows
+
+
+def test_a_played_super_bowl_names_the_champion() -> None:
+    clubs = {c.team: c for c in nfl_bracket.play_out(parsed(finished()), runs=50) or []}
 
     assert (clubs["DET"].champion, clubs["KC"].champion) == (1.0, 0.0)
     assert sum(c.games_left for c in clubs.values()) == pytest.approx(0.0)
@@ -225,3 +230,15 @@ def test_the_route_says_when_the_schedule_cant_be_read(
     with client(monkeypatch, []) as api:
         monkeypatch.setattr("ontheclock.waivers.matchup.GameLines.rows", none)
         assert api.get("/api/v1/playoff-pool").status_code == 503
+
+
+def test_the_route_keeps_last_januarys_pool_after_the_new_year_turns(
+    monkeypatch: pytest.MonkeyPatch, fake_sleeper: FakeSleeperAPI
+) -> None:
+    sleeper(fake_sleeper)
+    fake_sleeper.responses["/state/nfl"] = {"season": "2027", "season_type": "off", "week": 0}
+    with client(monkeypatch, finished()) as api:
+        answer = api.get("/api/v1/playoff-pool").json()
+
+    assert (answer["season"], answer["status"], answer["champion"]) == (2026, "over", "DET")
+    assert [(p["playerId"], p["team"]) for p in answer["players"]] == [("a", "KC")]

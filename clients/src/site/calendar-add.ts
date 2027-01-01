@@ -1,13 +1,9 @@
 /** What a tap on "Add to calendar" does. Loaded apart, to keep the pages' first load
  * small. */
-import { canShareFile, downloadFile, shareFile } from "../share/hand-over";
+import { canShareFile, downloadFile, onIphoneHomeScreen, shareFile } from "../share/hand-over";
 import { calendarFile, calendarText, type CalendarEntry, type DraftEvent } from "./calendar-file";
 
 type About = Pick<DraftEvent, "name" | "league" | "startMs">;
-
-/** An app on an iPhone's home screen may not download files: there the share sheet opens. */
-const onIphoneHomeScreen = (): boolean =>
-  (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 const asFile = (text: string, name: string): File =>
   new File([text], name, { type: "text/calendar" });
@@ -24,6 +20,7 @@ const seasonFile = (entries: readonly CalendarEntry[]): File =>
 const canHand = (file: File): boolean => !onIphoneHomeScreen() || canShareFile(file);
 
 function hand(file: File): void {
+  // Not downloadFile there, even for a sheet that refuses the file: nothing would come of it.
   if (onIphoneHomeScreen()) void shareFile(file).catch(() => undefined);
   else downloadFile(file);
 }

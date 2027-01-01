@@ -51,7 +51,7 @@ export function useWatchRow(props: {
   if (!gamesToday(games, now())) return null;
   const day = new Date(now()).toLocaleDateString("en-US", { weekday: "long" });
   return (
-    <div class="ots-card">
+    <div class="ots-card otl-sundaycard">
       <a class="otl-sundayrow" href="/app/sunday-plan/">
         Your {day}: what to watch now
         <Icon name="chevron-right" />
