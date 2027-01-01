@@ -8,6 +8,7 @@
  * (`keepForReload`): with one on screen and another saved, it would come back as the other.
  */
 import type { TextStore } from "../dashboard/remembered";
+import type { BrowserStore } from "../site/browser-store";
 import { SETUP_KEY } from "../site/league-setup";
 import { lastForgotten, TAB_LEAGUE_KEY } from "../site/saved-league";
 import {
@@ -71,7 +72,7 @@ export function reloadedLeague(store: TextStore, tab: PageStore, reloaded: boole
 
 /** `store`, with the chosen league as it is now (or as it was before a reload) for as long as
  * this page is open. */
-export function pageLeague(store: PageStore, before: Kept | null = null): PageStore {
+export function pageLeague(store: BrowserStore, before: Kept | null = null): BrowserStore {
   const mine = before ?? keptIn(store);
   const isSaved = (): boolean => [...mine].every(([key, value]) => store.getItem(key) === value);
   /** Saves the choice whole. A league forgotten in another window since (signing out, "Delete
@@ -102,6 +103,8 @@ export function pageLeague(store: PageStore, before: Kept | null = null): PageSt
       if (mine.has(key)) mine.set(key, null);
       store.removeItem(key);
     },
+    // Forgetting a person here finds the keys no list can hold by it (site/saved-league.ts).
+    keys: () => store.keys(),
   };
 }
 
@@ -112,7 +115,11 @@ export function wasReloaded(): boolean {
 }
 
 /** The League page's store in a browser: `pageLeague`, kept over a reload of this tab. */
-export function tabLeague(page: Window, store: PageStore, reloaded: () => boolean): PageStore {
+export function tabLeague(
+  page: Window,
+  store: BrowserStore,
+  reloaded: () => boolean,
+): BrowserStore {
   let before: Kept | null = null;
   try {
     before = reloadedLeague(store, page.sessionStorage, reloaded());
