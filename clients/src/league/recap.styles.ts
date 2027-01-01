@@ -43,6 +43,8 @@ export const RECAP_CSS = `
   .otr-award.otr-award > .ots-team ~ .otl-fig { grid-area: 3 / 2; text-align: left; }
 }
 .otr-recap .otl-note { color: var(--ot-muted); font-size: var(--ot-text-base); margin: 0; }
+/* The line that says "Copied" holds no room until it says something. */
+.otr-share > [role="status"]:empty { margin-right: calc(-1 * var(--ot-space-3)); }
 /* The share button brings a column's top margin, which dropped it below its neighbour. */
 .otr-share .ots-cardshare-open { align-self: center; margin: 0; }
 .otr-share { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ot-space-3); color: var(--ot-muted); font-size: var(--ot-text-sm); }

@@ -50,6 +50,7 @@ export function RecapPanel(props: {
       </RecapEnd>
     );
   }
+  // The yearbook and the all-league team are under "See also" at the page's foot.
   return (
     <>
       <Recap
@@ -60,11 +61,6 @@ export function RecapPanel(props: {
         }
       />
       {awards}
-      <p class="otr-best">
-        <a class="ot-btn" href="/app/yearbook/">
-          The book so far
-        </a>
-      </p>
     </>
   );
 }
