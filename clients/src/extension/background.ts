@@ -46,6 +46,7 @@ import { LEAGUES_KEY, readLeagues, type RememberedLeague } from "./espn-backgrou
 import { espnAccess } from "./espn-access";
 import { isOn } from "./keep-running";
 import { leaguePageFromUrl } from "../core/espn-waivers";
+import { LINEUP_ASK_ALARM, LineupAsker } from "./lineup-ask";
 import { LineupRuns } from "./lineup-run";
 import { answerSite, lineupAccess } from "./lineup-site";
 import { hintForPage, PAGE_HINT_KEY, PAGE_READ_KEY, type PageHint } from "./page-hint";
@@ -532,8 +533,8 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, reply) => {
   return true; // the answer comes later
 });
 
-// Changing an ESPN lineup (issue #2010): only when a page of our own site asks, for a change
-// the person confirmed there and the server gives leave for (lineup-run.ts).
+// Changing an ESPN lineup (issue #2010): only a change the person confirmed on our own site,
+// here or on their phone, and the server gives leave for (lineup-run.ts, lineup-ask.ts).
 const maySetLineups = async () => (await background.enabled()) && (await isOn(lineupAccess));
 const lineupRuns = new LineupRuns({
   server: serverNow,
@@ -546,6 +547,18 @@ const lineupRuns = new LineupRuns({
   rest: () => background.rest(),
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   refresh: (league) => readLeagueNow(league, false),
+});
+const lineupAsker = new LineupAsker({
+  server: serverNow,
+  allowed: maySetLineups,
+  leagues: () => background.leagues(),
+  fetch: (url, init) => fetch(url, { ...init, credentials: "omit", cache: "no-store" }),
+  busy: () => lineupRuns.busy,
+  set: (leagueId, order, taker) => lineupRuns.set(leagueId, order, taker),
+  alarm: (seconds) => void chrome.alarms.create(LINEUP_ASK_ALARM, { delayInMinutes: seconds / 60 }),
+});
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === BACKGROUND_ALARM || alarm.name === LINEUP_ASK_ALARM) void lineupAsker.ask();
 });
 chrome.runtime.onMessageExternal.addListener((message: unknown, sender, reply) => {
   void answerSite(message, sender, {

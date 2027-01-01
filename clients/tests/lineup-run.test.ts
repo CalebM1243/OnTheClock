@@ -100,6 +100,26 @@ describe("a change", () => {
     expect(espn.requests).toHaveLength(1);
   });
 
+  it("ordered from a phone carries the server's word that it is this computer's", async () => {
+    const bodies: Record<string, unknown> = {};
+    const one = runs({
+      serverFetch: (url, init) => {
+        bodies[url.split("/").at(-1) ?? ""] = JSON.parse((init.body as string | undefined) ?? "0");
+        return server.fetch(url, init);
+      },
+    });
+    expect(one.busy).toBe(false);
+    const made = one.set(LEAGUE_ID, ORDER_ID, "t".repeat(32));
+    expect(one.busy).toBe(true);
+    expect(await made).toEqual({ state: "done" });
+    expect(one.busy).toBe(false);
+    expect(bodies).toEqual({
+      [ORDER_ID]: 0,
+      start: { taker: "t".repeat(32) },
+      result: { outcome: "done", taker: "t".repeat(32) },
+    });
+  });
+
   it("asked for by two browsers at once is made once", async () => {
     const all = await Promise.all([set(), set()]);
     expect(espn.requests).toHaveLength(1);

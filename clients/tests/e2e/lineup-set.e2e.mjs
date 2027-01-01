@@ -5,7 +5,8 @@
 //
 // The page finds the extension, sends the person to its box, lists the moves, and after the yes
 // the extension changes the lineup on ESPN once, checks it, and Undo puts it back. A signed-out
-// ESPN and another site's page change nothing. ESPN and Handcuff's server are stand-ins on this
+// ESPN and another site's page change nothing. A change ordered from a phone is picked up by the
+// extension alone, once (#2011). ESPN and Handcuff's server are stand-ins on this
 // machine, made-up league and players; nothing reaches the internet. OTC_SHOTS=<folder> keeps
 // pictures.
 import { execFileSync } from "node:child_process";
@@ -151,6 +152,19 @@ function lineup() {
 }
 
 const orders = new Map();
+/** The change ordered from a phone that waits for this computer, and how often it was asked for. */
+let fromPhone = null;
+let asks = 0;
+const TAKER = "t".repeat(32);
+
+function nextOrder(body) {
+    asks += 1;
+    const mine = fromPhone !== null && body.leagues.includes(LEAGUE) ? fromPhone : null;
+    fromPhone = null;
+    if (mine !== null) orders.get(mine).taker = TAKER;
+    const order = mine === null ? null : { id: mine, leagueId: LEAGUE, taker: TAKER };
+    return [200, { order, again: 300 }];
+}
 let agreed = false;
 const NOTICE = "Made-up words for this test, first part.\n\nThe second part.";
 const SPOTS = { 0: "QB", 2: "RB", 4: "WR", 20: "BN" };
@@ -190,6 +204,7 @@ function orderAnswer(rest, method, body, byExtension) {
     const [, id, what] = rest.split("/");
     const order = orders.get(id);
     if (order === undefined || !byExtension) return [404, {}];
+    if (what !== undefined && body.taker !== order.taker) return [409, {}];
     if (what === "start") {
         if (order.state !== "waiting") return [409, {}];
         order.state = "sending";
@@ -213,6 +228,8 @@ function answer(path, method, body, byExtension) {
         if (method === "PUT") agreed = body.version === "v1";
         return [200, { text: NOTICE, version: "v1", agreed, extensions: [EXTENSION] }];
     }
+    if (path === "/api/v1/espn/lineup-orders/next")
+        return byExtension ? nextOrder(body) : [404, {}];
     const base = `/api/v1/espn/leagues/${LEAGUE}/lineup`;
     if (path === base) return [200, lineup()];
     if (path.startsWith(`${base}/orders`))
@@ -427,7 +444,32 @@ async function main() {
         check(writes.length === 2, "signed out of ESPN, nothing is sent");
         signedOut = false;
 
-        // 6. Another site can't reach the extension at all.
+        // 6. Ordered from a phone: no page of ours is open, and the extension's alarm does it.
+        await page.goto("about:blank");
+        const [, ordered] = makeOrder({});
+        fromPhone = ordered.id;
+        const before = asks;
+        const wake = await context.newPage();
+        await wake.goto(`chrome-extension://${EXTENSION}/options.html`);
+        const ring = () =>
+            wake.evaluate(() =>
+                globalThis.chrome.alarms.create("ontheclock-lineup-ask", { when: Date.now() }),
+            );
+        const until = async (done) => {
+            for (let tries = 0; tries < 100 && !done(); tries += 1)
+                await new Promise((resolve) => setTimeout(resolve, 100));
+        };
+        await ring();
+        await until(() => ordered.state === "done" && asks >= before + 2);
+        check(ordered.state === "done", "a change ordered from a phone is made and checked");
+        check(writes.length === 3 && slots[4] === 2, "ESPN has it, in one request");
+        check(asks === before + 2, "then it asks once more, and no further");
+        await ring();
+        await until(() => asks > before + 2);
+        check(writes.length === 3, "asking again changes nothing");
+        await wake.close();
+
+        // 7. Another site can't reach the extension at all.
         const other = await context.newPage();
         await other.route("https://other.example/**", (route) =>
             route.fulfill({ contentType: "text/html", body: "<!doctype html><title>x</title>" }),
