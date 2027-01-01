@@ -26,6 +26,12 @@ yet, read again after ``FOLLOW_UP_SECONDS``. What a hint can cost is capped:
 a hint past that is ignored and the regular polling carries on. The picks still come
 only from Sleeper, so a hint can make the board quicker but never wrong.
 
+**When Sleeper won't answer.** After ``degrade_after_failures`` failed polls, or one still
+unanswered after ``slow_seconds``, the board is reported as degraded. Sleeper may refuse
+or ignore the server while it still answers the person's browser, so picks the extension
+feeds go on the board while the server waits to try again (the one-viewer and add-only
+rules below still hold), and such a draft is not given up on.
+
 **Auctions.** Who is up for bids, the high bid and who holds it are in the draft's
 ``metadata``, not in the picks, so while an auction is running the *draft* is read
 every ``picks_seconds`` instead of the picks, and each change is sent as an
@@ -169,6 +175,9 @@ class PollingConfig:
     distrust_seconds: float = 300.0
     """How long feeds are refused after Sleeper contradicted one (a pick it supplied is
     gone or different, or an auction's block was not what Sleeper says)."""
+    slow_seconds: float = 12.0
+    """A poll of a running draft still unanswered after this long marks the board as
+    degraded: a Sleeper that hangs takes half a minute to fail once."""
     degrade_after_failures: int = 2
     """Consecutive failed polls before a :class:`SourceDegraded` event (one blip is normal)."""
     give_up_after_failures: int = 30
@@ -188,6 +197,7 @@ class PollingConfig:
             "fed_draft_seconds",
             "verify_seconds",
             "distrust_seconds",
+            "slow_seconds",
         ):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be > 0")
@@ -710,6 +720,7 @@ class SleeperDraftSource:
         yield ContextLoaded(context=context)
 
         failures = 0
+        said_slow = False
         while True:
             if self._monotonic() >= self._deadline:
                 raise WatchTimeoutError("nothing has happened in it for a long time")
@@ -717,23 +728,38 @@ class SleeperDraftSource:
             self._last_tick_at = self._monotonic()
             self._wake.clear()  # a hint from now on is about a pick this read may miss
             self._read_asked = False
+            tick = asyncio.ensure_future(self._tick())
             try:
-                done = await self._tick()
+                if failures < self._config.degrade_after_failures and await self._is_slow(tick):
+                    said_slow = True
+                    yield SourceDegraded(
+                        consecutive_failures=max(failures, 1),
+                        message="Sleeper is slow to answer",
+                    )
+                done = await tick
             except (PlatformUnavailableError, UnexpectedPayloadError) as exc:
                 for event in self._drain():
                     yield event
                 failures += 1
                 log.warning("Sleeper poll failed (%d in a row): %s", failures, exc)
-                if failures >= self._config.give_up_after_failures:
+                if failures >= self._config.give_up_after_failures and not self._fed_in_use():
                     raise PlatformUnavailableError(
                         f"gave up on draft {self._draft_id} after {failures} failed polls: {exc}"
                     ) from exc
                 if failures == self._config.degrade_after_failures:
                     yield SourceDegraded(consecutive_failures=failures, message=str(exc))
-                await self._sleep(self._backoff(failures))
+                async for event in self._fed_until_retry(self._backoff(failures)):
+                    yield event
                 continue
+            finally:
+                if not tick.done():
+                    tick.cancel()
+                    await asyncio.gather(tick, return_exceptions=True)
 
-            was_degraded = failures >= self._config.degrade_after_failures or had_stuck_picks
+            was_degraded = (
+                failures >= self._config.degrade_after_failures or had_stuck_picks or said_slow
+            )
+            said_slow = False
             if was_degraded and not self._stuck:
                 yield SourceRecovered()
             failures = 0
@@ -750,6 +776,41 @@ class SleeperDraftSource:
             if any(isinstance(e, PickMade | PicksInvalidated) for e in events):
                 self._news_came()
             await self._wait_for_next_read()
+
+    async def _is_slow(self, tick: asyncio.Future[bool]) -> bool:
+        """True if ``tick``, on a running draft, is still unanswered after
+        ``slow_seconds``."""
+        if self._live_context.status is not DraftStatus.DRAFTING:
+            return False
+        answered, _ = await asyncio.wait({tick}, timeout=self._config.slow_seconds)
+        return not answered
+
+    async def _fed_until_retry(self, seconds: float) -> AsyncIterator[DraftEvent]:
+        """Wait ``seconds`` before asking Sleeper again, sending on meanwhile the picks
+        the extension feeds. Asks Sleeper nothing."""
+        until = self._monotonic() + seconds
+        while True:
+            self._wake.clear()
+            self._take_fed_unchecked()
+            events = self._drain()
+            if any(isinstance(e, PickMade) for e in events):
+                self._news_came()
+            for event in events:
+                yield event
+            left = until - self._monotonic()
+            if left <= 0 or not await self._nap(left):
+                return
+
+    def _take_fed_unchecked(self) -> None:
+        """Add the fed picks although Sleeper could not be asked to check them: a fresh
+        feed of the draft's only viewer, agreeing with every pick on the board."""
+        fed = self._fed
+        if fed is None or not self._fed_in_use() or self._finished:
+            return
+        current = {p.pick_no: p for p in fed.picks}
+        if any(no not in current or _made(current[no]) != made for no, made in self._seen.items()):
+            return
+        self._add_new(current, self._clock())
 
     def _news_came(self) -> None:
         """The draft was opened, or a pick was made or taken back: the pick a hint was
@@ -909,7 +970,8 @@ class SleeperDraftSource:
 
     def _backoff(self, failures: int) -> float:
         base = self._interval()
-        return float(min(base * 2 ** (failures - 1), self._config.max_backoff_seconds))
+        # Capped: a fed draft is never given up on, and 2 ** 1000 would overflow a float.
+        return float(min(base * 2 ** min(failures - 1, 20), self._config.max_backoff_seconds))
 
     @property
     def _is_auction(self) -> bool:
@@ -1116,9 +1178,6 @@ class SleeperDraftSource:
             self._invalidate(min(changed))
 
         observed_at = self._clock()
-        self._unmapped &= current.keys()
-        self._stuck &= current.keys()
-        newly_held: list[str] = []
         # Only the picks already on the board when the stream starts (someone opening
         # the panel mid-draft) need the platform's time: a pick seen live is seen
         # within one poll of being made.
@@ -1128,6 +1187,34 @@ class SleeperDraftSource:
             if not self._polled
             else None
         )
+        stamp = self._add_new(current, observed_at, latest)
+        self._polled = True
+        if stamp is not None:
+            made = await self._time_of_latest(observed_at)
+            event = self._pending[stamp]
+            if made is not None and isinstance(event, PickMade):
+                stamped = event.pick.model_copy(update={"picked_at": made})
+                self._pending[stamp] = PickMade(pick=stamped)
+                self._sent[stamped.pick_no] = (self._sent[stamped.pick_no][0], stamped)
+
+        if (
+            self._live_context.status is DraftStatus.DRAFTING
+            and len(self._seen) >= self._live_context.settings.total_picks
+        ):
+            # Board is full: check for "complete" on the next tick, not in up to 30 s.
+            self._next_draft_check = self._monotonic()
+
+    def _add_new(
+        self,
+        current: Mapping[int, SleeperPick],
+        observed_at: datetime,
+        latest: int | None = None,
+    ) -> int | None:
+        """Append a :class:`PickMade` for each pick of ``current`` not yet on the board.
+        Returns where in ``_pending`` pick ``latest`` went, if it did."""
+        self._unmapped &= current.keys()
+        self._stuck &= current.keys()
+        newly_held: list[str] = []
         stamp: int | None = None
         for pick_no in sorted(current.keys() - self._seen.keys()):
             sleeper_pick = current[pick_no]
@@ -1157,14 +1244,6 @@ class SleeperDraftSource:
             self._sent[pick_no] = (map_player(sleeper_pick).position, pick)
             self._pending.append(PickMade(pick=pick))
 
-        self._polled = True
-        if stamp is not None:
-            made = await self._time_of_latest(observed_at)
-            event = self._pending[stamp]
-            if made is not None and isinstance(event, PickMade):
-                stamped = event.pick.model_copy(update={"picked_at": made})
-                self._pending[stamp] = PickMade(pick=stamped)
-                self._sent[stamped.pick_no] = (self._sent[stamped.pick_no][0], stamped)
         if newly_held:
             # Most likely our copy of the draft is out of date: re-read it on the next
             # tick. If the same pick still doesn't fit afterwards it is reported once as
@@ -1172,13 +1251,7 @@ class SleeperDraftSource:
             more = f" (and {len(newly_held) - 1} more)" if len(newly_held) > 1 else ""
             log.warning("%s%s; re-reading the draft and trying again", newly_held[0], more)
             self._next_draft_check = self._monotonic()
-
-        if (
-            self._live_context.status is DraftStatus.DRAFTING
-            and len(self._seen) >= self._live_context.settings.total_picks
-        ):
-            # Board is full: check for "complete" on the next tick, not in up to 30 s.
-            self._next_draft_check = self._monotonic()
+        return stamp
 
 
 def _said(news: AuctionBlockChanged) -> tuple[AuctionBlock | None, int | None]:
