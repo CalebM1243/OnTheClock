@@ -72,7 +72,7 @@ export const CHEATSHEET_CSS = `
 .ots-frame .cs-windows thead th { font-weight: 700; background: #eee; }
 .cs-mark { font-weight: 700; margin-right: 2px; }
 .cs-mark-avoid { text-decoration: none; }
-.cs-player[data-kept] { opacity: .65; }
+.cs-player[data-kept] :is(button, a, span, small) { color: var(--ot-muted); }
 .cs-kept { font-weight: 700; }
 .cs-calls { margin: 0 0 6px; font-size: 12px; } .cs-calls button { min-height: 44px; margin: -12px 0; padding: 0 8px; border: 0; background: none; color: #7a5200; font: inherit; text-decoration: underline; cursor: pointer; }
 .cs-marks { margin: 0 0 6px; }
