@@ -35,8 +35,8 @@ export const CLASS_CSS = `
   .odc-choice span { font-size: var(--ot-text-sm); }
   .odc-note { font-size: var(--ot-text-xs); }
   /* Room for a second man: the title is read out, not drawn, as on the pages whose header
-   * names them; the year stands in its own box. */
-  .odc-page .ots-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+   * names them; the year stands in its own box. With no class to show, it is drawn. */
+  .odc-page:not(:has(.odc-unread, .ots-problem)) .ots-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .odc-card { padding: var(--ot-space-2) var(--ot-space-3); gap: 2px; }
   .odc-tests { row-gap: var(--ot-space-1); }
 }
