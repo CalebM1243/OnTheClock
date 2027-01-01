@@ -813,3 +813,16 @@ def test_a_season_not_begun_is_not_asked_for(league: FakeSleeperAPI) -> None:
         body = api.get("/api/v1/players/fa", params={"scoring": "ppr"}).json()
     assert body.get("season") is None
     assert not [str(c.request.url) for c in league.router.calls if "/stats/" in str(c.request.url)]
+
+
+def test_a_defense_the_week_leaves_out_is_said_to_be_on_its_bye(league: FakeSleeperAPI) -> None:
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=[_stat("NYG", "DEF", 0, "NYG")])
+
+    league.router.get(url__regex=STATS).mock(side_effect=answer)
+    with _api() as api:  # SCHEDULE has no game of NYG's this week
+        view = _view(api, "NYG")
+    assert view["ahead"] is None
+    assert view["byeWeek"] is not None
+    with _api(Lines()) as api:  # no games known at all: nothing is claimed
+        assert _view(api, "NYG")["byeWeek"] is None

@@ -387,10 +387,15 @@ async def _view(
         rest = [view.knowledge.outlook(player_id, w, view.week) for w in view.remaining[1:]]
     team = past.team if known is None else known.team
     matchup = None
+    bye_week = None if known is None else known.bye_week
     if context is not None and season is not None and team is not None:
         week = await lines.week(season, context.view.week)
         if week is not None:
             matchup = await _matchup(week, team, lines.now(), scored, context.view.week)
+            # The week's projections leave a defense out on its bye (its id is its club):
+            # without this nothing says why no week is ahead of it.
+            if known is None and player_id == team and week.games and team not in week.games:
+                bye_week = context.view.week
     line = past.line
     ahead = None if context is None or known is None else look(context, known)
     # This week and later he is with the team he has now; before, with the one he played for.
@@ -410,7 +415,7 @@ async def _view(
         closed=closed,
         body_part=hurt,
         injury_part=part_of(hurt),
-        bye_week=None if known is None else known.bye_week,
+        bye_week=bye_week,
         matchup=matchup,
         games=[
             PlayerGame(

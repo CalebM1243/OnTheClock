@@ -43,7 +43,7 @@ import { missedWords, steady } from "./steady";
 import { SHEET_CSS } from "./styles";
 import type { Facts, PlayerLeague, TapPlayer } from "./Tap";
 import { wishTrade } from "./trade-wish";
-import { type Now, nowOf, nowWords, ownerWords, satOut } from "./now-words";
+import { hurtPart, type Now, nowOf, nowWords, ownerWords, satOut } from "./now-words";
 import { type Week, WeekBars, weeksOf } from "./WeekBars";
 import { playerHash } from "./address";
 import { rememberOpened } from "../site/lately";
@@ -231,7 +231,10 @@ function Head(props: {
             </span>
           )}
           {team !== null && <ClubLink team={team} onClose={props.onClose} />}
-          <Injury status={player.injury ?? null} part={view?.bodyPart ?? null} />
+          <Injury
+            status={player.injury ?? null}
+            part={hurtPart(view?.bodyPart ?? null, injuryView(player.injury)?.tag)}
+          />
         </p>
         <Practice line={view?.practice} team={team} />
         <Preseason brief={view?.preseason} />
@@ -368,6 +371,10 @@ function Tiles(props: {
   const now = props.parts === undefined ? null : scoredSoFar(view);
   const tap = now === null ? undefined : { open, toggle: () => setOpen(!open) };
   const tiles = [
+    // A defense on its bye isn't in the week's projections at all.
+    ahead === null && view.closed === null && view.byeWeek !== null && (
+      <Tile key="bye" name="This week" value="Bye" under={["bye week"]} />
+    ),
     thisWeek !== undefined && (
       <Tile key="now" name="This week" {...nowWords(view, thisWeek, props.team)} tap={tap} />
     ),
@@ -881,7 +888,12 @@ function League(props: { readonly place: SheetProps; readonly loaded: Ready }): 
 function Closed({ view }: { readonly view: PlayerView }): JSX.Element | null {
   if (view.closed === null) return null;
   const said = notReady({ detail: view.closed });
-  if (said.mode === "over" && view.season !== null) return null;
+  if (said.mode === "over") {
+    // The League page's "More" that the server's sentence points to isn't here.
+    return view.season !== null ? null : (
+      <p class="otv-note">This season is over, and we have no games of his from it.</p>
+    );
+  }
   return <p class="otv-note">{said.message}</p>;
 }
 
@@ -933,6 +945,10 @@ function Folds(props: {
   );
 }
 
+/** A week the chart has something to draw for: a season of nothing but dashes is left out. */
+const toDraw = (week: Week): boolean =>
+  week.live === true || (week.points !== null && (!week.ahead || week.points > 0));
+
 /** What is asked first comes first: this week and what is ahead, what can be done about him,
  * his weeks, what stands out in them; the rest is folded. */
 function Body(props: {
@@ -958,7 +974,7 @@ function Body(props: {
       <Help place={place} loaded={loaded} />
       <Actions {...props} />
       <Since place={place} loaded={loaded} />
-      {weeks.length > 0 && (
+      {weeks.some(toDraw) && (
         <div>
           <WeekBars weeks={weeks} team={team} />
           <GoodWeeks view={view} position={position} />
