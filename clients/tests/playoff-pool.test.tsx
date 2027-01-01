@@ -5,7 +5,7 @@ import type { PlayoffPoolOut, PoolPlayerOut } from "../src/core/api.gen";
 import type { PoolFetch } from "../src/playoffpool/load";
 import { PoolApp } from "../src/playoffpool/PoolApp";
 import { readTaken, takenKey } from "../src/playoffpool/taken";
-import { bestLeft, WAITING } from "../src/playoffpool/words";
+import { bestLeft, clubLine, WAITING } from "../src/playoffpool/words";
 
 afterEach(cleanup);
 
@@ -123,6 +123,11 @@ describe("the playoff pool page", () => {
     cleanup();
     draw(answering({}, 503));
     await screen.findByRole("button", { name: /Try again/ });
+  });
+
+  it("says who won it, not the chance of it", () => {
+    const won = { ...POOL.clubs[0]!, gamesLeft: 0, superBowl: 1, champion: 1 };
+    expect(clubLine(won)).toBe("won it");
   });
 
   it("names nobody as the best left at a position where all are taken or out", () => {
