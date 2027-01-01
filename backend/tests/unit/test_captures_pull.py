@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import gzip
 import json
+import shutil
 import socket
 import threading
 import time
@@ -595,3 +596,23 @@ def test_a_damaged_local_copy_is_left_alone(server_store: CaptureStore, tmp_path
         run(stand, out)
     assert stand.calls == []
     assert (out / "manifest.jsonl").read_text() == "nonsense\n"
+
+
+def test_the_copy_put_back_over_a_new_servers_record_goes_on(tmp_path: Path) -> None:
+    """The restore in docs/DEPLOY.md, on files alone (#1294): the new server has recorded
+    something of its own by the time the saved files are put over it."""
+    old = CaptureStore(tmp_path / "old-server")
+    fill(old, 6)
+    pc = tmp_path / "pc"
+    run(Stand(old), pc)
+
+    fresh = CaptureStore(tmp_path / "new-server")
+    fill(fresh, 1, start=200, tag="new")
+    shutil.copytree(pc, fresh.root, dirs_exist_ok=True)
+
+    restored = CaptureStore(fresh.root)
+    assert restored.verify() == []
+    assert restored.head() == old.head()
+    fill(restored, 1, start=300, tag="after")
+    run(Stand(restored), pc)
+    assert snapshot(pc)["manifest.jsonl"] == (restored.root / "manifest.jsonl").read_bytes()

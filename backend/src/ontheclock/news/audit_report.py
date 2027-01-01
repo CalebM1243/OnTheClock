@@ -82,6 +82,21 @@ def _by_class(
     return lines, weak, weighted / weight if weight else 0.0
 
 
+def _by_run(
+    runs: Sequence[str],
+    sample: Sequence[Mapping[str, Any]],
+    answers: Mapping[str, Mapping[str, Any]],
+) -> list[str]:
+    """Each run's own supported share. No pass mark: it shows whether one run's news did
+    better than another's."""
+    lines = ["| run | supported (95% interval) |", "|---|---|"]
+    for run in runs:
+        mine = [c for c in sample if run in c.get("runs", ()) and c["case"] in answers]
+        hits = sum(answers[c["case"]]["verdict"] == "supported" for c in mine)
+        lines.append(f"| {run} | {_share(hits, len(mine))} |")
+    return lines
+
+
 def report(
     plan: Mapping[str, Any], answers: Mapping[str, Mapping[str, Any]]
 ) -> tuple[Verdict, str]:
@@ -131,7 +146,14 @@ def report(
         f"Items with a missed event: {_share(len(missed), len(read))}; {unsure} unclear.",
         "",
         *table,
+        "",
+        *_by_run(plan["runs"], sample, answers),
     ]
+    if plan.get("off"):
+        lines[4:4] = [
+            f"**Switched off, neither sampled nor in the final files: {', '.join(plan['off'])}.**",
+            "",
+        ]
     if plan.get("unfinished"):
         lines[4:4] = [
             f"**{plan['unfinished']} batch(es) of these runs are unfinished and not audited.**",

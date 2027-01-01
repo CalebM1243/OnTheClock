@@ -1,0 +1,225 @@
+{
+ "paths": {
+  "/api/v1/espn/leagues/{league_id}/pickup-record": {
+   "get": {
+    "operationId": "espn_pickup_record_api_v1_espn_leagues__league_id__pickup_record_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PickupRecordOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Pickup Record",
+    "tags": [
+     "pickup record"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/pickup-record": {
+   "get": {
+    "operationId": "sleeper_pickup_record_api_v1_sleeper_leagues__league_id__pickup_record_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PickupRecordOut"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Pickup Record",
+    "tags": [
+     "pickup record"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "PickupGradedOut": {
+   "additionalProperties": false,
+   "properties": {
+    "add": {
+     "$ref": "#/components/schemas/AdviceManOut"
+    },
+    "by": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "By"
+    },
+    "drop": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/AdviceManOut"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "lost": {
+     "title": "Lost",
+     "type": "boolean"
+    },
+    "points": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Points"
+    },
+    "week": {
+     "title": "Week",
+     "type": "integer"
+    },
+    "weeks": {
+     "title": "Weeks",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "week",
+    "add",
+    "drop",
+    "points",
+    "weeks",
+    "by",
+    "lost"
+   ],
+   "title": "PickupGradedOut",
+   "type": "object"
+  },
+  "PickupRecordOut": {
+   "additionalProperties": false,
+   "properties": {
+    "pickups": {
+     "items": {
+      "$ref": "#/components/schemas/PickupGradedOut"
+     },
+     "title": "Pickups",
+     "type": "array"
+    },
+    "scored": {
+     "title": "Scored",
+     "type": "boolean"
+    },
+    "season": {
+     "title": "Season",
+     "type": "integer"
+    },
+    "total": {
+     "$ref": "#/components/schemas/PickupTotalOut"
+    }
+   },
+   "required": [
+    "season",
+    "scored",
+    "pickups",
+    "total"
+   ],
+   "title": "PickupRecordOut",
+   "type": "object"
+  },
+  "PickupTotalOut": {
+   "additionalProperties": false,
+   "properties": {
+    "advised": {
+     "title": "Advised",
+     "type": "integer"
+    },
+    "allPoints": {
+     "title": "Allpoints",
+     "type": "number"
+    },
+    "lost": {
+     "title": "Lost",
+     "type": "integer"
+    },
+    "made": {
+     "title": "Made",
+     "type": "integer"
+    },
+    "madePoints": {
+     "title": "Madepoints",
+     "type": "number"
+    },
+    "scored": {
+     "title": "Scored",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "advised",
+    "made",
+    "madePoints",
+    "scored",
+    "allPoints",
+    "lost"
+   ],
+   "title": "PickupTotalOut",
+   "type": "object"
+  }
+ }
+}

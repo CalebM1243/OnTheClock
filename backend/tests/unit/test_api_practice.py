@@ -97,6 +97,33 @@ def test_a_bad_pick_is_a_conflict(fake_sleeper: FakeSleeperAPI, tmp_path: Path) 
         assert api.post(f"{PRACTICE}/{draft_id}/pick", json=too_big).status_code == 413
 
 
+def test_going_back_to_a_pick_starts_a_new_draft(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        state = start(api)
+        draft_id = state["draftId"]
+        early = api.post(f"{PRACTICE}/{draft_id}/again", json={"pickNo": 3})
+        assert early.status_code == 422
+        while not state["complete"]:
+            players = api.get(f"{PRACTICE}/{draft_id}/players", params={"limit": 1}).json()
+            best = players["players"][0]["playerId"]
+            state = api.post(f"{PRACTICE}/{draft_id}/pick", json={"playerId": best}).json()
+        pick_no = state["mine"][1]["pickNo"]
+        for body, status in (({}, 422), ({"pickNo": 0}, 422), ({"pickNo": 1}, 422)):
+            assert api.post(f"{PRACTICE}/{draft_id}/again", json=body).status_code == status
+        answer = api.post(f"{PRACTICE}/{draft_id}/again", json={"pickNo": pick_no})
+        assert answer.status_code == 201, answer.text
+        twin = answer.json()
+        assert twin["draftId"] != draft_id
+        assert twin["yourTurn"]
+        assert twin["clock"]["pickNo"] == pick_no
+        assert twin["picksMade"] == pick_no - 1
+        assert api.get(f"{PRACTICE}/{draft_id}").json()["complete"] is True
+        gone = "practice-" + "0" * 32
+        assert api.post(f"{PRACTICE}/{gone}/again", json={"pickNo": 3}).status_code == 404
+
+
 def test_settings_that_cant_be_drafted_are_refused(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:
@@ -165,22 +192,26 @@ def test_a_league_is_practiced_with_its_leaguemates(
         assert LEAGUE not in json.dumps(state)
 
 
-def test_a_league_that_is_neither_snake_nor_auction_is_refused(
+def test_a_linear_league_is_practiced_in_the_same_order_every_round(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:
-    fake_sleeper.load_scenario("league_auction")
-    drafts = fake_sleeper.responses["/league/1180000000000000003/drafts"]
-    fake_sleeper.responses["/league/1180000000000000003/drafts"] = [drafts[0] | {"type": "linear"}]
+    fake_sleeper.load_scenario("league_snake_3rr")
+    drafts = fake_sleeper.responses[f"/league/{LEAGUE}/drafts"]
+    fake_sleeper.responses[f"/league/{LEAGUE}/drafts"] = [d | {"type": "linear"} for d in drafts]
     with practice_api(tmp_path) as api:
-        answer = api.get(f"{PRACTICE}/leagues/1180000000000000003")
-        assert answer.status_code == 422
-        assert "snake" in answer.json()["detail"]
-        assert (
-            api.post(
-                PRACTICE, json={"sleeperLeague": "1180000000000000003", "team": "1"}
-            ).status_code
-            == 422
-        )
+        listed = api.get(f"{PRACTICE}/leagues/{LEAGUE}").json()["teams"]
+        # A team that traded none of its picks.
+        answer = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": listed[3]["teamId"]})
+        assert answer.status_code == 201, answer.text
+        state = answer.json()
+        first = state["picksMade"]
+        draft_id = state["draftId"]
+        found = api.get(f"{PRACTICE}/{draft_id}/players", params={"limit": 1}).json()
+        pick = {"playerId": found["players"][0]["playerId"]}
+        after = api.post(f"{PRACTICE}/{draft_id}/pick", json=pick)
+        assert after.status_code == 200, after.text
+        # Twelve teams: the next turn is a whole round on (a snake would turn back).
+        assert after.json()["picksMade"] == first + 12
 
 
 def bid_through(api: TestClient, state: dict[str, Any]) -> dict[str, Any]:
@@ -317,7 +348,7 @@ def test_deleting_the_account_ends_its_practice_drafts(
         mine = {"Authorization": f"Bearer {key}"}
         draft_id = api.post(PRACTICE, json={"teams": 8}, headers=mine).json()["draftId"]
         kept = api.get("/api/v1/account", headers=mine).json()["kept"]
-        assert {"what": "Practice drafts being held (server memory only)", "count": 1} in kept
+        assert {"what": "Practice drafts being held", "count": 1} in kept
         deleted = api.request("DELETE", "/api/v1/account", json={"confirm": "solo"}, headers=mine)
         assert deleted.status_code == 200, deleted.text
         assert api.app.state.practice_drafts.get(draft_id) is None  # type: ignore[attr-defined]
@@ -327,6 +358,93 @@ def espn_snapshot(team: int = 3, **league: object) -> dict[str, Any]:
     return {"season": 2026, "teamId": team, "league": espn_league(**league)}  # type: ignore[arg-type]
 
 
+def _with_date(date: object) -> dict[str, Any]:
+    snapshot = espn_snapshot()
+    snapshot["league"]["settings"]["draftSettings"]["date"] = date
+    return snapshot
+
+
+def test_the_espn_leagues_list_has_the_draft_date_and_how_old_the_read_is(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    moved = 1_787_000_000_000  # a date in 2026, in epoch milliseconds
+    with practice_api(tmp_path) as api:
+        api.post("/api/v1/espn/leagues/424242/practice", json=_with_date(moved))
+        (listed,) = api.get(f"{PRACTICE}/espn-leagues").json()
+        assert listed["draftDate"] == moved
+        assert 0 <= listed["readAgeSeconds"] < 60
+        # A date ESPN left at 0, in the past of any league, or far off is "no date set".
+        for odd in (0, 5, 99_999_999_999_999):
+            api.post("/api/v1/espn/leagues/424242/practice", json=_with_date(odd))
+            (listed,) = api.get(f"{PRACTICE}/espn-leagues").json()
+            assert listed["draftDate"] is None
+        # The fixture's own league has a date (the one ESPN set for the draft).
+        api.post("/api/v1/espn/leagues/424242/practice", json=espn_snapshot())
+        (listed,) = api.get(f"{PRACTICE}/espn-leagues").json()
+        assert listed["draftDate"] == 1_819_324_800_000
+
+
+def test_the_setup_hears_the_leagues_own_time_for_a_pick(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    drafts_of = f"/league/{LEAGUE}/drafts"
+    with practice_api(tmp_path) as api:
+        for sent, said in ((90, 90), (0, None)):
+            fake_sleeper.responses[drafts_of][0]["settings"]["pick_timer"] = sent
+            assert api.get(f"{PRACTICE}/leagues/{LEAGUE}").json()["pickSeconds"] == said
+            snapshot = espn_snapshot()
+            snapshot["league"]["settings"]["draftSettings"]["timePerSelection"] = sent
+            api.post("/api/v1/espn/leagues/424242/practice", json=snapshot)
+            (listed,) = api.get(f"{PRACTICE}/espn-leagues").json()
+            assert listed["pickSeconds"] == said
+
+
+def test_a_pick_for_a_turn_that_is_over_changes_nothing(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        state = start(api)
+        url = f"{PRACTICE}/{state['draftId']}"
+        turn = state["clock"]["pickNo"]
+        ids = [p["playerId"] for p in api.get(f"{url}/players").json()["players"]]
+        first = api.post(f"{url}/pick", json={"playerId": ids[0], "pickNo": turn})
+        assert first.status_code == 200
+        left = [p["playerId"] for p in api.get(f"{url}/players").json()["players"]]
+        late = api.post(f"{url}/pick", json={"playerId": left[0], "pickNo": turn})
+        assert late.status_code == 409
+        assert api.get(url).json()["picksMade"] == first.json()["picksMade"]
+
+
+def test_the_espn_leagues_list_says_whether_the_draft_has_started(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    with practice_api(tmp_path) as api:
+        for detail, expected in (
+            ({}, False),
+            ({"drafted": False, "inProgress": True}, True),
+            ({"drafted": True, "inProgress": False}, True),
+        ):
+            snapshot = espn_snapshot()
+            snapshot["league"]["draftDetail"] = detail
+            api.post("/api/v1/espn/leagues/424242/practice", json=snapshot)
+            (listed,) = api.get(f"{PRACTICE}/espn-leagues").json()
+            assert listed["drafted"] is expected
+
+
+def test_the_read_age_counts_from_when_the_league_was_sent() -> None:
+    from ontheclock.practice.espn import EspnPracticeLeagues, EspnPracticeSnapshot
+
+    clock = [1000.0]
+    kept = EspnPracticeLeagues(monotonic=lambda: clock[0])
+    snapshot = EspnPracticeSnapshot.model_validate(espn_snapshot())
+    league = kept.put("caller", "424242", snapshot)
+    clock[0] += 90.0
+    assert kept.age(league) == 90.0
+    clock[0] -= 500.0  # a clock that goes back never gives a negative age
+    assert kept.age(league) == 0.0
+
+
 def test_an_espn_league_sent_by_the_extension_can_be_practiced(
     fake_sleeper: FakeSleeperAPI, tmp_path: Path
 ) -> None:
@@ -334,7 +452,7 @@ def test_an_espn_league_sent_by_the_extension_can_be_practiced(
         assert api.get(f"{PRACTICE}/espn-leagues").json() == []
         refused = api.post(PRACTICE, json={"espnLeague": "424242"})
         assert refused.status_code == 422
-        assert "open this league on ESPN" in refused.json()["detail"]
+        assert "Open this league on ESPN" in refused.json()["detail"]
         sent = api.post("/api/v1/espn/leagues/424242/practice", json=espn_snapshot())
         assert sent.status_code == 200, sent.text
         assert sent.json()["name"] == "Synthetic League"
@@ -343,6 +461,16 @@ def test_an_espn_league_sent_by_the_extension_can_be_practiced(
         assert listed["teams"] == 10
         assert listed["draftType"] == "snake"
         assert listed["yourTeam"]
+        # What the prep pages take from the same read: the real spot, never a made-up one.
+        assert listed["draftSlot"] == 6
+        assert (listed["scoring"], listed["passTd"], listed["tePremium"]) == ("ppr", 4, 0.0)
+        assert listed["slots"]["QB"] == 1
+        assert listed["budget"] is None
+        sent_again = api.post(
+            "/api/v1/espn/leagues/424242/practice", json=espn_snapshot(pick_order=[])
+        )
+        assert sent_again.json()["draftSlot"] is None
+        api.post("/api/v1/espn/leagues/424242/practice", json=espn_snapshot())
         started = api.post(PRACTICE, json={"espnLeague": "424242"})
         assert started.status_code == 201, started.text
         state = started.json()
@@ -383,7 +511,7 @@ def test_an_accounts_espn_leagues_are_its_own_and_go_with_it(
         assert api.post(PRACTICE, json={"espnLeague": "424242"}, headers=theirs).status_code == 422
         kept = api.get("/api/v1/account", headers=mine).json()["kept"]
         assert {
-            "what": "ESPN leagues sent for practice drafts (server memory only)",
+            "what": "ESPN leagues sent for practice drafts",
             "count": 1,
         } in kept
         held = api.app.state.practice_drafts.espn_leagues  # type: ignore[attr-defined]
@@ -436,3 +564,18 @@ def test_the_servers_practice_drafts_add_the_players_its_advice_can_name(tmp_pat
     with practice_api(tmp_path, api_token=None) as api:
         state: Any = cast(Any, api.app).state
         assert state.practice_drafts._extra_players == state.advice.projected_players
+
+
+def test_a_dynasty_league_is_refused_with_a_code(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    """The page goes by the code, so the sentence beside it can be reworded (#1618)."""
+    fake_sleeper.load_scenario("league_snake_3rr")
+    fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]["type"] = 2
+    with practice_api(tmp_path) as api:
+        refused = api.get(f"{PRACTICE}/leagues/{LEAGUE}")
+        assert refused.status_code == 422
+        assert refused.json()["code"] == "dynasty"
+        assert refused.json()["detail"]
+        started = api.post(PRACTICE, json={"sleeperLeague": LEAGUE, "team": "1"})
+        assert started.json()["code"] == "dynasty"

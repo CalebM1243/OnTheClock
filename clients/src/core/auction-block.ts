@@ -16,6 +16,7 @@
 import type { AuctionBlockNow } from "./api.gen";
 import { DRAFT_ID } from "./ids";
 import { socketText } from "./sleeper";
+import { isRecord } from "./guards";
 
 export interface AuctionBlock {
   /** Sleeper's id of the player up for bids: digits, or a team's code for a defense. */
@@ -91,10 +92,6 @@ const PLAYER_ID = /^[A-Za-z0-9]{1,12}$/;
 const MAX_BID = 100_000;
 const MAX_SLOT = 64;
 const MAX_TIME = 8_640_000_000_000_000;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** A whole number from `min` to `max`, given as a number or as digits (Sleeper sends
  * most of these as strings). */
@@ -193,8 +190,9 @@ export function readBlockMessage(data: unknown): { draftId: string; news: BlockN
   if (typeof draftId !== "string" || !DRAFT_ID.test(draftId) || !isRecord(news)) return null;
   const at = typeof news.at === "number" ? wholeNumber(news.at, 0, MAX_TIME) : null;
   const block = readBlock(news.block);
-  if (at === null || block === undefined) return null;
-  return { draftId, news: { block, at } };
+  const nominatingSlot = news.nominatingSlot === undefined ? null : postedSlot(news.nominatingSlot);
+  if (at === null || block === undefined || nominatingSlot === undefined) return null;
+  return { draftId, news: { block, at, ...choosing(block === null ? nominatingSlot : null) } };
 }
 
 /** Fetch as the content script has it; a parameter so the tests need no network. */

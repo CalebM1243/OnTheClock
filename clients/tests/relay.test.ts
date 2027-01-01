@@ -143,10 +143,17 @@ describe("DraftRelay handing a Sleeper draft to the server", () => {
     timers.advance(1);
     await settle();
     expect(posted()).toBe(beforeBlock + 1);
+    timers.advance(6_000); // past the follow-ups of the block read
+    await settle();
+    const beforeDraft = posted();
+    relay.received(page, { kind: "draftSeen" }); // the feeder reads the draft at once
+    timers.advance(1);
+    await settle();
+    expect(posted()).toBe(beforeDraft + 1);
     relay.disconnected(page);
     timers.advance(60_000);
     await settle();
-    expect(posted()).toBe(beforeBlock + 1);
+    expect(posted()).toBe(beforeDraft + 1);
   });
 
   it("tells the page the server's origin and the feed's state, and again when the feed's state changes", async () => {
@@ -417,7 +424,7 @@ describe("DraftRelay", () => {
 
   it("says the extension is not set up instead of connecting nowhere", async () => {
     for (const [settings, why] of [
-      [{ serverUrl: "", token: "" }, "No server has been set up yet."],
+      [{ serverUrl: "", token: "" }, "Nothing is set up yet."],
       [
         { serverUrl: "http://example.test", token: "" },
         "The address must start with https:// (http:// only for localhost).",
@@ -467,6 +474,22 @@ describe("DraftRelay", () => {
     relay.received(page, { kind: "watch", draftId: "456", slot: 2 });
     await settle();
     expect(clients.map((client) => client.options.draftId)).toEqual(["456"]);
+  });
+
+  it("opens the Practice page for the draft asked about, and for nothing the page makes up", () => {
+    const openPractice = vi.fn();
+    const relay = new DraftRelay({
+      loadSettings: () => Promise.resolve({ serverUrl: "https://example.test", token: "t" }),
+      openSettings: () => undefined,
+      openPractice,
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, { kind: "openPractice", draftId: "1180000000000000990", slot: 3 });
+    expect(openPractice).toHaveBeenCalledWith("1180000000000000990", 3);
+    relay.received(page, { kind: "openPractice", draftId: "https://evil.example/", slot: 3 });
+    relay.received(page, { kind: "openPractice", draftId: "123", slot: 99 });
+    expect(openPractice).toHaveBeenCalledOnce();
   });
 
   it("retries, opens the settings and ignores pings and nonsense", async () => {
@@ -644,5 +667,43 @@ describe("DraftRelay when the page moves on while a watch is being set up", () =
     timers.advance(60_000);
     await settle();
     expect(oldPosts()).toBe(before);
+  });
+});
+
+describe("DraftRelay and a finished draft", () => {
+  const WATCHED = { kind: "watch", draftId: "123", slot: 2 } as const;
+
+  async function watching() {
+    const over: boolean[] = [];
+    let options: ChannelOptions | undefined;
+    const relay = new DraftRelay({
+      loadSettings: () =>
+        Promise.resolve({ serverUrl: "https://otc.example.test", token: "t".repeat(40) }),
+      openSettings: () => undefined,
+      over: (_port, is) => over.push(is),
+      createClient: (given) => {
+        options = given;
+        return new Client(given);
+      },
+    });
+    const page = new Page();
+    relay.connected(page);
+    relay.received(page, WATCHED);
+    await settle();
+    over.length = 0;
+    return { over, status: (s: Parameters<ChannelOptions["onStatus"]>[0]) => options?.onStatus(s) };
+  }
+
+  it("says the draft is over when its channel says so, and going again on a retry", async () => {
+    const { over, status } = await watching();
+    status({ phase: "stopped", reason: "finished", detail: "" });
+    status({ phase: "connecting", attempt: 1 });
+    expect(over).toEqual([true, false]);
+  });
+
+  it("takes a channel that gave up for a draft still going on", async () => {
+    const { over, status } = await watching();
+    status({ phase: "stopped", reason: "gaveUp", detail: "" });
+    expect(over).toEqual([]);
   });
 });

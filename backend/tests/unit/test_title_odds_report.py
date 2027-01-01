@@ -155,7 +155,7 @@ def test_a_failed_bracket_read_is_rebuilt_from_the_seeds_and_says_so(fake_sleepe
     bracket = _get(fake_sleeper)["bracket"]
     teams = _by_team(bracket)
     assert bracket["round"] == "final"
-    assert "could not be read" in bracket["note"]
+    assert "couldn't read" in bracket["note"]
     assert "rebuilt from the seeds" not in bracket["caveats"]  # the note says it once
     assert teams[1]["state"] == "in"
     assert teams[3]["state"] == "in"

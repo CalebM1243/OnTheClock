@@ -3,7 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TransactionCard } from "../src/core/api.gen";
 import { Recap } from "../src/league/Recap";
-import { buildAwards, recapText } from "../src/league/recap";
+import { leaderboard } from "../src/league/insights";
+import { buildAwards, recapText } from "../src/league/recap-text";
 
 afterEach(cleanup);
 
@@ -33,8 +34,8 @@ const CARD: TransactionCard = {
           gain: 28,
           weeks: 8,
           firstWeek: null,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [],
           trailWeeks: [],
         },
@@ -45,8 +46,8 @@ const CARD: TransactionCard = {
           gain: -18,
           weeks: 8,
           firstWeek: null,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [],
           trailWeeks: [],
         },
@@ -65,8 +66,8 @@ const CARD: TransactionCard = {
           gain: 12,
           weeks: 9,
           firstWeek: null,
-          getsPhotos: [],
-          givesPhotos: [],
+          getsPlayers: [],
+          givesPlayers: [],
           trail: [],
           trailWeeks: [],
         },
@@ -89,6 +90,11 @@ describe("buildAwards", () => {
     expect(awards[1]?.stat).toBe("-18.0 pts");
   });
 
+  it("says 1 win, not 1 wins", () => {
+    const [luckiest] = buildAwards({ luck: [{ team: "A", wins: 1, expectedWins: 0.4 }] });
+    expect(luckiest?.stat).toBe("1 win");
+  });
+
   it("adds bench, luck and draft awards when given", () => {
     const awards = buildAwards({
       bench: [
@@ -109,6 +115,7 @@ describe("buildAwards", () => {
     expect(by.bench?.detail).toBe("Cost 3 wins.");
     expect(by.unluckiest?.winner).toBe("A");
     expect(by.luckiest?.winner).toBe("B");
+    expect(by.luckiest?.stat).toBe("9 wins");
     expect(by.steal?.winner).toBe("A");
     expect(by.bust?.winner).toBe("B");
   });
@@ -150,8 +157,8 @@ const side = (team: number, gain: number) => ({
   gain,
   weeks: 5,
   firstWeek: null,
-  getsPhotos: [],
-  givesPhotos: [],
+  getsPlayers: [],
+  givesPlayers: [],
   trail: [],
   trailWeeks: [],
 });
@@ -240,6 +247,35 @@ describe("team names", () => {
   });
 });
 
+describe("your own team", () => {
+  it("is marked in the cards and plain in the text to paste", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const teamName = (team: number): string => (team === 5 ? "Gurus" : `Team ${team}`);
+    const { container } = render(<Recap input={{ transactions: CARD, teamName }} you={3} />);
+    const yours = container.querySelector(".otr-yours") as HTMLElement;
+    expect(yours.querySelector("h3")?.textContent).toBe("Your awards");
+    expect(yours.textContent).toContain("Team 3");
+    expect(yours.textContent).toContain("Best trade");
+    const others = [...container.querySelectorAll(".otr-grid .otr-winner")];
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.map((w) => w.textContent)).not.toContain("Team 3");
+    expect(container.querySelectorAll(".otl-leadcard")).toHaveLength(1);
+    fireEvent.click(screen.getByText("Copy as text"));
+    await waitFor(() => expect(writeText).toHaveBeenCalled());
+    expect(writeText.mock.calls[0]?.[0]).toContain("Team 3");
+    expect(writeText.mock.calls[0]?.[0]).not.toContain("(you)");
+  });
+});
+
+describe("a season with no award of yours", () => {
+  it("leads with the first award", () => {
+    const { container } = render(<Recap input={{ transactions: CARD }} you={99} />);
+    expect(container.querySelector(".otr-yours")).toBeNull();
+    expect(container.querySelector(".otl-leadcard .otl-kicker")?.textContent).toBe("Best trade");
+  });
+});
+
 describe("Recap copy failures", () => {
   it("says so when there is no clipboard", () => {
     Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
@@ -253,7 +289,7 @@ describe("Recap copy failures", () => {
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
     render(<Recap input={{ transactions: CARD }} />);
     fireEvent.click(screen.getByText("Copy as text"));
-    await waitFor(() => expect(screen.getByText(/Couldn't copy/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/didn't allow copying/)).toBeTruthy());
   });
 });
 
@@ -272,7 +308,7 @@ describe("recap boundaries", () => {
 
   it("gives no best or worst trade for a zero gain side", () => {
     expect(buildAwards({ transactions: tradeCard(0, 0) })).toEqual([]);
-    expect(buildAwards({ transactions: tradeCard(0.1, -0.1) }).map((a) => a.id)).toEqual([
+    expect(buildAwards({ transactions: tradeCard(3, -3) }).map((a) => a.id)).toEqual([
       "best-trade",
       "worst-trade",
     ]);
@@ -313,10 +349,77 @@ describe("recap boundaries", () => {
       bench: [{ team: "A", pointsLeft: 0.04, winsCost: 0 }],
     });
     const text = recapText(awards);
-    expect(text).toContain("Most points left on the bench: A (0.0 pts)\n".slice(0, -1));
+    expect(text).toContain("Most bench points wasted: A (0.0 pts)\n".slice(0, -1));
     expect(text.endsWith("A (0.0 pts)")).toBe(true);
-    expect(text).toContain("Most active manager: Team 1 (3 moves) Never met");
+    expect(text).toContain("Most active manager: Team 1 (3 moves) Changed their");
     const zero = buildAwards({ transactions: tradeCard(0.04, -0.04) });
     expect(zero[0]?.stat).toBe("+0.0 pts");
+  });
+});
+
+type Move = TransactionCard["moves"][number];
+const gotSide = (over: Partial<Move["sides"][number]>): Move["sides"][number] => ({
+  team: 1,
+  gets: [],
+  gives: [],
+  gain: 0,
+  weeks: 5,
+  firstWeek: 1,
+  getsPlayers: [],
+  givesPlayers: [],
+  trail: [],
+  trailWeeks: [],
+  ...over,
+});
+const cardOf = (moves: Move[]): TransactionCard => ({
+  ...CARD,
+  teams: [{ team: 1, trades: 40, waivers: 6, total: 46, moves: 2 }],
+  moves,
+});
+const gradedTrade = (over: Partial<Move>): Move => ({
+  kind: "trade",
+  week: 2,
+  winner: 1,
+  swing: 64,
+  sides: [gotSide({ gets: ["Star"], gain: 40 }), gotSide({ team: 2, gives: ["Star"], gain: -24 })],
+  ...over,
+});
+
+describe("moves that bring no player, and trades with picks or money", () => {
+  it("leaves no hole in the best trade when one side got no player", () => {
+    const awards = buildAwards({ transactions: cardOf([gradedTrade({})]) });
+    expect(awards.find((a) => a.id === "best-trade")?.detail).not.toContain("for .");
+  });
+
+  it("names no best or worst trade when picks or money changed hands", () => {
+    for (const extra of [{ picks: 2 }, { money: true }]) {
+      const ids = buildAwards({ transactions: cardOf([gradedTrade(extra)]) }).map((a) => a.id);
+      expect(ids).not.toContain("best-trade");
+      expect(ids).not.toContain("worst-trade");
+    }
+  });
+
+  it("keeps a trade with picks out of the gap and trader tiles", () => {
+    const got = cardOf([gradedTrade({ picks: 2 })]);
+    const board = leaderboard({
+      ...got,
+      teams: got.teams.map((t) => ({ ...t, moves: 1, trades: t.team === 1 ? -20 : 20 })),
+    });
+    expect(board.biggestTrade).toBeNull();
+    expect(leaderboard(cardOf([gradedTrade({})])).biggestTrade).not.toBeNull();
+  });
+
+  it("does not call a player who was only dropped the best pickup", () => {
+    const got = cardOf([
+      {
+        kind: "free_agent",
+        week: 3,
+        winner: null,
+        swing: 6,
+        sides: [gotSide({ gives: ["Dropped Dan"], gain: 6 })],
+      },
+    ]);
+    expect(leaderboard(got).bestPickup).toBeNull();
+    expect(buildAwards({ transactions: got }).some((a) => a.id === "best-pickup")).toBe(false);
   });
 });

@@ -32,6 +32,7 @@ import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -62,7 +63,7 @@ from ontheclock.prediction.simulate import (
     simulate_availability,
     simulate_room,
 )
-from ontheclock.prediction.state import BatchState, DraftSpec, limits_kept
+from ontheclock.prediction.state import BatchState, DraftSpec, limits_kept, lineup_need
 from ontheclock.prediction.universe import (
     POSITION_GROUPS,
     G,
@@ -91,7 +92,9 @@ class PlayerOdds(DomainModel):
     nfl_team: str | None = None
     """As the ADP table last saw it: only for showing."""
     adp: float
-    """Expected overall pick in this league (ADP scaled to its number of teams)."""
+    """Expected overall pick in this league (ADP scaled to its number of teams). In a report
+    whose ``picks_from`` is ``ffc``: his place on that list, 0 when he isn't on it (a number,
+    since an installed extension refuses a report without one)."""
     p_next: float = Field(ge=0, le=1)
     """Chance the player is still available at the manager's next pick."""
     p_following: float | None = Field(default=None, ge=0, le=1)
@@ -114,6 +117,16 @@ class LikelyPick(DomainModel):
 
 UPCOMING_LIKELY = 3
 """Likeliest players listed per upcoming pick."""
+
+
+@dataclass(frozen=True)
+class ClockOdds:
+    """What was to be expected of the pick on the clock, from the picks before it."""
+
+    chances: Mapping[str, float]
+    """Player id (as the average-pick table has it) -> chance, likeliest first."""
+    by_average_pick: tuple[str, ...]
+    """The next :data:`UPCOMING_LIKELY` players by average pick who fit the team."""
 
 
 class UpcomingPickOutlook(DomainModel):
@@ -173,8 +186,10 @@ class AvailabilityReport(DomainModel):
     """The likeliest picks for the team on the clock right now (empty if that is this
     manager, or the draft is over)."""
     upcoming_picks: tuple[UpcomingPickOutlook, ...] = ()
-    """Every other team's pick before this manager's next turn, in order (empty when it
-    is this manager's turn, or they have no picks left)."""
+    """Every other team's pick before this manager's next turn, in order. On this
+    manager's own turn: the picks between it and the one after, counted as if the
+    manager takes nobody (after two turns in a row, the picks that follow both).
+    Empty when there is none to count."""
     unknown_players_drafted: int = 0
     """Picks so far of players the ADP table doesn't know (they still fill rosters)."""
     players_from_list: int = 0
@@ -192,6 +207,17 @@ class AvailabilityReport(DomainModel):
     share of simulated drafts."""
     history: HistoryReport | None = None
     """Which past drafts set the managers' starting styles, if any were looked up."""
+    marks_waiting: bool = False
+    """True when the account's autopick marks have no simulation of their own yet (the
+    server runs only a few different sets per draft at once): these are the shared
+    odds, without them, until a place is free. Never set by the predictor itself."""
+    picks_from: Literal["sleeper", "ffc"] = Field(
+        default="sleeper",
+        exclude_if=lambda v: v == "sleeper",
+        json_schema_extra={"x-omitted": True},
+    )
+    """Whose average picks ``players`` holds (#2918); left out for Sleeper's. Never set by
+    the predictor itself."""
 
 
 # ------------------------------------------------------------------------- loading
@@ -774,6 +800,52 @@ class LivePredictor:
 
     # ----------------------------------------------------------------- predict
 
+    def clock_odds(
+        self,
+        engine: DraftEngine,
+        *,
+        manager_id: str | None = None,
+        priors: Mapping[str, Array] | None = None,
+        room_list: Mapping[str, float] | None = None,
+        memo: RebuildMemo | None = None,
+    ) -> ClockOdds | None:
+        """The odds of every player for the pick on the clock, whoever makes it (the
+        numbers behind ``current_pick_likely``), and the next players by average pick
+        who fit that team. Only the picks in ``engine`` are read. ``manager_id``: who
+        makes it, when that is known better than from the order. ``None`` when nobody is
+        on the clock. The other arguments are :meth:`predict`'s."""
+        current = engine.on_the_clock()
+        live = (
+            self.rebuild(engine, priors, room_list)
+            if memo is None
+            else self._remembered(engine, priors, room_list, memo)
+        )
+        owner = manager_id if manager_id is not None or current is None else current.manager_id
+        if current is None or owner not in live.teams:
+            return None
+        team, universe = live.teams[owner], live.universe
+        if isinstance(live.model, LogitMixture):
+            log_p = live.model.log_probs(
+                universe,
+                live.state,
+                team,
+                current.pick_no,
+                log_posterior=self._held(live.model, live.beliefs(), {})[team],
+                lean=live.offsets.get(team),
+            )
+        else:
+            log_p = live.model.log_probs(universe, live.state, team, current.pick_no)
+        log_p = np.asarray(log_p).reshape(-1)
+        order = np.argsort(-log_p, kind="stable")
+        # The universe is in order of average pick.
+        fits = np.flatnonzero(_fitting(live, team))[:UPCOMING_LIKELY]
+        return ClockOdds(
+            chances={
+                universe.player_ids[j]: float(np.exp(log_p[j])) for j in order if log_p[j] > -np.inf
+            },
+            by_average_pick=tuple(universe.player_ids[j] for j in fits),
+        )
+
     def predict(
         self,
         engine: DraftEngine,
@@ -832,6 +904,9 @@ class LivePredictor:
         following_pick_no = my_picks[1] if len(my_picks) > 1 else None
         after_pick_no = my_picks[2] if len(my_picks) > 2 else None
         ahead = [*first, *second, *third]
+        # On the clock the first window is empty, and so is the second between two turns
+        # in a row: the picks to name are the first that any other team makes.
+        counted = first or (second or third if on_the_clock else [])
 
         correction = model.availability_calibration if isinstance(model, LogitMixture) else None
         picked: Array | None = None
@@ -849,7 +924,7 @@ class LivePredictor:
                 log_posteriors=posteriors,
                 offsets=live.offsets,
                 checkpoints=[len(first), len(first) + len(second)],
-                count_picks=len(first),
+                count_picks=len(counted),
                 stop=stop,
             )
             picked = result.picked
@@ -899,7 +974,7 @@ class LivePredictor:
             current_pick_likely=self._likely(
                 model, engine, universe, state, teams, me, posteriors, live.offsets
             ),
-            upcoming_picks=_upcoming(teams, universe, first, picked),
+            upcoming_picks=_upcoming(teams, universe, counted, picked),
             unknown_players_drafted=live.unknown_players_drafted,
             players_from_list=sum(pid not in self._known for pid in universe.player_ids),
             position_limits=spec.position_limits,
@@ -959,13 +1034,20 @@ class LivePredictor:
         *,
         priors: Mapping[str, Array] | None = None,
         rng: np.random.Generator | None = None,
+        room_list: Mapping[str, float] | None = None,
     ) -> tuple[UpcomingPickOutlook, ...]:
         """Every pick still to come in the first ``rounds`` rounds, with the players
         each took most often in the simulation: the scouting report's "who they'll take
         in rounds 1-2" before the draft (:mod:`ontheclock.scouting`). ``priors`` as in
-        :meth:`predict`."""
+        :meth:`predict`.
+
+        ``room_list`` is used only when the ADP table is an earlier season's than the
+        draft's, to bring it up to date as :meth:`predict` does: with the season's own
+        table the report is made from that alone."""
         context = engine.context
-        live = self.rebuild(engine, priors)
+        if not _is_stand_in(self.adp, context.season):
+            room_list = None
+        live = self.rebuild(engine, priors, room_list)
         last = min(rounds * context.settings.teams, context.settings.total_picks)
         made = {pick.pick_no for pick in engine.picks}
         ahead = [
@@ -1068,6 +1150,22 @@ class LivePredictor:
         )
 
 
+def _fitting(live: LiveState, team: int) -> NDArray[np.bool_]:
+    """The players ``team`` can use now: open to it, and of a use to its
+    lineup. Kickers and defenses fit only while their own spot is open,
+    and nobody else fits once the picks left are only enough for the open spots."""
+    state, groups = live.state, live.universe.group
+    need = lineup_need(live.spec, state.counts[0, team])
+    left = live.spec.rounds - int(state.counts[0, team].sum())
+    must = need.open_dedicated > 0
+    useful = must.copy() if left <= int(need.open_dedicated.sum()) else np.ones_like(must)
+    for position in (Position.K, Position.DEF):
+        useful[group_of(position)] = need.open_dedicated[group_of(position)] > 0
+    open_to: NDArray[np.bool_] = state.open_to(team, groups)[0]
+    fits = open_to & useful[groups]
+    return fits if fits.any() else open_to
+
+
 def _account_known(pick: DraftPick) -> bool | None:
     """Whether the platform recorded an account for the pick, where it says (the
     corpus the switching rates were fitted on reads the same Sleeper field)."""
@@ -1126,16 +1224,16 @@ def _corrected(
 def _upcoming(
     teams: Mapping[str, int],
     universe: Universe,
-    first: Sequence[tuple[int, int]],
+    counted: Sequence[tuple[int, int]],
     picked: Array | None,
 ) -> tuple[UpcomingPickOutlook, ...]:
-    """The other teams' picks before the manager's next turn with the players each
-    took most often in the simulation (``picked``: one row per pick in ``first``)."""
-    if picked is None or not first:
+    """The other teams' next picks with the players each took most often in the
+    simulation (``picked``: one row per pick in ``counted``, the first it made)."""
+    if picked is None or not counted:
         return ()
     manager_of = {team: manager_id for manager_id, team in teams.items()}
     out = []
-    for row, (team, pick_no) in zip(picked, first, strict=True):
+    for row, (team, pick_no) in zip(picked, counted, strict=True):
         slot = team + 1
         top = [int(j) for j in np.argsort(-row, kind="stable")[:UPCOMING_LIKELY] if row[j] > 0]
         out.append(

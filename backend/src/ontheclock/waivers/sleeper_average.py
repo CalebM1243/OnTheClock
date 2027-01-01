@@ -1,6 +1,7 @@
 """This week's number in a Sleeper league: the average of Sleeper's and ESPN's
 projection (docs/LINEUP.md, "ESPN's number"). Used by the Lineup tab and the kickoff
-alert only; waivers and trades keep Sleeper's number.
+alert. The Waivers tab and the player view print it too (:meth:`SleeperAverage.held`), but
+their advice, like trades, keeps Sleeper's number.
 
 ESPN's projected stat line replaces Sleeper's for the stats both sites project
 (:data:`~ontheclock.adapters.espn.projections.STAT_KEYS`), and the league's own scoring
@@ -137,6 +138,11 @@ class SleeperAverage:
         except Exception as exc:  # an extra
             _log.info("ESPN's week could not be warmed (%s)", type(exc).__name__)
 
+    def held(self, season: str, week: int) -> bool:
+        """Whether a copy of ESPN's week is already held: a page that only prints the
+        average asks first, so it never reads ESPN itself."""
+        return season.isdecimal() and self._espn.held(int(season), week) is not None
+
     async def apply(
         self,
         players: dict[str, LivePlayer],
@@ -144,9 +150,12 @@ class SleeperAverage:
         season: str,
         week: int,
         scoring: ScoringSettings,
+        *,
+        held_only: bool = False,
     ) -> dict[str, LivePlayer]:
         """Never raises. Waits at most ``wait_seconds`` for the player list, then at most
-        ESPN's own wait for ESPN (the held copy is used when that runs out)."""
+        ESPN's own wait for ESPN (the held copy is used when that runs out).
+        ``held_only``: use the copy held, however soon it is due to be read again."""
         if not season.isdecimal():
             return players
         try:
@@ -157,7 +166,11 @@ class SleeperAverage:
                 return players
             # ESPN's own wait (EspnProjections.wait_seconds) bounds this: a limit around it
             # here would end first and throw away the copy it holds when ESPN is slow.
-            espn = await self._espn.week(int(season), week)
+            espn = (
+                self._espn.held(int(season), week)
+                if held_only
+                else await self._espn.week(int(season), week)
+            )
             if espn is None or (espn.season, espn.week) != (int(season), week):
                 return players
             return await asyncio.to_thread(average_players, players, rows, espn, index, scoring)

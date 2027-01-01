@@ -9,9 +9,7 @@ describe("the shared access-key form", () => {
   it("asks for a key, trims it and hands it on", () => {
     const onKey = vi.fn();
     render(<KeyForm wrongKey={false} onKey={onKey} />);
-    expect(
-      screen.getByText("This page is open to invited users. Enter your access key."),
-    ).toBeTruthy();
+    expect(screen.getByText("Enter your access key to use this page.")).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     fireEvent.input(screen.getByLabelText("Access key"), { target: { value: "  otc_abc " } });
     fireEvent.click(screen.getByRole("button", { name: "Use this key" }));

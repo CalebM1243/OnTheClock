@@ -1,4 +1,4 @@
-"""Analyze one proposed trade between two teams of a league (docs/TRADES.md).
+"""Analyze one proposed trade between two or three teams of a league (docs/TRADES.md).
 
 A side's number (``value``) is the change in its best-lineup points over the weeks
 counted (:mod:`lineup`) and nothing else. Adding a quarter of the players' points
@@ -11,7 +11,7 @@ ESPN share this code; ESPN has no measurement of its own."""
 from __future__ import annotations
 
 import math
-from collections.abc import Collection
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 
 from ontheclock.trades.league import TradeLeague, TradeTeam
@@ -170,29 +170,74 @@ def trade_sides(
     ``lineups`` for many swaps of one league works each roster out once. ``detail``:
     also each side's lineup week by week and who starts more or less (the finder does
     not need it)."""
+    return (
+        _side(lineups, a, give_a, give_b, detail),
+        _side(lineups, b, give_b, give_a, detail),
+    )
+
+
+def _side(
+    lineups: Lineups,
+    team: TradeTeam,
+    gives: frozenset[str],
+    gets: frozenset[str],
+    detail: bool,
+) -> SideResult:
+    """What one team's lineup does when it gives ``gives`` and gets ``gets``."""
     points = lineups.players
-    league = lineups.league
+    active = frozenset(team.active)
+    limit = max(lineups.league.roster_cap, len(active))
+    after, dropped = lineups.fit((active - gives) | gets, limit)
+    weekly, starts = _detail(lineups, active, after) if detail else ((), ())
+    return SideResult(
+        team.team_id,
+        team.label,
+        tuple(sorted(gives)),
+        tuple(sorted(gets)),
+        tuple(dropped),
+        sum(points.of(p) for p in gives),
+        sum(points.of(p) for p in gets),
+        lineups.points(active),
+        lineups.points(after),
+        weekly,
+        starts,
+    )
 
-    def side(team: TradeTeam, gives: frozenset[str], gets: frozenset[str]) -> SideResult:
-        active = frozenset(team.active)
-        limit = max(league.roster_cap, len(active))
-        after, dropped = lineups.fit((active - gives) | gets, limit)
-        weekly, starts = _detail(lineups, active, after) if detail else ((), ())
-        return SideResult(
-            team.team_id,
-            team.label,
-            tuple(sorted(gives)),
-            tuple(sorted(gets)),
-            tuple(dropped),
-            sum(points.of(p) for p in gives),
-            sum(points.of(p) for p in gets),
-            lineups.points(active),
-            lineups.points(after),
-            weekly,
-            starts,
-        )
 
-    return (side(a, give_a, give_b), side(b, give_b, give_a))
+@dataclass(frozen=True)
+class ThreeResult:
+    week: int
+    weeks_counted: int
+    sides: tuple[SideResult, ...]
+
+
+def analyze_three(
+    league: TradeLeague, gives: Sequence[tuple[str, Mapping[str, str]]]
+) -> ThreeResult:
+    """A trade between three teams: for each, its number and where each player it gives
+    goes. Each side is valued as a side of a two-team trade is; there is no
+    :func:`confidence`, which was only measured between two teams."""
+    if league.week > league.last_week:
+        raise TradeError("the season is over")
+    teams = [_team(league, team_id) for team_id, _ in gives]
+    if len({t.team_id for t in teams}) != 3 or len(teams) != 3:
+        raise TradeError("a three-team trade needs three different teams")
+    given = [_gives(team, moves) for team, (_, moves) in zip(teams, gives, strict=True)]
+    got: dict[str, set[str]] = {t.team_id: set() for t in teams}
+    for team, (_, moves) in zip(teams, gives, strict=True):
+        for player, to in moves.items():
+            if to == team.team_id or to not in got:
+                raise TradeError("each player goes to one of the other two teams")
+            got[to].add(player)
+    if not all(given) or not all(got.values()):
+        raise TradeError("every team has to give a player and get one")
+    points = PlayerPoints(league)
+    lineups = Lineups(points)
+    sides = tuple(
+        _side(lineups, team, out, frozenset(got[team.team_id]), False)
+        for team, out in zip(teams, given, strict=True)
+    )
+    return ThreeResult(league.week, points.window(), sides)
 
 
 def _whole(weeks: float) -> int:

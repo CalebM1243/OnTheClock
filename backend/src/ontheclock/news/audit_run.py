@@ -33,14 +33,26 @@ JUDGE_MODEL = "claude-opus-5-6"
 AUDITS = "audits"
 CASES_PER_CALL = 10
 MAX_REASON = 500
-PROMPTS = {"precision": "audit_precision_v1", "recall": "audit_recall_v1"}
+PROMPTS = {"precision": "audit_precision_v2", "recall": "audit_recall_v2"}
+KEPT_ON = frozenset({EventClass.INJURY, EventClass.SUSPENSION, EventClass.ROLE_CHANGE})
+"""The classes the 2026 test's main question rests on: they cannot be switched off."""
 VERDICTS = {
     "precision": frozenset({"supported", "not_supported", "unclear"}),
     "recall": frozenset({"missed", "none", "unclear"}),
 }
 _SHOWN = {
     "precision": ("case", "claim", "evidence"),
-    "recall": ("case", "title", "desc", "published", "news_up_to", "players", "already_recorded"),
+    "recall": (
+        "case",
+        "title",
+        "desc",
+        "published",
+        "stored_at",
+        "news_up_to",
+        "week_1_starts",
+        "players",
+        "already_recorded",
+    ),
 }
 
 
@@ -54,6 +66,8 @@ class Request:
     seed: int = audit.SEED
     program: str = "claude"
     limits: Limits = field(default_factory=Limits)
+    off: tuple[str, ...] = ()
+    """Classes left out of the sample and the final files."""
 
 
 def class_definitions() -> str:
@@ -108,6 +122,7 @@ def audit_id(request: Request) -> str:
         sorted(request.agree_with),
         request.model,
         request.seed,
+        sorted(set(request.off)),
         *(extract._sha(system_text(kind)) for kind in PROMPTS),
     ]
     return f"audit-{extract._sha(json.dumps(fields))[:12]}"
@@ -116,6 +131,8 @@ def audit_id(request: Request) -> str:
 def make_plan(request: Request) -> tuple[Path, dict[str, Any]]:
     """The audit's folder and cases: from ``plan.json`` if it exists, else drawn now.
     Writes nothing."""
+    if refused := sorted(set(request.off) & KEPT_ON):
+        raise EventError(f"{', '.join(refused)} cannot be switched off: the main question uses it")
     name = audit_id(request)
     folder = request.out / AUDITS / name
     if (saved := extract._read(folder / "plan.json")) is not None:
@@ -124,13 +141,15 @@ def make_plan(request: Request) -> tuple[Path, dict[str, Any]]:
     data = audit.read_runs(store, request.runs)
     if request.agree_with:
         data = audit.agreeing(data, audit.read_runs(store, request.agree_with))
+    off = sorted(set(request.off))
+    checked = audit.without(data, off)
     if request.model in data.models:
         raise EventError(f"the judge must not be the model that extracted ({request.model})")
-    if not data.events:
+    if not checked.events:
         raise EventError("these runs hold no events to audit")
     rng = random.Random(request.seed)  # noqa: S311 - a repeatable sample, not a secret
     population: dict[str, int] = {}
-    for event in data.events:
+    for event in checked.events:
         population[event.event_class.value] = population.get(event.event_class.value, 0) + 1
     return folder, {
         "audit": name,
@@ -141,9 +160,22 @@ def make_plan(request: Request) -> tuple[Path, dict[str, Any]]:
         "seed": request.seed,
         "population": population,
         "unfinished": data.unfinished,
-        "precision": audit.precision_cases(data, rng),
+        "off": off,
+        "final": {run: [e.to_dict() for e in mine] for run, mine in checked.by_run.items()},
+        "precision": audit.precision_cases(checked, rng),
+        # recall reads against everything recorded: a class that is off was not missed
         "recall": audit.recall_cases(data, rng),
     }
+
+
+def _write_final(folder: Path, final: Mapping[str, list[Any]]) -> list[str]:
+    """The events that passed, one file per audited run, and each file's SHA-256."""
+    lines = []
+    for run, events in final.items():
+        path = folder / f"final-{run}.json"
+        extract._write(path, events)
+        lines.append(f"{path}: {len(events)} event(s), sha256 {extract._sha(path.read_bytes())}")
+    return lines
 
 
 def _answers(folder: Path) -> dict[str, dict[str, str]]:
@@ -256,11 +288,13 @@ def run_audit(request: Request, clock: Callable[[], float] = time.monotonic) -> 
         answers = _answers(folder)
         verdict, page = audit_report(plan, answers)
         (folder / "report.md").write_text(page, encoding="utf-8")
+        final = _write_final(folder, plan["final"]) if verdict.ok else []
     left = len(_calls(plan, answers))
     lines = [
         f"{plan['audit']}: {folder / 'report.md'}",
         verdict.text,
         f"this invocation made {runner.calls} call(s)",
+        *final,
     ]
     code = 0 if verdict.ok else 1 if left else 2
     if runner.stop is not None:

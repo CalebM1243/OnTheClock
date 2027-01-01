@@ -123,3 +123,65 @@ Caveats:
   table's.
 - The same-season gain is small. A later retrain that sees more of the season's drafts
   could change the best share; the constant is in one place.
+
+## Names (issue 2464)
+
+A player the table and the list both know takes the list's spelling ("James Cook III"): the
+table comes from past drafts, whose names lack it. Matched by id, and no number changes.
+ESPN and Yahoo lists are spelled with Sleeper's name, which is the advice's. Practice
+drafts take the advice's name for every player the projections know, with or without a list.
+
+## A few late drafts must not replace the season
+
+The weekly decay (`adp_week_decay`, 0.2 on the server's model since 24 Dec) weighed the
+older weeks down however few drafts the new week had, so one or two drafts in December
+counted for nearly everything. In the 2026 half PPR table one draft held 99.8% of the
+weight of 1,151, and a kicker taken once at pick 81 had an average pick of 81. The held-out
+scores missed it: they use the table of the week before each draft, and nearly all of
+those drafts are in August.
+
+It showed as a kicker put first in round 6 (pick 78) of a 14-team superflex draft with no
+list. That table held 198 players for a board of 238 picks. The simulated room never takes
+a player it doesn't know, so it ran out of players before the end, anyone could be had
+later for nothing, and even a kicker cost nothing early. The kickers' own odds were not
+the reason: with the other missing players added and the kickers still unknown, the
+kicker falls 16 points behind. Rooms with a list were hurt too, since half of a player's
+place is the table's.
+
+`DatasetConfig.adp_kept_drafts` (100) is the floor: the older weeks together never count
+for less than 100 drafts, or than they were. In August, with hundreds of drafts a week,
+it changes next to nothing. It takes effect when the tables are built, so a models folder
+keeps its old ones until then. The same superflex table built again holds 280 players, and
+at three such round 6 picks the best kicker or defense goes from 0 to 0.7 points behind
+the first option to 26 to 32.
+
+Brier score of "lasts to the next pick" on real Sleeper drafts, 300 simulated runs, the
+change against no floor:
+
+| Drafts and tables | No floor | Floor 100 |
+| --- | --- | --- |
+| 2025, weeks 41 to 52 (160 drafts), the table of the week before | 0.0330 | 0.0000 [-0.0005, +0.0004] |
+| 2026, weeks 45 to 52 (51 drafts), the table of the week before | 0.0329 | 0.0000 [-0.0012, +0.0011] |
+| 2026, weeks 33 to 36 (36 drafts), the whole 2025 table: what a 2027 draft gets | 0.0342 | **-0.0033 [-0.0041, -0.0026]** |
+| The same drafts and table, with the room's list | 0.0186 | **-0.0011 [-0.0015, -0.0007]** |
+
+Floors of 30 and 300 score about the same (-0.0030 and -0.0023 on the third row), so the
+exact number matters little.
+
+Whole made-up drafts, the same drafts on the live tables and on the same tables built
+again with the floor. We follow the advice, the other teams follow Sleeper's August draft
+order with noise, and our finished team is scored in season points on this app's own
+projections, about 2,000 a team. Six shapes: 10 to 16 teams, PPR, half PPR and standard,
+one quarterback and superflex.
+
+| Room's list | Drafts | Change in our team |
+| --- | --- | --- |
+| Not read | 38 | **+37 [+27, +49]** |
+| Read | 38 | **+17 [+10, +24]** |
+
+In no shape did the average fall. A kicker or defense was taken in the first 10 rounds in
+13 drafts of 78 before and 2 after.
+
+Tried and left out: adding the players a scoring format's table lacks from the season's
+table over every format. With the new tables it adds nothing (-5 points a draft, -11 to +1, 22 drafts), and on the old ones it made 10-team
+superflex drafts worse.

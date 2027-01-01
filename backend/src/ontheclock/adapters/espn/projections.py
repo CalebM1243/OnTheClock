@@ -37,7 +37,7 @@ from typing import Any, TypeGuard
 
 import httpx
 
-from ontheclock import __version__
+from ontheclock import __version__, outside
 from ontheclock.adapters.espn.mapping import POSITIONS, nfl_team
 from ontheclock.adapters.read_status import ReadStatus
 from ontheclock.domain.enums import Position
@@ -278,7 +278,7 @@ class EspnProjections:
         self._kept: dict[tuple[int, int], _Kept] = {}
         self._reading: dict[tuple[int, int], asyncio.Task[EspnWeek | None]] = {}
         self._failed: float | None = None
-        self.status = ReadStatus()
+        self.status = ReadStatus(source=outside.ESPN)
         """Whether the last read worked (``/healthz``)."""
         self.reads = 0
         """How many reads were started (for tests and logs)."""

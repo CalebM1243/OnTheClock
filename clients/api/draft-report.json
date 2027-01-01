@@ -1,0 +1,373 @@
+{
+ "paths": {
+  "/api/v1/espn/leagues/{league_id}/draft-report": {
+   "get": {
+    "operationId": "espn_draft_report_api_v1_espn_leagues__league_id__draft_report_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonDraftReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Draft Report",
+    "tags": [
+     "draft-report"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/draft-report": {
+   "get": {
+    "operationId": "sleeper_draft_report_api_v1_sleeper_leagues__league_id__draft_report_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username, to find your team",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your team",
+       "title": "User"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/SeasonDraftReport"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Draft Report",
+    "tags": [
+     "draft-report"
+    ]
+   }
+  },
+  "/api/v1/sleeper/leagues/{league_id}/past-drafts": {
+   "get": {
+    "operationId": "sleeper_past_drafts_api_v1_sleeper_leagues__league_id__past_drafts_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,25}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     },
+     {
+      "description": "Sleeper username, to find your team",
+      "in": "query",
+      "name": "user",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "pattern": "^[A-Za-z0-9_]{1,40}$",
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Sleeper username, to find your team",
+       "title": "User"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PastDrafts"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Sleeper Past Drafts",
+    "tags": [
+     "draft-report"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "PastDraft": {
+   "additionalProperties": false,
+   "properties": {
+    "kind": {
+     "enum": [
+      "snake",
+      "auction"
+     ],
+     "title": "Kind",
+     "type": "string"
+    },
+    "myTeam": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Myteam"
+    },
+    "picks": {
+     "items": {
+      "$ref": "#/components/schemas/PastPick"
+     },
+     "title": "Picks",
+     "type": "array"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    },
+    "teamNames": {
+     "additionalProperties": {
+      "type": "string"
+     },
+     "title": "Teamnames",
+     "type": "object"
+    },
+    "teams": {
+     "title": "Teams",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "season",
+    "kind",
+    "teams",
+    "picks"
+   ],
+   "title": "PastDraft",
+   "type": "object"
+  },
+  "PastDrafts": {
+   "additionalProperties": false,
+   "properties": {
+    "closed": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Closed"
+    },
+    "notes": {
+     "items": {
+      "type": "string"
+     },
+     "title": "Notes",
+     "type": "array"
+    },
+    "seasons": {
+     "items": {
+      "$ref": "#/components/schemas/PastDraft"
+     },
+     "title": "Seasons",
+     "type": "array"
+    }
+   },
+   "title": "PastDrafts",
+   "type": "object"
+  },
+  "PastPick": {
+   "additionalProperties": false,
+   "properties": {
+    "amount": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Amount"
+    },
+    "club": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Club"
+    },
+    "games": {
+     "title": "Games",
+     "type": "integer"
+    },
+    "keeper": {
+     "title": "Keeper",
+     "type": "boolean"
+    },
+    "name": {
+     "title": "Name",
+     "type": "string"
+    },
+    "over": {
+     "title": "Over",
+     "type": "number"
+    },
+    "pickNo": {
+     "title": "Pickno",
+     "type": "integer"
+    },
+    "playerId": {
+     "title": "Playerid",
+     "type": "string"
+    },
+    "points": {
+     "anyOf": [
+      {
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Points"
+    },
+    "position": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Position"
+    },
+    "rank": {
+     "anyOf": [
+      {
+       "type": "integer"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Rank"
+    },
+    "round": {
+     "title": "Round",
+     "type": "integer"
+    },
+    "team": {
+     "title": "Team",
+     "type": "integer"
+    },
+    "unrated": {
+     "title": "Unrated",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "pickNo",
+    "round",
+    "team",
+    "playerId",
+    "name",
+    "position",
+    "club",
+    "keeper",
+    "amount",
+    "points",
+    "games",
+    "rank",
+    "over",
+    "unrated"
+   ],
+   "title": "PastPick",
+   "type": "object"
+  }
+ }
+}

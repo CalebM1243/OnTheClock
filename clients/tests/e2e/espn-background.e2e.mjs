@@ -4,13 +4,14 @@
 //   npm run build:extension && node tests/e2e/espn-background.e2e.mjs
 //
 // A stand-in for lm-api-reads.fantasy.espn.com (HTTPS, a throwaway certificate, reached
-// through --host-resolver-rules) and a stand-in for OnTheClock's server. The test opens
+// through --host-resolver-rules) and a stand-in for Handcuff's server. The test opens
 // a league page, closes the tab, rings the worker's alarm and checks that the server gets
 // a fresh snapshot, and that the worker's own request to ESPN carried the login cookie
 // (Chrome adds it because of the host permission). The same again after the extension
 // reloads itself. Nothing reaches the internet; every wait has a limit and the run is
 // cut off after two minutes.
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as httpServer } from "node:http";
 import { createServer as httpsServer } from "node:https";
@@ -148,7 +149,7 @@ async function main() {
     );
     await new Promise((resolve) => espn.listen(0, "127.0.0.1", resolve));
 
-    // The stand-in OnTheClock server: takes the posts and says yes.
+    // The stand-in Handcuff server: takes the posts and says yes.
     const posts = [];
     const ours = httpServer((request, response) => {
         const chunks = [];
@@ -162,6 +163,20 @@ async function main() {
             response.writeHead(200, { "content-type": "application/json" });
             response.end("{}");
         });
+    });
+    // A draft's live channel: opened and closed at once with 1000, "the draft is over".
+    let finishedDrafts = 0;
+    ours.on("upgrade", (request, socket) => {
+        const accept = createHash("sha1")
+            .update(`${request.headers["sec-websocket-key"]}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+            .digest("base64");
+        socket.write(
+            "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n" +
+                `Connection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`,
+        );
+        socket.on("error", () => undefined);
+        socket.end(Buffer.from([0x88, 0x02, 0x03, 0xe8]));
+        finishedDrafts += 1;
     });
     await new Promise((resolve) => ours.listen(0, "127.0.0.1", resolve));
     const serverUrl = `http://127.0.0.1:${ours.address().port}`;
@@ -247,6 +262,15 @@ async function main() {
             "the league is remembered with exactly six facts and the right team",
         );
         await page.close();
+        // The page may still have been reading history when it closed: wait until ESPN has
+        // heard nothing for half a second, or a late page request counts as the worker's.
+        let heard = -1;
+        const quietBy = Date.now() + WAIT;
+        while (heard !== espnRequests.length) {
+            if (Date.now() > quietBy) throw new Error("e2e: ESPN's requests never settled");
+            heard = espnRequests.length;
+            await new Promise((resolve) => setTimeout(resolve, 500));
+        }
 
         // 2. No tab open: ring the alarm after the league has gone stale.
         async function makeStaleAndWake(w) {
@@ -277,6 +301,27 @@ async function main() {
             fromWorker.every((r) => !r.origin.startsWith("https://fantasy.espn.com")),
             "the requests came from the extension, not from a page",
         );
+
+        // A finished draft left open in a tab does not hold the reads back.
+        await context.route("https://sleeper.com/**", (route) =>
+            route.fulfill({
+                contentType: "text/html",
+                body: "<!doctype html><html><body><h1>A stand-in draft page</h1></body></html>",
+            }),
+        );
+        const draft = await context.newPage();
+        await draft.goto("https://sleeper.com/draft/nfl/123");
+        await until("the finished draft's channel", () => finishedDrafts >= 1);
+        // The worker hears the close a moment after the server sends it.
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
+        const whileOpen = waiversPosts().length;
+        await makeStaleAndWake(worker);
+        await until(
+            "a snapshot with the finished draft open",
+            () => waiversPosts().length > whileOpen,
+        );
+        check(true, "a finished draft left open in a tab does not stop the background reads");
+        await draft.close();
 
         // 3. No login anywhere we keep or send.
         const dump = JSON.stringify(

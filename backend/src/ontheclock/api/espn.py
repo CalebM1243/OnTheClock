@@ -56,6 +56,7 @@ from ontheclock.adapters.espn.source import (
     EspnFeeds,
     TooManyFeedsError,
 )
+from ontheclock.api.account import note_draft_reading
 from ontheclock.api.channel import LiveChannels
 from ontheclock.api.imports import keep_history
 from ontheclock.api.security import (
@@ -81,6 +82,7 @@ from ontheclock.api.sleeper import (
 from ontheclock.domain.models import DomainModel, DraftContext, ExtensionModel
 from ontheclock.sessions import DraftHub, SessionNotReadyError, TooManySessionsError
 from ontheclock.sessions.espn_players import SleeperPlayerList
+from ontheclock.usage.features import UPLOAD, Feature, counts_as, not_counted
 
 log = logging.getLogger(__name__)
 
@@ -264,6 +266,7 @@ def _unavailable(exc: AdapterError) -> HTTPException:
         503: {"description": "The server is following as many drafts as it allows."},
     },
 )
+@not_counted(UPLOAD)
 async def start_feed(
     request: Request, feeds: Feeds, hub: Hub, background: BackgroundTasks
 ) -> FeedStarted:
@@ -357,6 +360,7 @@ def _started_by(owner: object | None, caller: Caller | None) -> bool:
 
 
 @router.get("/feeds/mine", response_model=MyFeeds)
+@not_counted(UPLOAD)
 async def my_feeds(request: Request, response: Response, feeds: Feeds) -> MyFeeds:
     """The ESPN drafts this account's extension is following now. Read from memory:
     it costs no call to ESPN or Sleeper."""
@@ -393,6 +397,7 @@ async def my_feeds(request: Request, response: Response, feeds: Feeds) -> MyFeed
         413: {"description": "The body is too large."},
     },
 )
+@not_counted(UPLOAD)
 async def say_goodbye(request: Request, feed_id: FeedIdPath, feeds: Feeds) -> Response:
     """The extension's word that the draft tab's connection to it closed. The board is
     marked stale if no batch follows within a few seconds; the feed does not end (a
@@ -421,8 +426,9 @@ async def say_goodbye(request: Request, feed_id: FeedIdPath, feeds: Feeds) -> Re
         413: {"description": "The body is too large."},
     },
 )
+@not_counted(UPLOAD)
 async def push_frames(
-    request: Request, feed_id: FeedIdPath, feeds: Feeds, hub: Hub
+    request: Request, feed_id: FeedIdPath, feeds: Feeds, hub: Hub, background: BackgroundTasks
 ) -> FramesApplied | Response:
     """The draft room's lines, in the order they arrived, from the extension that
     started the feed."""
@@ -455,6 +461,10 @@ async def push_frames(
         # Keeps the feed counted as one of the account's drafts while its room talks.
         # Never refused here: the feed was counted when it started.
         allowance.use(caller, feed_id)
+    if batch.lines and result.picks > 0:
+        note_draft_reading(
+            request, background, "espn", feed_id, result.picks, complete=result.complete
+        )
     try:
         # Keeps the session followed while its draft room talks, viewers or not.
         await hub.open(feed_id)
@@ -473,6 +483,7 @@ async def push_frames(
     response_model=LiveDraft,
     responses={204: {"description": "Nothing has changed since version `since`."}},
 )
+@counts_as(Feature.LIVE_DRAFT)
 async def live_feed(
     request: Request,
     feed_id: FeedIdPath,
@@ -508,6 +519,7 @@ async def live_feed(
 
 
 @router.put("/feeds/{feed_id}/presence", response_model=SaidPresence)
+@counts_as(Feature.LIVE_DRAFT)
 async def feed_presence(
     request: Request,
     feed_id: FeedIdPath,
@@ -524,7 +536,7 @@ async def feed_presence(
         session, engine = await hub.engine(feed_id)
     except AdapterError as exc:
         raise _unavailable(exc) from exc
-    return say_presence(session, engine, predictions, slot, body.presence)
+    return say_presence(session, engine, predictions, slot, body.presence, client_address(request))
 
 
 # The channel takes its token in its first message, so it is not under the router's
@@ -547,3 +559,6 @@ async def feed_channel(
         limited=limit.retry_after(client) is not None,
         cookie_token=websocket_session(websocket),
     )
+
+
+ROUTERS = (router, channel_router)

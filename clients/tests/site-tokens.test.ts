@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { SITE_CSS } from "../src/site/base";
-import { CHART, COLOR, TOKENS_CSS } from "../src/site/tokens";
+import { CHART, COLOR, LIGHT, TOKENS_CSS } from "../src/site/tokens";
 
 /** WCAG relative luminance of a #rrggbb colour. */
 function luminance(hex: string): number {
@@ -52,6 +52,14 @@ describe("design tokens", () => {
     expect(contrast(COLOR.bad, COLOR.badBg)).toBeGreaterThanOrEqual(4.5);
   });
 
+  it.each([
+    ["dark", COLOR],
+    ["light", LIGHT.color],
+  ])("the end of a bar shows in %s mode", (_, color) => {
+    for (const bg of [color.surface, color.raised, color.inset])
+      expect(contrast(color.meter, bg)).toBeGreaterThanOrEqual(3);
+  });
+
   it("chart marks stand out from the card and the page", () => {
     for (const mark of [...CHART.series, CHART.gain, CHART.loss])
       for (const bg of [COLOR.surface, COLOR.bg, COLOR.inset])
@@ -82,5 +90,38 @@ describe("design tokens", () => {
         .map((name) => `${file}: ${name}`),
     );
     expect(missing).toEqual([]);
+  });
+
+  it("styles search placeholders with a valid rule, at least 4.5:1 on every field background", () => {
+    // A pseudo-element can't sit inside :where(), which drops the whole rule: the
+    // browser's own #757575 then shows (3.7:1 on the card).
+    const rule = /([^{}]*)::placeholder \{([^}]*)\}/.exec(SITE_CSS);
+    expect(rule).not.toBeNull();
+    expect(rule?.[1]).not.toMatch(/:where\([^)]*$/);
+    expect(rule?.[2]).toMatch(/opacity: 1/);
+    const token = /color: var\(--ot-([a-z0-9-]+)\)/.exec(rule?.[2] ?? "")?.[1];
+    const colour = COLOR[token as keyof typeof COLOR];
+    for (const surface of [COLOR.surface, COLOR.inset, COLOR.raised])
+      expect(contrast(colour, surface)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("sizes text from one unit that follows the text size setting (#1018)", () => {
+    for (const name of ["xs", "sm", "base", "md", "lg", "xl", "title", "display", "hero"])
+      expect(TOKENS_CSS).toMatch(
+        new RegExp(`--ot-text-${name}: calc\\(\\d+ \\* var\\(--ot-u\\)\\);`),
+      );
+    // Never smaller than today, never more than twice.
+    expect(TOKENS_CSS).toContain("--ot-u: clamp(1px, calc(1rem / 16), 2px);");
+    const apple = /@supports \(font: -apple-system-body\)[^{]*\{([\s\S]*?)\n\}/.exec(TOKENS_CSS);
+    expect(apple?.[1]).toContain("font: -apple-system-body;");
+    expect(apple?.[1]).toContain("--ot-u: clamp(1px, calc(1rem / 17), 2px);");
+    // The root's own size is the browser's: a size of ours there would undo the setting.
+    expect(SITE_CSS).not.toMatch(/html[^{}]*\{[^}]*\bfont(-size)?:/);
+  });
+
+  it("raises the greys when the person asks for more contrast", () => {
+    expect(TOKENS_CSS).toMatch(
+      /@media \(prefers-contrast: more\) \{\s*:root:root:root \{[^}]*--ot-muted: var\(--ot-text-2\)[^}]*--ot-faint: var\(--ot-text-2\)/,
+    );
   });
 });

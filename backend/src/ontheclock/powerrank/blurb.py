@@ -66,9 +66,9 @@ def blurb(team: TeamRank, ranking: Ranking) -> str:
             return _join("Takes over first place", form, 1)
         return _join(f"Still on top at {team.average_points:.1f} points a game", form, 1)
     if move >= BIG_MOVE:
-        return _join(f"Up {_spots(move)} this week", form, 1)
+        return _join(f"Up {_spots(move)} in week {ranking.week}", form, 1)
     if -move >= BIG_MOVE:
-        return _join(f"Down {_spots(-move)} this week", form, -1)
+        return _join(f"Down {_spots(-move)} in week {ranking.week}", form, -1)
     if team.streak >= LONG_STREAK:
         return _join(f"{team.streak} straight weeks above the league median", form, 1)
     if -team.streak >= LONG_STREAK:

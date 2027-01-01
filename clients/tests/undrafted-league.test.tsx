@@ -1,6 +1,6 @@
 /** A league that hasn't drafted (issue #954): Lineup, Waivers and Trades lead to its draft
  * (or say the season is over, or that it starts with week 1) instead of an error. */
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { espnState, readState, STATE_TIMEOUT_MS } from "../src/league/draft-state";
@@ -106,45 +106,160 @@ describe("reading a league's state", () => {
   });
 });
 
-describe.each([
-  ["lineup", /Your draft hasn't happened yet/],
-  ["waivers", /Your draft hasn't happened yet/],
-  ["trade", /Your draft hasn't happened yet/],
-])("the %s tab of a league that hasn't drafted", (tab, title) => {
-  it("leads to the draft and to practice, with no error and nothing asked of the tab", async () => {
-    const { urls, fetch } = server({ status: "pre_draft", draftId: "9001", hasPlayers: false });
-    open(tab, sleeperStore(), fetch);
-    await screen.findByText(title);
-    const follow = screen.getByRole("link", { name: "Follow this league's draft" });
-    expect(follow.getAttribute("href")).toBe("/app/?draft=9001");
-    const practice = screen.getByRole("link", { name: "Practice in this league" });
+describe("the first tab until the draft", () => {
+  it("is Your league, in the tab, the title and the browser, and leads to practice", async () => {
+    const { fetch } = server({ status: "pre_draft", draftId: "9001", hasPlayers: false });
+    open("week", sleeperStore(), fetch);
+    await screen.findByRole("heading", { name: "Not drafted yet" });
+    screen.getByRole("heading", { level: 1, name: "Your league" });
+    screen.getByRole("button", { name: "Your league" });
+    expect(screen.queryByRole("button", { name: "This week" })).toBeNull();
+    await waitFor(() => expect(document.title).toBe("Your league · League · Handcuff"));
+    const row = screen.getByRole("link", { name: /Not drafted yet/ });
+    expect(row.getAttribute("href")).toBe("/app/");
+    const practice = screen.getByRole("link", { name: "Practice this draft" });
     expect(practice.getAttribute("href")).toBe(`/app/practice/?league=${LEAGUE}`);
-    expect(screen.queryByRole("alert")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
-    expect(asked(urls, "lineup") || asked(urls, "waivers") || asked(urls, "trade")).toBe(false);
+    expect(screen.getByRole("link", { name: "League rules" }).getAttribute("href")).toBe(
+      "#league-rules",
+    );
   });
 
-  it("says the draft is on while it is, with the follow link only", async () => {
+  it("keeps its name when a page under More opens first", async () => {
+    const { fetch } = server({ status: "pre_draft", draftId: "9001", hasPlayers: false });
+    open("league-history", sleeperStore(), fetch);
+    expect(await screen.findByRole("button", { name: "Your league" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "This week" })).toBeNull();
+    cleanup();
+    // A state the server can't say: the season's name stays.
+    const unknown = server({});
+    open("league-history", sleeperStore(), unknown.fetch);
+    await waitFor(() => expect(asked(unknown.urls, "format")).toBe(true));
+    await act(() => Promise.resolve());
+    expect(screen.getByRole("button", { name: "This week" })).toBeTruthy();
+  });
+
+  it("says the draft is on while it is, with the way into it only", async () => {
     const { fetch } = server({ status: "drafting", draftId: "9002" });
-    open(tab, sleeperStore(), fetch);
-    await screen.findByText("Your draft is on now");
-    expect(screen.getByRole("link", { name: "Follow this league's draft" })).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Practice in this league" })).toBeNull();
+    open("week", sleeperStore(), fetch);
+    await screen.findByText("Draft on now");
+    const go = screen.getByRole("link", { name: "Go to your draft" });
+    expect(go.getAttribute("href")).toBe("/app/?draft=9002");
+    expect(screen.queryByRole("link", { name: "Practice this draft" })).toBeNull();
   });
 
   it("leaves the follow link out when Sleeper names no draft", async () => {
     const { fetch } = server({ status: "pre_draft", draftId: null });
-    open(tab, sleeperStore(), fetch);
-    await screen.findByText(title);
+    open("week", sleeperStore(), fetch);
+    expect(await screen.findByRole("link", { name: "Practice this draft" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Follow this league's draft" })).toBeNull();
-    expect(screen.getByRole("link", { name: "Practice in this league" })).toBeTruthy();
+  });
+
+  it("is This week again after the draft, without a reload", async () => {
+    let status = "drafting";
+    let now = 0;
+    const urls: string[] = [];
+    const fetch: LeagueFetch = (url) => {
+      urls.push(url);
+      return url.endsWith("/format") && status !== "down"
+        ? reply(200, { status, draftId: "9002" })
+        : reply(503);
+    };
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={sleeperStore()}
+        fetch={fetch}
+        now={() => now}
+        tabHistory={startOn("lineup")}
+      />,
+    );
+    await screen.findByRole("button", { name: "Your league" });
+    const back = (): void => void document.dispatchEvent(new Event("visibilitychange"));
+    const reads = () => urls.filter((u) => u.endsWith("/format")).length;
+    const before = reads();
+    back();
+    expect(reads()).toBe(before); // just read
+    now = 60_000;
+    status = "down";
+    back();
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    screen.getByRole("button", { name: "Your league" });
+    status = "in_season";
+    back();
+    await screen.findByRole("button", { name: "This week" });
+    await waitFor(() => expect(asked(urls, "lineup")).toBe(true));
+    expect(screen.queryByText("Your lineup opens after your draft")).toBeNull();
+  });
+
+  // Sleeper's word for the playoffs is not one the server passes on: its state is null.
+  it.each(["in_season", null])("is the off-season page after the last week (%s)", async (was) => {
+    const HOUR = 60 * 60_000;
+    let status = was;
+    let now = 0;
+    const urls: string[] = [];
+    const fetch: LeagueFetch = (url) => {
+      urls.push(url);
+      return url.endsWith("/format") && status !== "down"
+        ? reply(200, { status, draftId: "9002" })
+        : reply(503);
+    };
+    render(
+      <LeagueApp
+        serverUrl="https://x.test"
+        storage={sleeperStore()}
+        fetch={fetch}
+        now={() => now}
+        tabHistory={startOn("lineup")}
+      />,
+    );
+    await waitFor(() => expect(asked(urls, "lineup")).toBe(true));
+    const back = (): void => void document.dispatchEvent(new Event("visibilitychange"));
+    const reads = () => urls.filter((u) => u.endsWith("/format")).length;
+    await waitFor(() => expect(reads()).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r));
+    const before = reads();
+    now = HOUR - 1;
+    back();
+    expect(reads()).toBe(before); // a league in season is not asked about at every look
+    now = HOUR;
+    status = "down";
+    back();
+    await waitFor(() => expect(reads()).toBe(before + 1));
+    expect(screen.queryByText("This season is over")).toBeNull();
+    status = "complete";
+    back();
+    await screen.findByText("This season is over");
+  });
+});
+
+describe.each([
+  ["lineup", "Your lineup opens after your draft"],
+  ["waivers", "Waivers open after your draft"],
+  ["trade", "Trades open after your draft"],
+])("the %s tab of a league that hasn't drafted", (tab, title) => {
+  it("says when it opens and leads to the draft, with nothing asked of the tab", async () => {
+    const { urls, fetch } = server({ status: "pre_draft", draftId: "9001", hasPlayers: false });
+    open(tab, sleeperStore(), fetch);
+    await screen.findByRole("heading", { name: title });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+    expect(asked(urls, "lineup") || asked(urls, "waivers") || asked(urls, "trade")).toBe(false);
+    const way = screen.getByRole("link", { name: "Go to your draft" });
+    expect(way.getAttribute("href")).toBe("/app/");
+  });
+
+  it("says the draft is on while it is", async () => {
+    const { fetch } = server({ status: "drafting", draftId: "9002" });
+    open(tab, sleeperStore(), fetch);
+    await screen.findByRole("heading", { name: title });
+    await screen.findByText(/Your draft is on now\./);
   });
 
   it("says the season is over, with no error", async () => {
     const { urls, fetch } = server({ status: "complete", draftId: "9003" });
     open(tab, sleeperStore(), fetch);
     await screen.findByText("This season is over");
-    expect(screen.getByRole("button", { name: "See the season recap" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Go to Off-season" })).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
     expect(asked(urls, "lineup") || asked(urls, "waivers") || asked(urls, "trade")).toBe(false);
   });
@@ -222,21 +337,18 @@ describe("an ESPN league that hasn't drafted", () => {
       url.endsWith("/api/v1/espn/leagues")
         ? reply(200, [kept(false), { ...kept(false), leagueId: "7788" }])
         : reply(409);
-    open("lineup", store, fetch);
-    const link = await screen.findByRole("link", { name: "Practice in this league" });
+    open("week", store, fetch);
+    const link = await screen.findByRole("link", { name: "Practice this draft" });
     expect(link.getAttribute("href")).toBe("/app/practice/?espn=7788");
   });
 
   it("gets the card without a follow link, and no extension complaint", async () => {
     const { fetch } = espnServer(false);
-    open("lineup", espnStore(), fetch);
-    await screen.findByText("Your draft hasn't happened yet");
-    expect(
-      screen.getByText(/Open the draft room on your computer with the extension on/),
-    ).toBeTruthy();
+    open("week", espnStore(), fetch);
+    await screen.findByText("Not drafted yet");
     expect(screen.queryByRole("link", { name: "Follow this league's draft" })).toBeNull();
     // Practice opens on this ESPN league (#996).
-    expect(screen.getByRole("link", { name: "Practice in this league" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Practice this draft" }).getAttribute("href")).toBe(
       "/app/practice/?espn=4455",
     );
   });
@@ -244,9 +356,18 @@ describe("an ESPN league that hasn't drafted", () => {
   it("says it as of the read when the read is more than a week old (issue #997)", async () => {
     const old = new Date(Date.now() - 9 * 24 * 3600 * 1000).toISOString();
     const { fetch } = espnServer(false, old);
-    open("lineup", espnStore(), fetch);
-    await screen.findByText("Your draft hadn't happened when ESPN was last read");
+    open("week", espnStore(), fetch);
+    await screen.findByText("Not drafted yet");
     expect(screen.queryByText("Your draft hasn't happened yet")).toBeNull();
+  });
+
+  it("closes the other tabs until the draft too", async () => {
+    const { urls, fetch } = espnServer(false);
+    open("lineup", espnStore(), fetch);
+    await screen.findByRole("heading", { name: "Your lineup opens after your draft" });
+    screen.getByRole("button", { name: "Your league" });
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(asked(urls, "lineup")).toBe(true); // read beside the league's state (#1008)
   });
 
   it("keeps today's text when the kept data can't say", async () => {
@@ -263,14 +384,14 @@ describe("an ESPN league that hasn't drafted", () => {
 describe("the recap button", () => {
   it("opens the recap page", async () => {
     const { fetch } = server({ status: "complete" });
-    open("lineup", sleeperStore(), fetch);
+    open("week", sleeperStore(), fetch);
     fireEvent.click(await screen.findByRole("button", { name: "See the season recap" }));
     await waitFor(() => expect(screen.queryByText("This season is over")).toBeNull());
   });
 });
 
 describe("what a 409 says", () => {
-  const SEASON_OVER = "This league's season ended after week 14. The look-back tabs still work.";
+  const SEASON_OVER = "This league's season ended after week 14. The pages under More still work.";
   const REOPEN =
     "The NFL week has moved on since this league was read: open it on ESPN again (with the extension) to see this week.";
   const BEFORE = "Your season starts with week 1. This page opens then.";

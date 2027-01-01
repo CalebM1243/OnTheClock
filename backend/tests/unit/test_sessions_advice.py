@@ -12,7 +12,7 @@ import contextlib
 import json
 import logging
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, cast
@@ -140,6 +140,12 @@ class Clock:
 class Odds:
     """Stands in for the prediction service."""
 
+    def hold_while(self, busy: Callable[[], bool]) -> None:
+        pass
+
+    def wake(self) -> None:
+        pass
+
     def __init__(self) -> None:
         self.error: Exception | None = PredictionUnavailableError(
             "dynasty drafts are not predicted"
@@ -151,11 +157,18 @@ class Odds:
         self.outdated = False
         """True: something the reports were worked out from has changed since."""
 
-    def is_current(self, session: DraftSession, report: AvailabilityReport) -> bool:
+    def is_current(
+        self, session: DraftSession, report: AvailabilityReport, client: str | None = None
+    ) -> bool:
         return not self.outdated and report.engine_version == session.engine.version
 
-    def recent(self, session: DraftSession, manager_id: str) -> AvailabilityReport | None:
+    def recent(
+        self, session: DraftSession, manager_id: str, client: str | None = None
+    ) -> AvailabilityReport | None:
         return self.recent_report
+
+    def words(self, session: DraftSession, client: str | None = None) -> tuple[()]:
+        return ()
 
     async def availability(
         self, session: DraftSession, manager_id: str, *, client: str | None = None
@@ -371,6 +384,26 @@ async def test_odds_are_used_when_the_draft_can_be_predicted() -> None:
         assert served.advice.odds_engine_version == followed.engine.version
         assert served.advice.advice.looked_ahead
         assert served.advice.advice.options[0].next_best is not None
+    finally:
+        await service.close()
+
+
+async def test_advice_for_a_message_never_asks_the_planner(monkeypatch: pytest.MonkeyPatch) -> None:
+    followed, sleeper, asked = Followed(), Sleeper(), list[str]()
+    service = service_with(sleeper)
+
+    def apply(session: Any, manager_id: str, served: Any, **how: Any) -> Any:
+        asked.append(manager_id)
+        return served
+
+    monkeypatch.setattr(service.planning, "apply", apply)
+    try:
+        first = await service.advice(followed.session, "m2", plan=False)
+        assert asked == []
+        assert await service.advice(followed.session, "m2") is first
+        assert asked == ["m2"]
+        assert await service.advice(followed.session, "m2", plan=False) is first  # kept
+        assert asked == ["m2"]
     finally:
         await service.close()
 

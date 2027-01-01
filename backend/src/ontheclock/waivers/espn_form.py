@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import Counter
+from collections.abc import Sequence
 from weakref import WeakValueDictionary
 
 from ontheclock.adapters.espn.mapping import defense_team, map_scoring
@@ -24,7 +25,7 @@ from ontheclock.domain.enums import Position
 from ontheclock.domain.models import ScoringSettings
 from ontheclock.sessions.espn_players import SleeperPlayerList
 from ontheclock.sessions.tasks import looked_at
-from ontheclock.waivers.espn import EspnWaiverSnapshot
+from ontheclock.waivers.espn import EspnSnapshotScoringItem, EspnWaiverSnapshot
 from ontheclock.waivers.espn_news import READ_SECONDS, sleeper_id
 from ontheclock.waivers.knowledge import Knowledge
 from ontheclock.waivers.service import MAX_WEEK, WaiverService
@@ -42,13 +43,17 @@ ESPN's numbers, and a later look asks again."""
 
 def league_scoring_of(snapshot: EspnWaiverSnapshot) -> ScoringSettings | None:
     """The league's rules; ``None`` from an older extension, which didn't send them."""
-    if not snapshot.scoring_items:
+    return scoring_of_items(snapshot.scoring_items)
+
+
+def scoring_of_items(sent: Sequence[EspnSnapshotScoringItem] | None) -> ScoringSettings | None:
+    if not sent:
         return None
     items = [
         EspnScoringItem.model_validate(
             {"statId": i.stat_id, "points": i.points, "pointsOverrides": i.points_overrides}
         )
-        for i in snapshot.scoring_items
+        for i in sent
     ]
     scoring, _ = map_scoring(items)
     return scoring

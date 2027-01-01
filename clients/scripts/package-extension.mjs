@@ -4,7 +4,7 @@
 // dist/extension alone, and zips it, with the install steps, into
 // dist/ontheclock-extension-<version>.zip.
 //
-// The zip holds one folder, OnTheClock-<version>/ (the folder to load), and
+// The zip holds one folder, Handcuff-<version>/ (the folder to load), and
 // HOW-TO-INSTALL.txt. The same sources always make the same zip (see zip.mjs).
 //
 //     npm run package:extension
@@ -74,7 +74,7 @@ const names = walk(built).map((path) => relative(built, path).split(sep).join("/
         throw new Error(`the extension build isn't store-ready:\n  ${problems.join("\n  ")}`);
 }
 
-const folder = webstore ? "" : `OnTheClock-${manifest.version}/`;
+const folder = webstore ? "" : `Handcuff-${manifest.version}/`;
 const files = new Map();
 for (const name of names) files.set(`${folder}${name}`, readFileSync(join(built, name)));
 if (!webstore)

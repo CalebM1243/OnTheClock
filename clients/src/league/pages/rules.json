@@ -1,0 +1,23 @@
+{
+  "id": "league-rules",
+  "label": "League rules",
+  "needsOpponents": false,
+  "order": 140,
+  "group": "race",
+  "section": "Rules and settings",
+  "about": "Scoring, spots and playoffs.",
+  "icon": "book-open",
+  "search": {
+    "order": 60,
+    "icon": "book-open",
+    "words": "scoring settings points ppr deadline spots",
+    "group": "Your league",
+    "line": "How does my league score?"
+  },
+  "linked": true,
+  "on": "not-yahoo",
+  "what": "the league's rules",
+  "before": null,
+  "early": ["{league}/rules"],
+  "related": ["prizes", "/app/scoring/", "/app/corrections/"]
+}

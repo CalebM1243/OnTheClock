@@ -1,0 +1,21 @@
+{
+  "label": "Best possible draft",
+  "report": "Best possible draft",
+  "related": ["/app/rewind/", "/app/season-values/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 153,
+    "icon": "award",
+    "label": "Your best possible draft",
+    "words": "perfect hindsight",
+    "where": "How it did"
+  },
+  "everything": {
+    "group": "After the season",
+    "line": "What was the best draft I could have had?",
+    "icon": "undo-2"
+  },
+  "description": "The best team you could have drafted from your spot, if you had known.",
+  "early": ["/api/v1/rewind"]
+}

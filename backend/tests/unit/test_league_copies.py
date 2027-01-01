@@ -7,13 +7,16 @@ import asyncio
 import json
 import logging
 import sqlite3
+import threading
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
+import time_machine
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
@@ -27,13 +30,15 @@ from ontheclock.sealing import DataKey
 from ontheclock.waivers.espn_form import EspnForm
 from tests.espn_helpers import espn_league
 
+# A day in the 2026 season: from 12 January the server takes that season as over.
+IN_SEASON = "2026-10-13T17:00:00Z"
 SNAPSHOTS = Path(__file__).parent.parent / "fixtures" / "espn" / "league" / "snapshots"
 LEAGUE = "11111111"
 ROUTES = f"/api/v1/espn/leagues/{LEAGUE}/"
 DATA_KEY = "k" * 40
 ADMIN = "a" * 40
 UPLOADS = ("waivers", "transactions", "rivalries", "scouting")
-KEPT = len(UPLOADS) + 1  # and the practice league
+KEPT = len(UPLOADS) + 3  # and the practice league, the matchup scores and the scoring rules
 
 
 def _snapshot(name: str) -> Any:
@@ -59,6 +64,9 @@ def server(tmp_path: Path, **changes: Any) -> Iterator[TestClient]:
         "data_key": DATA_KEY,
         "api_requests_per_minute": 100_000,
         "espn_player_list": False,
+        # Sleeper is out of a test's reach: without this every ask that reads the NFL week
+        # waits through the retries, and these tests pass the 30 s limit.
+        "sleeper_retry_backoff_seconds": 0,
         **changes,
     }
     with TestClient(create_app(Settings(**values))) as client:
@@ -84,6 +92,12 @@ def _reads(api: TestClient) -> list[str]:
         and "get" in methods
         # Past drafts kept with consent: already on disk (test_league_imports.py).
         and not path.endswith("/share")
+        and "{player_id}" not in path  # one player's view (test_api_player_view.py)
+        # Questions about named players (swap, player): worked out from the waivers read
+        # (test_api_swap_espn.py), and they need a name to ask about.
+        and not any(
+            p.get("required") and p["in"] == "query" for p in methods["get"].get("parameters", [])
+        )
     ]
     assert len(found) >= 9
     return [*sorted(found), "/api/v1/practice/espn-leagues"]
@@ -97,8 +111,21 @@ def _answers(api: TestClient, who: dict[str, str]) -> dict[str, Any]:
         if isinstance(body, dict):
             # When this answer's betting lines were read (PR 494): now, on every ask.
             body.pop("linesAt", None)
+            # So is when the week's preview was written (#2201).
+            body.pop("madeAt", None)
+        if isinstance(body, list):
+            # How old a league's read is grows with the clock (#998): not part of "the same".
+            for entry in body:
+                if isinstance(entry, dict):
+                    entry.pop("readAgeSeconds", None)
         out[path] = (said.status_code, body)
     return out
+
+
+def _refused(answers: dict[str, Any]) -> set[int]:
+    """The statuses of every page but the season preview, which is only made before week 1
+    and rightly refuses this league, its season under way (#2714)."""
+    return {s for path, (s, _) in answers.items() if not path.endswith("/season-preview")}
 
 
 def test_every_league_page_answers_the_same_after_a_restart(
@@ -108,7 +135,7 @@ def test_every_league_page_answers_the_same_after_a_restart(
     with server(tmp_path) as api:
         _send(api, jake)
         before = _answers(api, jake)
-    assert {status for status, _ in before.values()} == {200}, before
+    assert _refused(before) == {200}, before
     with server(tmp_path) as api:
         after = _answers(api, jake)
     for path, answer in before.items():
@@ -144,6 +171,9 @@ def test_another_account_sees_nothing_before_or_after(
             for path, (status, body) in _answers(api, sam).items():
                 if "{" not in path and path.endswith(("/leagues", "/espn-leagues")):
                     assert (status, body) == (200, []), path
+                elif path.endswith("-record"):
+                    # An empty record, not "no such league": it holds only the asker's rows.
+                    assert (status, body.get("weeks", body.get("pickups"))) == (200, []), path
                 else:
                     assert status == 404, (path, body)
 
@@ -236,6 +266,7 @@ def test_a_damaged_file_is_removed_and_the_server_works_from_memory(
     assert len(_no_ids(caplog.records)) == 1
 
 
+@time_machine.travel(IN_SEASON)
 def test_another_key_opens_nothing(
     tmp_path: Path, accounts: dict[str, dict[str, str]], caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -265,9 +296,10 @@ def test_a_full_disk_only_loses_the_copy(
         said = api.post(ROUTES + "waivers", json=_snapshot("waivers"), headers=jake)
         assert said.status_code == 200
         assert api.get(ROUTES + "waivers", headers=jake).status_code == 200
-    assert len(_no_ids(caplog.records)) == 1
+    assert len(_no_ids(caplog.records)) == 2  # the week, and its scoring rules
 
 
+@time_machine.travel(IN_SEASON)
 def test_an_upload_this_code_cant_read_is_dropped(
     tmp_path: Path, accounts: dict[str, dict[str, str]]
 ) -> None:
@@ -287,6 +319,7 @@ def test_an_upload_this_code_cant_read_is_dropped(
     rows.close()
 
 
+@time_machine.travel(IN_SEASON)
 def test_the_league_list_and_the_waiver_page_grade_no_season(
     tmp_path: Path, accounts: dict[str, dict[str, str]], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -311,8 +344,45 @@ def test_the_league_list_and_the_waiver_page_grade_no_season(
             assert api.get("/api/v1/espn/leagues", headers=jake).status_code == 200
             assert api.get(ROUTES + "waivers", headers=jake).status_code == 200
             assert api.get("/api/v1/practice/espn-leagues", headers=jake).json() != []
-    # Only what was asked for, and the file is opened once for each.
-    assert opened == [{Kind.WAIVERS}, {Kind.PRACTICE}]
+    # Only what was asked for. The list looks at the league and lets it go again, so the
+    # waiver page opens it once more; after that the file is not opened again.
+    assert opened == [{Kind.WAIVERS}, {Kind.WAIVERS}, {Kind.PRACTICE}]
+
+
+def test_the_list_names_a_league_that_another_page_is_opening(
+    tmp_path: Path, accounts: dict[str, dict[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """After a restart the League page asks for the list and for the league at once. Whichever
+    comes first, the list has the league: without it the page said its read had expired."""
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _send(api, jake)
+    opening, go_on = threading.Event(), threading.Event()
+    load = LeagueCopies.load
+
+    def slow(self: LeagueCopies, account: int, wanted: set[tuple[str, Kind]]) -> list[Copy]:
+        opening.set()
+        assert go_on.wait(20)
+        return load(self, account, wanted)
+
+    monkeypatch.setattr(LeagueCopies, "load", slow)
+    queued = Restorer._turn
+    waiting = threading.Event()
+
+    def turn(self: Restorer, account: int, *, background: bool) -> Any:
+        if opening.is_set():
+            waiting.set()  # the list has looked at the memory and now waits its turn
+        return queued(self, account, background=background)
+
+    monkeypatch.setattr(Restorer, "_turn", turn)
+    with server(tmp_path) as api, ThreadPoolExecutor(2) as pool:
+        page = pool.submit(api.get, ROUTES + "waivers", headers=jake)
+        assert opening.wait(20)
+        listed = pool.submit(api.get, "/api/v1/espn/leagues", headers=jake)
+        assert waiting.wait(20)
+        go_on.set()
+        assert page.result(30).status_code == 200
+        assert [one["leagueId"] for one in listed.result(30).json()] == [LEAGUE]
 
 
 def test_an_upload_that_cant_be_graded_is_tried_once(

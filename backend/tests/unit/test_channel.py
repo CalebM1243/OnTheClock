@@ -13,7 +13,7 @@ import logging
 import re
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any, cast
@@ -155,7 +155,9 @@ class Room:
         still_valid: Callable[[Caller], bool] | None = None,
         **hub_limits: float,
     ) -> None:
-        self.world = World(**hub_limits)
+        # A first read is given long enough to be answered: the World's own 50 ms ran out
+        # on a busy machine before a test had sent its answer (4503 for 4404, 12-28).
+        self.world = World(**{"ready_timeout_seconds": 10.0, **hub_limits})
         self.world.auto_catch_up = 0
         self.workshop = Workshop()
         self.workshop.model = best_or_worst()
@@ -362,7 +364,8 @@ async def test_a_room_shares_one_board_and_one_simulation_per_team(room: Room) -
         await socket.until(lambda s=socket: len(s.of("availability")) == 2)  # type: ignore[misc]
     assert room.channels.frames_built == 2  # two states of the board, six clients
     assert room.service.simulations == 4  # two teams, two states
-    assert len({json.dumps(socket.of("live")) for socket in sockets}) == 1
+    boards = [[{**m, "sentAt": None} for m in socket.of("live")] for socket in sockets]
+    assert len({json.dumps(seen) for seen in boards}) == 1  # but for when each went out
     assert room.world.made == 1  # and one feed
 
 
@@ -546,10 +549,19 @@ async def test_a_draft_that_does_not_exist_or_cannot_be_read_says_so(room: Room)
     await opened(room, "503")
     room.world.source("503").send(PlatformUnavailableError("Sleeper is not answering"))
     assert await room.over(down) == (UNAVAILABLE, "Sleeper is not answering")
-    slow = room.connect(draft_id="slow")  # never finishes its first read
-    code, reason = await room.over(slow)
-    assert (code, "still being read" in reason) == (UNAVAILABLE, True)
     await room.quiet()
+
+
+async def test_a_draft_whose_first_read_never_finishes_says_so() -> None:
+    room = Room(ready_timeout_seconds=0.05)
+    room.world.auto_catch_up = None
+    try:
+        slow = room.connect(draft_id="slow")
+        code, reason = await room.over(slow)
+        assert (code, "still being read" in reason) == (UNAVAILABLE, True)
+        await room.quiet()
+    finally:
+        await room.close()
 
 
 async def test_a_team_that_is_not_on_the_board_is_refused(room: Room) -> None:
@@ -859,6 +871,49 @@ async def test_after_the_hello_a_client_may_only_send_pick_hints(
     await room.quiet()
 
 
+async def test_a_hidden_page_is_not_on_the_screen(room: Room) -> None:
+    here = room.channels.on_screen
+    socket = room.connect()
+    await socket.until(lambda: socket.of("availability"))
+    assert here("c1", "d1")
+    assert not here("c2", "d1")
+    assert not here("c1", "d2")
+    socket.say('{"kind": "hidden"}')
+    await socket.until(lambda: not here("c1", "d1"), "the page stayed on the screen")
+    other = room.connect()  # a second page of the same person
+    await other.until(lambda: other.of("availability"))
+    assert here("c1", "d1")
+    other.leave()
+    await socket.until(lambda: not here("c1", "d1"))
+    socket.say('{"kind":"shown"}')
+    await socket.until(lambda: here("c1", "d1"))
+    assert socket.closed is None
+    assert room.world.source("d1").hints == 0
+    socket.leave()
+    await room.quiet()
+    assert not here("c1", "d1")
+
+
+@pytest.mark.parametrize(
+    ("origin", "counts"),
+    [
+        ("https://handcuff.example", True),
+        ("chrome-extension://abc", False),
+        ("moz-extension://abc", False),
+    ],
+)
+async def test_the_extensions_panel_is_not_a_page_on_the_screen(
+    room: Room, origin: str, counts: bool
+) -> None:
+    socket = FakeSocket({"slot": 1})
+    socket.headers = {"origin": origin}  # type: ignore[attr-defined]
+    room.running.append(asyncio.create_task(room.channels.serve(socket, "d1", "c1")))
+    await socket.until(lambda: socket.of("availability"))
+    assert room.channels.on_screen("c1", "d1") is counts
+    socket.leave()
+    await room.quiet()
+
+
 @pytest.mark.parametrize("hint", [PICK_SEEN, '{ "kind" : "pickSeen" }\n'])
 async def test_a_pick_hint_tells_the_feed_to_look_now(room: Room, hint: str) -> None:
     socket = room.connect()
@@ -983,6 +1038,88 @@ async def test_only_so_many_connections_in_all_and_per_client() -> None:
         await room.close()
 
 
+def silent(room: Room, client: str) -> FakeSocket:
+    """A connection that has not said hello yet."""
+    socket = FakeSocket()
+    room.running.append(asyncio.create_task(room.channels.serve(socket, "d1", client)))
+    return socket
+
+
+async def test_waiting_connections_are_counted_apart() -> None:
+    limits = ChannelLimits(
+        max_connections=3, per_client=20, max_waiting=40, hello_seconds=30.0, tick_seconds=0.03
+    )
+    room = Room(limits=limits)
+    try:
+        quiet = [silent(room, f"10.0.0.{n}") for n in range(30)]  # more than max_connections
+        await settle()
+        person = room.connect({}, client="9.9.9.9")
+        await person.until(lambda: person.of("live"))
+        assert all(socket.closed is None for socket in quiet)
+        assert room.channels.connections_of("9.9.9.9") == 1
+    finally:
+        await room.close()
+
+
+async def test_the_waiting_limit_is_kept_by_address() -> None:
+    limits = ChannelLimits(
+        max_connections=5, per_client=20, max_waiting=6, hello_seconds=30.0, tick_seconds=0.03
+    )
+    room = Room(limits=limits)
+    try:
+        first = silent(room, "1.1.1.1")
+        await settle()
+        many = [silent(room, "6.6.6.6") for _ in range(8)]
+        await settle()
+        assert first.closed is None
+        dropped = [socket for socket in many if socket.closed is not None]
+        assert dropped
+        assert all(s.closed == (TOO_MANY, "too many connections") for s in dropped)
+        assert len(room.channels._waiting) <= limits.max_waiting
+        person = room.connect({}, client="2.2.2.2")
+        await person.until(lambda: person.of("live"))
+    finally:
+        await room.close()
+
+
+async def test_the_waiting_limit_leaves_signed_in_connections() -> None:
+    limits = ChannelLimits(
+        max_connections=5, per_client=20, max_waiting=3, hello_seconds=30.0, tick_seconds=0.03
+    )
+    room = Room(limits=limits)
+    try:
+        mine = [room.connect({}, client=f"3.3.3.{n}") for n in range(2)]
+        for socket in mine:
+            await socket.until(lambda s=socket: s.of("live"))  # type: ignore[misc]
+        many = [silent(room, "6.6.6.6") for _ in range(10)]
+        await settle()
+        assert all(socket.closed is None for socket in mine)
+        assert sum(socket.closed is not None for socket in many) >= 7
+    finally:
+        await room.close()
+
+
+async def test_the_limit_on_signed_in_connections() -> None:
+    limits = ChannelLimits(
+        max_connections=2, per_client=20, max_waiting=50, hello_seconds=30.0, tick_seconds=0.03
+    )
+    room = Room(limits=limits)
+    try:
+        people = [room.connect({}, client=f"4.4.4.{n}") for n in range(2)]
+        for socket in people:
+            await socket.until(lambda s=socket: s.of("live"))  # type: ignore[misc]
+        quiet = [silent(room, f"7.7.7.{n}") for n in range(10)]
+        third = room.connect({}, client="5.5.5.5")
+        assert await room.over(third) == (TOO_MANY, "too many connections")
+        assert all(socket.closed is None for socket in people + quiet)
+        people[0].leave()
+        await people[0].until(lambda: room.channels.connections_of("4.4.4.0") == 0)
+        again = room.connect({}, client="5.5.5.5")
+        await again.until(lambda: again.of("live"))
+    finally:
+        await room.close()
+
+
 async def test_a_client_over_its_request_limit_is_turned_away(room: Room) -> None:
     socket = room.connect(limited=True)
     code, reason = await room.over(socket)
@@ -1019,6 +1156,20 @@ async def test_a_quiet_connection_hears_a_beat_so_the_client_can_tell_it_is_aliv
         assert socket.closed is None
     finally:
         await room.close()
+
+
+async def test_every_board_says_when_it_was_sent_not_when_it_was_built(room: Room) -> None:
+    # A device with a wrong clock counts the pick down from this (#1216). The board's text
+    # is built once and shared, so the time is put on as it goes out.
+    before = datetime.now(UTC)
+    first = room.connect()
+    await first.until(lambda: first.of("live"))
+    await asyncio.sleep(0.05)
+    later = room.connect()
+    await later.until(lambda: later.of("live"))
+    early, late = (datetime.fromisoformat(s.of("live")[0]["sentAt"]) for s in (first, later))
+    assert before - timedelta(seconds=1) <= early < late <= datetime.now(UTC)
+    assert room.channels.frames_built == 1
 
 
 async def test_a_connection_with_news_sends_no_beat_meanwhile(room: Room) -> None:
@@ -1257,5 +1408,23 @@ async def test_a_key_that_stops_working_ends_its_connection() -> None:
         for socket in (kept, shared):
             socket.leave()
         await room.quiet()
+    finally:
+        await room.close()
+
+
+async def test_a_feed_let_go_in_the_middle_of_a_draft_is_picked_up_again() -> None:
+    # A feed that ends without an error used to be told as "the draft is over" (#1580).
+    room = Room(retry_seconds=0.02)
+    try:
+        socket = room.connect({})
+        await socket.until(lambda: socket.of("live"))
+        first = room.world.source("d1")
+        first.finish()
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "stopped")
+        await room.world.advance(1.0)
+        await socket.until(lambda: socket.of("live")[-1]["feed"] == "following")
+        assert room.world.made == 2
+        assert "finished" not in [message["feed"] for message in socket.of("live")]
+        assert socket.closed is None
     finally:
         await room.close()

@@ -9,16 +9,17 @@ import type {
   OddsTeamOut,
   PlayoffOdds,
 } from "../core/api.gen";
+import { spreadLabels } from "./chartkit";
 import { teamLabel, teamLabelFor } from "./names";
 import { plural } from "./plural";
 
-export const CHART = { width: 720, height: 360, left: 44, right: 64, top: 16, bottom: 36 } as const;
+export const CHART = { width: 720, height: 320, left: 44, right: 36, top: 16, bottom: 32 } as const;
 
 export type Metric = "playoffs" | "title";
 
-/** x of the i-th of n weeks. One week sits in the middle. */
-export function xAt(index: number, count: number): number {
-  const span = CHART.width - CHART.left - CHART.right;
+/** x of the i-th of n weeks, in a chart `width` wide. One week sits in the middle. */
+export function xAt(index: number, count: number, width: number = CHART.width): number {
+  const span = width - CHART.left - CHART.right;
   return count <= 1 ? CHART.left + span / 2 : CHART.left + (span * index) / (count - 1);
 }
 
@@ -28,9 +29,12 @@ export function yAt(chance: number): number {
   return CHART.top + span * (1 - Math.min(1, Math.max(0, chance)));
 }
 
-export function pathOf(values: readonly number[]): string {
+export function pathOf(values: readonly number[], width: number = CHART.width): string {
   return values
-    .map((v, i) => `${i === 0 ? "M" : "L"}${xAt(i, values.length).toFixed(1)},${yAt(v).toFixed(1)}`)
+    .map(
+      (v, i) =>
+        `${i === 0 ? "M" : "L"}${xAt(i, values.length, width).toFixed(1)},${yAt(v).toFixed(1)}`,
+    )
     .join(" ");
 }
 
@@ -56,32 +60,43 @@ export function swingText(odds: PlayoffOdds, swing: OddsSwingOut): string {
   const before = team?.playoffs[at - 1];
   const points = Math.round(Math.abs(swing.change) * 100);
   const range =
-    before === undefined || after === undefined ? "" : ` (${percent(before)} to ${percent(after)})`;
+    before === undefined || after === undefined
+      ? ""
+      : ` (${percent(before)} to ${percent(after, !odds.inSeason && at === odds.weeks.length - 1)})`;
   return `${teamLabelFor(odds.teamNames, swing.team, odds.mine)}: playoff odds ${swing.change >= 0 ? "up" : "down"} ${points} points in week ${swing.week}${range}`;
 }
 
-/** A line's label at its right end; teams whose labels would touch are nudged apart. */
+/** The labels' heights when there is no room for all of them: `first`'s, then each one, from
+ * the best chance down, that touches none already placed. The rest go unnamed. */
+function someRows(
+  rows: readonly { readonly team: number; readonly y: number }[],
+  gap: number,
+  first: readonly number[],
+): ReadonlyMap<number, number> {
+  const kept = new Map<number, number>();
+  const order = [...rows].sort(
+    (a, b) => Number(first.includes(b.team)) - Number(first.includes(a.team)),
+  );
+  for (const { team, y } of order)
+    if ([...kept.values()].every((taken) => Math.abs(taken - y) >= gap)) kept.set(team, y);
+  return kept;
+}
+
+/** A line's label at its right end; teams whose labels would touch are nudged apart. A league
+ * with more teams than the chart has room for names `first` (yours, the picked one) and those
+ * that fit. */
 export function labelRows(
   teams: readonly OddsTeamOut[],
   metric: Metric,
   gap = 13,
+  first: readonly number[] = [],
 ): ReadonlyMap<number, number> {
   const rows = teams
     .map((t) => ({ team: t.team, y: yAt(curveOf(t, metric).at(-1) ?? 0) }))
     .sort((a, b) => a.y - b.y || a.team - b.team);
-  for (let i = 1; i < rows.length; i++) {
-    const prev = rows[i - 1];
-    const row = rows[i];
-    if (prev && row && row.y - prev.y < gap) row.y = prev.y + gap;
-  }
-  // Labels pushed past the bottom edge move back up, pushing the ones above them.
   const bottom = CHART.height - CHART.bottom;
-  for (let i = rows.length - 1; i >= 0; i--) {
-    const row = rows[i];
-    const below = rows[i + 1];
-    if (row) row.y = Math.min(row.y, below ? below.y - gap : bottom);
-  }
-  return new Map(rows.map((r) => [r.team, r.y]));
+  if ((rows.length - 1) * gap > bottom - CHART.top) return someRows(rows, gap, first);
+  return spreadLabels(rows, gap, bottom);
 }
 
 /** The summary a screen reader gets for the whole chart. */
@@ -110,6 +125,13 @@ export interface OwnChance {
   readonly detail: string;
   /** The same sentence for a screen reader, whole. */
   readonly spoken: string;
+  /** `detail` as parts to lay out, before the bracket: how it moved, then the facts. */
+  readonly parts?: ChanceParts;
+}
+
+export interface ChanceParts {
+  readonly move: { readonly text: string; readonly way: "up" | "down" | "same" } | null;
+  readonly facts: readonly { readonly figure: string; readonly word: string }[];
 }
 
 /**
@@ -161,9 +183,43 @@ function detailOf(odds: PlayoffOdds, row: OddsTeamOut, metric: Metric, settled: 
   return parts.filter((p) => p !== "").join(" ");
 }
 
+/** What `detailOf` says, as a move and small facts. */
+function partsOf(
+  odds: PlayoffOdds,
+  row: OddsTeamOut,
+  metric: Metric,
+  settled: boolean,
+): ChanceParts {
+  const curve = curveOf(row, metric);
+  const now = curve.at(-1) ?? 0;
+  const text = settled ? "" : moveText(now, curve.at(-2)).replace(/\.$/, "");
+  const way = text.startsWith("Up") ? "up" : text.startsWith("Down") ? "down" : "same";
+  const other = metric === "playoffs" ? row.title.at(-1) : row.playoffs.at(-1);
+  const out = settled && now <= 0;
+  const facts = [
+    ...(other === undefined || out
+      ? []
+      : [
+          {
+            figure: percent(other),
+            word: metric === "playoffs" ? "title chance" : "playoff chance",
+          },
+        ]),
+    ...(metric === "playoffs"
+      ? [{ figure: `${odds.playoffTeams} of ${odds.teams.length}`, word: "make the playoffs" }]
+      : []),
+  ];
+  return { move: text === "" ? null : { text, way }, facts };
+}
+
 /** How a round reads in a sentence: "the semifinals", "the final", "round 2". */
 export function roundText(round: string): string {
   return round.startsWith("round ") ? round : `the ${round}`;
+}
+
+/** "an" before a number said with a vowel: eight, eleven, eighteen, eighty-something. */
+function articleFor(figure: string): "a" | "an" {
+  return /^(8|8\d|11|18)%$/.test(figure) ? "an" : "a";
 }
 
 function projectedLine(
@@ -178,9 +234,12 @@ function projectedLine(
   const other = bracket.teams.find((t) => t.team === own.opponent);
   if (own.projected === null || other === undefined || other.projected === null) return "";
   if (own.winThis === null) return "";
+  const chance = chanceWords(own.winThis, false)
+    .replace("under 1%", "<1%")
+    .replace("over 99%", ">99%");
   return (
     `${who} projected ${Math.round(own.projected)} to ${Math.round(other.projected)} ${when}, ` +
-    `a ${chanceWords(own.winThis, false).replace("under 1%", "<1%").replace("over 99%", ">99%")} chance.`
+    `${articleFor(chance)} ${chance} chance.`
   );
 }
 
@@ -295,5 +354,14 @@ export function ownChance(
   const spoken = settled
     ? `${subject}: ${big === "Made it" ? "made the playoffs" : "missed the playoffs"}. ${detail}`
     : `${subject} ${about}: ${big}. ${detail}`;
-  return { team, isMine, big, about, detail, spoken };
+  const parts = partsOf(odds, row, metric, settled);
+  return { team, isMine, big, about, detail, spoken, parts };
 }
+
+/** What a bracket's caveats mean. */
+export const CAVEATS: Readonly<Record<string, string>> = {
+  "rebuilt from the seeds":
+    "The league's own bracket wasn't read, so this one is rebuilt from the seeds and the weeks played.",
+  "ESPN brackets are untested":
+    "ESPN playoff brackets have not been tested on a real league yet: check the pairings.",
+};

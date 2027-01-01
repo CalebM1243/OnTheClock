@@ -89,7 +89,7 @@ changes.
 * The last read before the week's first kickoff wins (nflverse's schedule). If the
   schedule can't be read, the first copy is kept, with `firstKickoff` null: check
   `takenAt` against the schedule before using it.
-* At most 5 MB an account and 20 MB in all, and nothing is written below the captures' free-disk floor. A
+* At most 5 MB an account and 20 MB in all (`ONTHECLOCK_ESPN_NUMBERS_TOTAL_MB`; when the total is full the account holding the most gives up its oldest file that has a newer one of the same league, and an account is never emptied by others' reads; the operator's own files never give way, and if nothing of others' can go the new file is not written, with nothing deleted for it). While `ONTHECLOCK_SIGNUP=open`, new copies are kept for the operator's account only (one copy of a league is all the later check needs), and nothing is written below the captures' free-disk floor. A
   failed write never fails the League page. Deleted with the account.
 * `GET /api/v1/admin/espn-numbers` lists the files with their SHA-256, and
   `.../file?path=<file>` downloads one (admin or models token). There is no hash chain:
@@ -261,13 +261,12 @@ the old copy left byte for byte as it was. Since #1023 the refusal no longer end
 the ESPN numbers and the Wednesday files are still copied, but the server is not told
 "copied" (so the 14-day alarm keeps counting).
 
-**Better, while the new server is still empty: put the old copy back.** Before anything
-records on the new server, copy the PC's `data\server-captures` onto its volume:
-`manifest.jsonl` and the capture folders (not `task.log` or `before-*`) into
-`/data/captures`, `espn-numbers\` into `/data/espn-numbers`, and the files of `wednesday\`
-into `/data/own_week`. The chain then goes on where it stopped and the next pull sees a
-record that continues the held one (tried 23 December 2026: it worked). Once the new
-server has recorded something of its own, this no longer fits; use the option below.
+**Better: put the old copy back.** Follow [Server back with an empty
+disk](DEPLOY.md#server-back-with-an-empty-disk), which has the whole order. The old files
+replace the new server's own, so it does not matter that the new server has recorded
+something by now (what it recorded is lost). The chain then goes on where it stopped and
+the next pull sees a record that continues the held one (tried on one machine 24 December
+2026: it worked). If the old files can't be put back, use the option below.
 
 **Otherwise, `--new-record`, by hand, only if the server is known to have lost its disk:**
 
@@ -311,10 +310,10 @@ and the routes need the admin or models token.
   not in it is removed. Nothing is removed when the server names none of the accounts held
   here (a rebuilt accounts file): the copies are then what is left.
 * An older server without the routes is skipped with one line; the exit code stays 0.
-* **To put the files back** after losing the volume: copy `espn-numbers\` to
-  `/data/espn-numbers` and the files of `wednesday\` to `/data/own_week` (a store opened
-  on the copy reads the same files; `test_store_copies.py` checks it). The captures come
-  back the way the section above describes.
+* **To put the files back** after losing the volume: follow [Server back with an empty
+  disk](DEPLOY.md#server-back-with-an-empty-disk) (`espn-numbers\` goes to
+  `/data/espn-numbers`, the files of `wednesday\` to `/data/own_week`; a store opened on
+  the copy reads the same files, and `test_store_copies.py` checks it).
 
 At the end of a complete pull the command posts `POST /api/v1/admin/captures/copied` (the
 admin or models token, no body). The server keeps only that time, in `captures-copied.json`
@@ -355,6 +354,30 @@ reading, so a backtest must not use it. Unchanged two days after the games does 
 that a season read a year later is unchanged: run it on the same week again some weeks
 later before trusting old weeks. The PC job queue runs it as `sleeper leak-check`, with
 paths inside `data`.
+
+## A Sunday of live scores (issue #2171)
+
+So a change to the live pages can be tried on real games after the season. On the days in
+`ONTHECLOCK_LIVE_DAY_DATES` (default `2027-01-03,2027-01-10`, Eastern), from 15 minutes
+before the first kickoff until the last game is over (at most 6 hours after the last
+kickoff), the server reads Sleeper's scores and the week's stats every 6 minutes. Public
+NFL numbers only: no league, roster or matchup.
+
+* One file a day, `/data/captures/live-day/2027-01-03.jsonl.gz`: a gzipped JSON line per
+  read with the scores answer and the stat rows that changed (all of them on the first line
+  after a start, which also says `gap` if the day had already begun). It is not in the
+  manifest, so an older `captures pull` still works; a current one copies it to `live-day/`.
+* A day stops at 15 MB, doesn't start with under 180 MB free and never writes under the
+  captures' floor. The owner's alert says there is no room from the day before, while there
+  is time to make some. It runs on its own loop, so it can't make another capture late.
+* Routes, admin or models token: `GET /api/v1/admin/live-day` and `.../file?path=NAME`.
+* `/healthz` shows `liveDay`: the next day to be kept, what the last look did (`waiting`,
+  `kept`, `last`, `no room`, `no games` or `failed`), and how many reads the day's file
+  holds with the time of the last one. No key is needed, so it can be watched on the day.
+* To replay: `tests/live_day.py` (`Replay`). The full file is Sleeper's data and stays out
+  of the repository; `OTC_LIVE_DAY=<folder> uv run pytest tests/unit/test_live_day.py -s`
+  checks that no game went from over back to on and prints each total that went down.
+* After the day, pull the captures and write the file's size into issue #2171.
 
 ## Saving finished weeks: results and projections
 

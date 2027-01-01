@@ -67,7 +67,7 @@ export function scrub(text: string): string {
 export function buildDiagnostics(input: DiagnosticsInput): string {
   const { status, facts } = input;
   const lines = [
-    "OnTheClock diagnostics",
+    "Handcuff diagnostics",
     `time: ${input.now.toISOString()}`,
     `build: ${input.build}`,
     `page: ${input.site}`,

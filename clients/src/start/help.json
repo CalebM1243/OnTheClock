@@ -1,0 +1,8 @@
+{
+  "name": "Who to start",
+  "href": "/app/start/",
+  "answers": "Which of two to four players to start this week.",
+  "read": "The higher number is the player expected to score more.",
+  "source": "This week's projections, in your scoring.",
+  "limits": "Ranges overlap: the pick is an estimate, not a promise."
+}

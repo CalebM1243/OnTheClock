@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 import os
 from datetime import date
 from pathlib import Path
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
+from fastapi import Request
 from pydantic import ValidationError
 
-from ontheclock.api.sheet import draft_season
+from ontheclock.api.sheet import _with_byes, draft_season
 from ontheclock.domain.enums import RosterSlot
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.models import save_model
@@ -21,11 +24,12 @@ from ontheclock.sessions import findings as findings_module
 from ontheclock.sessions.sheet import (
     SHEET_DRAFT_PREFIX,
     SettingsSource,
+    Sheet,
     SheetSessions,
     SheetSettings,
     sheet_context,
 )
-from tests.conftest import FakeSleeperAPI
+from tests.conftest import FakeSleeperAPI, load_sleeper
 from tests.prediction_helpers import make_table
 from tests.unit.test_api import LIVE_ID, live_api, models_dir, projection_rows, serve_projections
 from tests.unit.test_presence import two_ways
@@ -63,6 +67,10 @@ def test_settings_make_a_draft_with_no_league_and_the_same_id_for_any_slot() -> 
     assert context.draft_id.startswith(SHEET_DRAFT_PREFIX)
     assert context.draft_id == sheet_context(other, "2027").draft_id
     assert context.draft_id != sheet_context(one, "2028").draft_id
+    # The id a sheet had before rookie lists: it seeds the predictions, so it stays.
+    assert SheetSettings(teams=12, slot=1).draft_id("2027") == "sheet-38c0106e2c0494d99a9c77ad"
+    rookies = one.model_copy(update={"pool": "rookies"})
+    assert context.draft_id != sheet_context(rookies, "2027").draft_id
     assert context.league_id is None  # nothing to look past drafts up by
     assert context.settings.teams == 10
     assert context.platform.value == "espn"
@@ -332,6 +340,40 @@ def test_a_followed_sleeper_draft_has_a_sheet_without_the_players_taken(
         assert api.get(LIVE_SHEET, params={"slot": 40}).status_code == 404
 
 
+@pytest.mark.parametrize(
+    ("scenario", "draft_id"),
+    [("league_snake_3rr", LIVE_ID), ("league_auction", None)],
+)
+def test_a_keeper_leagues_sheet_leaves_out_players_kept_before_the_draft(
+    fake_sleeper: FakeSleeperAPI, scenario: str, draft_id: str | None
+) -> None:
+    fake_sleeper.load_scenario(scenario)
+    draft_id = draft_id or load_sleeper(scenario, "draft")["draft_id"]
+    rows = projection_rows()
+    for place, row in enumerate(rows, start=1):
+        for field in ("adp_ppr", "adp_half_ppr", "adp_std"):  # the lists an auction prices by
+            row["stats"][field] = float(place)
+    serve_projections(fake_sleeper, rows)
+    answers = fake_sleeper.responses
+    draft = answers[f"/draft/{draft_id}"]
+    answers[f"/draft/{draft_id}"] = draft | {"status": "pre_draft"}
+    answers[f"/draft/{draft_id}/picks"] = []
+    best = sorted(rows, key=lambda row: -row["stats"].get("pts_ppr", 0))[:3]
+    ids = [row["player_id"] for row in best]
+    path = f"/league/{draft['league_id']}/rosters"
+    rosters = copy.deepcopy(answers[path])
+    rosters[3]["keepers"] = ids
+    answers[path] = rosters
+    with live_api(advice_projections="sleeper") as api:
+        answer = api.get(f"/api/v1/sleeper/drafts/{draft_id}/sheet", params={"slot": 3})
+        assert answer.status_code == 200, answer.text
+        sheet = answer.json()
+        kept = {f"sleeper:{player_id}" for player_id in ids}
+        assert {k["playerPlatformId"] for k in sheet["snapshot"]["context"]["keepers"]} == set(ids)
+        assert not kept & {p["playerId"] for p in sheet["board"]}
+        assert sheet["board"]
+
+
 def test_a_leagues_own_lineup_sets_the_roster_rounds_and_qb_format() -> None:
     slots = {"QB": 1, "RB": 2, "WR": 3, "TE": 1, "FLEX": 2, "SUPER_FLEX": 1, "K": 0, "DEF": 1}
     settings = SheetSettings.model_validate(
@@ -378,3 +420,53 @@ def test_a_sheet_with_the_leagues_own_lineup(fake_sleeper: FakeSleeperAPI) -> No
         assert context["settings"]["rounds"] == 12
         bad = api.post(SHEET, json={**body, "slots": {"DL": 2}})
         assert bad.status_code == 422
+
+
+def test_a_rookie_sheet_lists_only_rookies_at_the_same_values(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    rows = projection_rows()
+    for row in rows:
+        row["player"]["years_exp"] = 0 if row["player_id"].endswith("3") else 4
+    serve_projections(fake_sleeper, rows)
+    body = {"platform": "sleeper", "teams": 12, "scoring": "ppr", "bench": 6, "slot": 5}
+    with live_api(advice_projections="sleeper", models_dir=models_dir, prediction_runs=100) as api:
+        everyone = api.post(SHEET, json=body).json()["board"]
+        rookies = api.post(SHEET, json={**body, "pool": "rookies"}).json()["board"]
+    values = {p["playerId"]: p["value"] for p in everyone}
+    assert rookies
+    assert all(p["playerId"].endswith("3") for p in rookies)
+    assert all(p["value"] == values[p["playerId"]] for p in rookies)
+
+
+class _Byes:
+    """A schedule that knows byes: ``None`` as one that can't be read."""
+
+    def __init__(self, byes: dict[str, int] | None) -> None:
+        self._byes = byes
+
+    async def byes(self, season: int) -> dict[str, int] | None:
+        return self._byes
+
+
+def test_the_sheet_says_each_players_bye_when_the_schedule_is_known(
+    fake_sleeper: FakeSleeperAPI, models_dir: Path
+) -> None:
+    serve_projections(fake_sleeper)
+    body = {"platform": "sleeper", "teams": 12, "scoring": "ppr", "bench": 6, "slot": 5}
+    with live_api(advice_projections="sleeper", models_dir=models_dir, prediction_runs=100) as api:
+        state = api.app.state  # type: ignore[attr-defined]
+        state.game_lines = _Byes(None)
+        answer = api.post(SHEET, json=body).json()
+        assert answer["board"]
+        assert all("bye" not in p for p in answer["board"])
+        # The made-up projections name no clubs, so two players are given one here.
+        sheet = Sheet.model_validate(answer)
+        first, second, *rest = sheet.board
+        first = first.model_copy(update={"nfl_team": "KC"})
+        second = second.model_copy(update={"nfl_team": "BUF"})
+        sheet = sheet.model_copy(update={"board": (first, second, *rest)})
+        request = cast("Request", SimpleNamespace(app=api.app))
+        state.game_lines = _Byes({"KC": 9})
+        board = asyncio.run(_with_byes(request, sheet)).board
+        assert [p.bye for p in board[:3]] == [9, None, None]

@@ -1,0 +1,8 @@
+{
+  "name": "Steals and busts",
+  "href": "/app/season-values/",
+  "answers": "Who gave more, or less, than the pick he usually cost this season.",
+  "read": "Each player's usual pick in drafts, beside where his points put him. The further apart, the bigger the steal or bust.",
+  "source": "Sleeper's points by week, and its average draft picks.",
+  "limits": "It looks back only. It isn't your league's own draft, and says nothing about next season."
+}

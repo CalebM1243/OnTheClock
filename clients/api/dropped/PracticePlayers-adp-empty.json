@@ -1,0 +1,5 @@
+{
+  "name": "PracticePlayers.players[].adp",
+  "reason": "Empty only for an account other than the owner, whose picks come from another list (#2918). Nobody else has an account yet, so no page open from before can be sent an empty one.",
+  "safeFrom": "2026-12-29"
+}

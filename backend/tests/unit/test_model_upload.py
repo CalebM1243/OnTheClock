@@ -23,6 +23,7 @@ from ontheclock import model_upload, models_cli
 from ontheclock.cli import main
 from ontheclock.config import Settings
 from ontheclock.main import create_app
+from ontheclock.model_replay import Verdict
 from ontheclock.model_upload import ModelSwapper, UploadRejectedError, folder_digest, unpack
 from ontheclock.prediction.dataset import AdpBook
 from ontheclock.prediction.models import save_model
@@ -35,13 +36,22 @@ ADMIN_TOKEN = "admin-token-0123456789-abcdefghijklmnopqrstuvw"
 URL = "/api/v1/admin/models"
 
 
+@pytest.fixture(autouse=True)
+def no_replayed_drafts(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The replay before a send takes minutes: tests/unit/test_model_replay.py has it."""
+    monkeypatch.setattr(models_cli, "replayed", lambda *_: Verdict((), "level"))
+
+
 def write_models(folder: Path, strength: float = 8.0, size: int = 260) -> Path:
     """What ``predict train --out`` writes, small."""
     folder.mkdir(parents=True, exist_ok=True)
     save_model(follower(strength), folder / "archetypes.json")
     book = AdpBook({"2027": make_table(size, key="2027")})
     (folder / "adp.json").write_text(json.dumps(book.to_dict(history=False)))
-    (folder / "report.json").write_text(json.dumps({"info": {"max_rounds": 22}}))
+    # The whole recipe, so one of these folders counts as a retrain of another.
+    recipe = {"adp_week_decay": 1.0, "adp_kept_drafts": 100, "split": "earlier seasons"}
+    sizes = {"max_rounds": 22, "min_teams": 8, "max_teams": 16}
+    (folder / "report.json").write_text(json.dumps({"info": {**recipe, **sizes}}))
     (folder / "report.txt").write_text(f"strength {strength}\n")
     return folder
 
@@ -563,7 +573,9 @@ def test_the_cli_pushes_checks_and_rolls_back_through_the_api(
     new = write_models(tmp_path / "pc" / "models-cli", strength=4.0)
     base = ["admin", "models"]
     where = ["--server", "http://localhost"]
-    assert main([*base, "push", str(new), *where]) == 0
+    # The server's own models are no folder of this PC, which would ask for a large run.
+    skip = ["--skip-replay", "--note", "a test"]
+    assert main([*base, "push", str(new), *where, *skip]) == 0
     assert "is live on the server" in capsys.readouterr().out
     assert main([*base, "push", str(new), *where]) == 0
     assert "already has" in capsys.readouterr().out
@@ -859,7 +871,8 @@ def test_a_resend_through_the_command_line_against_the_real_server(
     write_models(first_dir)
     with TestClient(create_app(settings(first_dir))) as client:
         monkeypatch.setattr(httpx, "Client", _Borrowed(client))
-        assert main(["admin", "models", "push", str(folder), *where]) == 0
+        skip = ["--skip-replay", "--note", "a test"]
+        assert main(["admin", "models", "push", str(folder), *where, *skip]) == 0
         assert models_cli.remembered_send(data) == ("models-cli", folder_digest(folder)[1])
         capsys.readouterr()
         assert main(["admin", "models", "resend", *where, "--data", str(data)]) == 0
@@ -879,3 +892,30 @@ def test_a_resend_through_the_command_line_against_the_real_server(
     # Without --data the command says what it needs.
     with pytest.raises(SystemExit, match="needs --data"):
         main(["admin", "models", "resend", *where])
+
+
+def _started(live: Path) -> Settings:
+    return Settings(
+        environment="test",
+        models_dir=live,
+        model_uploads=True,
+        models_token=SecretStr(MODELS_TOKEN),
+        deployed_commit="ab" * 32,
+    )
+
+
+def test_a_swap_cut_short_is_not_reported_as_missing(
+    fake_sleeper: FakeSleeperAPI, tmp_path: Path
+) -> None:
+    live = write_models(tmp_path / "bundle" / "models")
+    live.rename(live.with_name("models.prev"))  # a stop between an upload's two renames
+    with TestClient(create_app(_started(live))) as client:
+        assert (live / "archetypes.json").is_file()  # the start did put it back
+        assert client.get("/healthz").json()["models"] == "present"
+
+
+def test_the_models_read_at_start_are_kept(fake_sleeper: FakeSleeperAPI, tmp_path: Path) -> None:
+    live = write_models(tmp_path / "bundle" / "models")
+    app = create_app(_started(live))
+    with TestClient(app):
+        assert app.state.model_swapper.store._loaded is not None, "read, then thrown away"

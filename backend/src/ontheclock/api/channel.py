@@ -6,7 +6,8 @@ second or two. The channel turns that around. One connection per client, and the
 sends:
 
 * ``{"type": "live", "feed": ..., "feedError": ..., "snapshot": {...}}``: the same body
-  as ``/live``, once on connect and again whenever the board or the feed's state
+  as ``/live`` (plus ``sentAt``, the server's clock), once on connect and again
+  whenever the board or the feed's state
   changes. Each one replaces the last (a restarted feed counts its versions from zero);
 * ``{"type": "availability", "report": {...}}``: the same body as ``/availability`` for
   the team the client named, after every change, and again when the managers' past
@@ -16,6 +17,10 @@ sends:
 * ``{"type": "advice", "advice": {...}, "projections": {...}, "noOddsBecause": ...}``:
   the same body as ``/advice`` for that team, for a client whose hello asked for it,
   after every change and again when the predictions behind it have changed;
+* ``{"type": "busy", "detail": "..."}``: every place for advice on this server is taken
+  (``ONTHECLOCK_MAX_ADVISED_DRAFTS``, docs/CAPACITY.md). The board and the predictions
+  carry on; the server asks again for a place every 30 s and the advice comes when one
+  is free. Sent once, until advice arrives;
 * ``{"type": "adviceUnavailable", "detail": "..."}``: why there is no advice (the
   reasons ``/advice`` answers 409 or 503 with), once per reason. The board and the
   predictions carry on without it;
@@ -89,9 +94,10 @@ import json
 import logging
 import math
 import time
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Protocol
 from weakref import WeakKeyDictionary
 
@@ -99,6 +105,7 @@ from fastapi import APIRouter, Path, WebSocket
 from pydantic import Field, ValidationError
 
 from ontheclock.adapters.errors import AdapterError, NotFoundError
+from ontheclock.api.draft_clock import DraftClocks, Pause, without_no_limit
 from ontheclock.api.security import (
     Caller,
     ClientRateLimit,
@@ -108,21 +115,26 @@ from ontheclock.api.security import (
     request_address,
     websocket_session,
 )
+from ontheclock.api.shown_picks import odds_for_others
 from ontheclock.api.sleeper import AuctionBlockNow, LiveDraft, feed_state
-from ontheclock.domain.enums import DraftStatus
+from ontheclock.board.shown_picks import ShownPicks
+from ontheclock.domain.enums import DraftStatus, DraftType
 from ontheclock.domain.models import DomainModel
 from ontheclock.engine import DraftEngine
+from ontheclock.features import EXPERT_MIX, SITE_AVERAGE_PICKS
 from ontheclock.prediction.live import AvailabilityReport, PredictionUnavailableError
 from ontheclock.recommend.live import AdviceUnavailableError
 from ontheclock.research.live import NewsFlag
 from ontheclock.sessions import DraftHub, DraftSession
 from ontheclock.sessions.advice import (
     AdviceBusyError,
+    AdviceFullError,
     AdviceNotSetUpError,
     AdviceService,
     ProjectionsUnavailableError,
     ServedAdvice,
 )
+from ontheclock.sessions.places import BUSY_TEXT
 from ontheclock.sessions.predictions import (
     PredictionBusyError,
     PredictionService,
@@ -149,6 +161,22 @@ HINT_BURST = 4
 HINTS_PER_SECOND = 1.0
 MAX_IGNORED_HINTS = 300
 """Hints past the pace above that a connection may send before it is disconnected."""
+
+
+def shown_hint(text: object) -> bool | None:
+    """``True`` for "the page is on the screen", ``False`` for "it is hidden", ``None``
+    for anything else."""
+    if not isinstance(text, str) or len(text) > 64:
+        return None
+    try:
+        value = json.loads(text)
+    except ValueError:
+        return None
+    return {"shown": True, "hidden": False}.get(value["kind"]) if _kind_only(value) else None
+
+
+def _kind_only(value: object) -> bool:
+    return isinstance(value, dict) and set(value) == {"kind"} and isinstance(value["kind"], str)
 
 
 def is_pick_seen(text: object) -> bool:
@@ -180,6 +208,9 @@ class Hello(DomainModel):
 
 class LiveMessage(LiveDraft):
     type: Literal["live"] = "live"
+    takes_visibility: bool = True
+    """This server takes ``{"kind": "hidden"}`` and ``{"kind": "shown"}``: whether the
+    page is on the screen, for the "your pick is near" phone message."""
     takes_hints: bool = True
     """This server takes pick hints (``{"kind": "pickSeen"}``) on the channel. A client
     sends none to a server that doesn't say so: an older one closes on them."""
@@ -187,6 +218,13 @@ class LiveMessage(LiveDraft):
     """The longest this connection goes without a message (a ``beat`` when nothing else
     is new). A client hearing nothing for a few times this may take it as dead. Older
     servers leave it out, and send no beats."""
+
+
+def sent_now(frame: str) -> str:
+    """``frame`` (a ``live`` message) with ``sentAt``, the server's clock as it goes out:
+    a client compares the board's times with it, not with the device's own clock. Added
+    here because the board's text is built once and sent to every connection."""
+    return f'{frame[:-1]},"sentAt":"{datetime.now(UTC).isoformat(timespec="milliseconds")}"}}'
 
 
 BEAT = '{"type":"beat"}'
@@ -212,6 +250,14 @@ class AdviceMessage(ServedAdvice):
 class NewsMessage(DomainModel):
     type: Literal["news"] = "news"
     flags: tuple[NewsFlag, ...]
+
+
+class BusyMessage(DomainModel):
+    """Every place for advice is taken: the board works, advice comes when one is free
+    (the channel asks again every ``AdvicePlaces.retry_seconds``)."""
+
+    type: Literal["busy"] = "busy"
+    detail: str
 
 
 class AdviceUnavailableMessage(DomainModel):
@@ -257,6 +303,8 @@ class ChannelLimits:
     Counted before the hello, when nothing else is known."""
     per_account: int = 6
     """Connections one account may hold (counted after its hello)."""
+    max_waiting: int = 200
+    """Connections waiting to sign in, counted apart from ``max_connections``."""
     hello_seconds: float = 5.0
     max_hello_bytes: int = 2048
     send_seconds: float = 10.0
@@ -323,6 +371,10 @@ def _reason(text: str) -> str:
     return text.encode()[:120].decode(errors="ignore")
 
 
+def _no_list(_url: str) -> tuple[int, bytes]:
+    return 404, b""
+
+
 class LiveChannels:
     """Every open live channel of this process."""
 
@@ -339,17 +391,28 @@ class LiveChannels:
         still_valid: Callable[[Caller], bool] | None = None,
         may_read: Callable[[Caller, str], bool] | None = None,
         moved_to: MovedTo | None = None,
+        is_owner: Callable[[Caller], bool] | None = None,
+        picks_for: Callable[[Caller], ShownPicks | None] | None = None,
         monotonic: Callable[[], float] = time.monotonic,
+        clocks: DraftClocks | None = None,
     ) -> None:
-        """``advice=None``: a client that asks for advice is told there is none
+        """``clocks``: reads a slow Sleeper draft's nightly pause (none is told without it).
+        ``advice=None``: a client that asks for advice is told there is none
         (``reports=None``: the same for the draft report).
         ``drafts``: how many drafts one account may follow (no limit without it).
         ``still_valid``: asked about an account's connection every ``tick_seconds``;
         once it says no (the key was rotated, the account disabled or deleted), the
         connection is closed with 4401. ``may_read``: whether a caller may watch a
         draft (ESPN feeds: only the account that started one); no means "not found".
-        ``moved_to``: the id that took over a draft, if the caller may be told of one."""
+        ``moved_to``: the id that took over a draft, if the caller may be told of one.
+        ``is_owner``: whether a caller is the server's operator, which decides who gets
+        the expert-rank mix (``ONTHECLOCK_ADVICE_CONSENSUS=owner``); without it, only a
+        caller with no account (the shared token, or a local server with no keys).
+        ``picks_for``: the average picks to show a caller in place of Sleeper's (``None``:
+        the caller may see those, #2918); without it, an account is shown none."""
         self._may_read = may_read
+        self._is_owner = is_owner
+        self._picks_for = picks_for
         self._moved_to = moved_to
         self.limits = limits or ChannelLimits()
         self.hub = hub
@@ -360,11 +423,16 @@ class LiveChannels:
         self.drafts = drafts
         self.still_valid = still_valid
         self.monotonic = monotonic
+        self.clocks = clocks
         self._by_client: Counter[str] = Counter()
         self._by_account: Counter[str] = Counter()
+        self._waiting: OrderedDict[int, tuple[str, Socket]] = OrderedDict()
+        self._signed_in = 0
         self._closing = asyncio.Event()
         self._nobody = asyncio.Event()
         self._nobody.set()
+        self.on_watch: Callable[[Caller], None] | None = None
+        """Told of each caller let in to watch a draft (usage counts)."""
         # The board as text, per followed draft: serialised once per change, not once
         # per connection.
         self._frames: WeakKeyDictionary[DraftSession, tuple[object, str]] = WeakKeyDictionary()
@@ -373,8 +441,23 @@ class LiveChannels:
         self._open: set[_Connection] = set()
         """Connections past their hello (see :meth:`drafts_under_way`)."""
 
+    def is_owner(self, caller: Caller) -> bool:
+        """Whether ``caller`` is the server's operator."""
+        if self._is_owner is not None:
+            return self._is_owner(caller)
+        return caller.account is None
+
+    def picks_for(self, caller: Caller) -> ShownPicks | None:
+        if self._picks_for is not None:
+            return self._picks_for(caller)
+        return None if caller.account is None else ShownPicks(None, _no_list)
+
     def __len__(self) -> int:
         return sum(self._by_client.values())
+
+    def advice_places_retry(self) -> float:
+        """Seconds a draft without a place waits before asking again."""
+        return self.advice.places.retry_seconds if self.advice is not None else 30.0
 
     def drafts_under_way(self) -> int:
         """Drafts someone is following right now that have started and not ended
@@ -382,6 +465,10 @@ class LiveChannels:
         costs every follower their board and advice for as long as it takes."""
         sessions = {connection.session for connection in self._open}
         return sum(1 for session in sessions if session.engine.status in UNDER_WAY)
+
+    def on_screen(self, key: str, draft_id: str) -> bool:
+        """Whether some page of this caller has the draft on a screen right now."""
+        return any(c.shown and c.client == key and c.draft_id == draft_id for c in self._open)
 
     def connections_of(self, client: str) -> int:
         return self._by_client[client]
@@ -419,12 +506,19 @@ class LiveChannels:
         if limited:
             await self.close_socket(socket, TOO_MANY, "too many requests; try again in a minute")
             return
-        if len(self) >= limits.max_connections or self._by_client[client] >= limits.per_client:
+        if self._by_client[client] >= limits.per_client:
             await self.close_socket(socket, TOO_MANY, "too many connections")
             return
         self._by_client[client] += 1
         self._nobody.clear()
+        self._waiting[id(socket)] = (client, socket)
         try:
+            if len(self._waiting) > limits.max_waiting:
+                held = Counter(who for who, _ in self._waiting.values())
+                most = max(held.values())
+                drop = next(k for k, (who, _) in self._waiting.items() if held[who] == most)
+                oldest = self._waiting.pop(drop)[1]
+                await self.close_socket(oldest, TOO_MANY, "too many connections")
             await self._serve(socket, draft_id, client, cookie_token)
         except _GoneError:
             pass
@@ -432,6 +526,7 @@ class LiveChannels:
             log.exception("live channel for draft %s failed (%s)", draft_id, type(exc).__name__)
             await self.close_socket(socket, UNAVAILABLE, "something went wrong; connect again")
         finally:
+            self._waiting.pop(id(socket), None)
             self._by_client[client] -= 1
             if self._by_client[client] <= 0:
                 del self._by_client[client]
@@ -451,6 +546,20 @@ class LiveChannels:
             code = {401: UNAUTHORIZED, 429: TOO_MANY}.get(status, UNAVAILABLE)
             await self.close_socket(socket, code, detail)
             return
+        if self._waiting.pop(id(socket), None) is None:
+            return  # closed while its key was being checked
+        if self._signed_in >= self.limits.max_connections:
+            await self.close_socket(socket, TOO_MANY, "too many connections")
+            return
+        self._signed_in += 1
+        try:
+            await self._serve_signed_in(socket, draft_id, hello, verdict)
+        finally:
+            self._signed_in -= 1
+
+    async def _serve_signed_in(
+        self, socket: Socket, draft_id: str, hello: Hello, verdict: Caller
+    ) -> None:
         if self._may_read is not None and not self._may_read(verdict, draft_id):
             # The same answer as for a draft that doesn't exist: an id says nothing.
             await self.close_socket(socket, NOT_FOUND, "no such draft")
@@ -503,6 +612,8 @@ class LiveChannels:
                     socket, NOT_FOUND, f"no team in slot {hello.slot} of this draft"
                 )
                 return
+        if self.on_watch is not None:
+            self.on_watch(caller)
         await _Connection(self, socket, draft_id, session, manager_id, hello, caller).run()
 
     async def tell_moved(
@@ -550,17 +661,21 @@ class LiveChannels:
         with contextlib.suppress(Exception):
             await asyncio.wait_for(socket.close(code, _reason(reason)), self.limits.send_seconds)
 
-    def live_frame(self, session: DraftSession, engine: DraftEngine) -> tuple[object, str]:
+    def live_frame(
+        self, session: DraftSession, engine: DraftEngine, pause: Pause | None = None
+    ) -> tuple[object, str]:
         """The board as a message, and a key that changes when it does."""
         feed = feed_state(session)
         error = None if session.error is None else str(session.error)
-        key = (engine.version, feed, error)
+        key = (engine.version, feed, error, pause)
         cached = self._frames.get(session)
         if cached is None or cached[0] != key:
             message = LiveMessage(
                 feed=feed,
                 feed_error=error,
-                snapshot=engine.snapshot(),
+                snapshot=without_no_limit(engine.snapshot()),
+                pause_start_minute=None if pause is None else pause[0],
+                pause_end_minute=None if pause is None else pause[1],
                 beat_seconds=self.limits.beat_seconds,
             )
             cached = (key, message.model_dump_json())
@@ -580,6 +695,11 @@ class LiveChannels:
     @property
     def closing(self) -> asyncio.Event:
         return self._closing
+
+
+def _from_extension(socket: Socket) -> bool:
+    headers: Mapping[str, str] = getattr(socket, "headers", {})
+    return headers.get("origin", "").startswith(("chrome-extension://", "moz-extension://"))
 
 
 class _Connection:
@@ -604,6 +724,12 @@ class _Connection:
         self.manager_id = manager_id
         self.top = hello.top
         self.client = caller.key
+        self.shown = not _from_extension(socket)
+        """Until the page says it is hidden. The extension's panel doesn't count: it sits
+        in an ESPN draft room that may be open with nobody at the computer."""
+        check = channels.is_owner
+        self.owner = check(caller)
+        """Whether this caller is the operator: who gets the expert-rank mix."""
         self.sent_live: object = None
         self.sent_block: object = None
         """The session and the word on its auction block last sent."""
@@ -641,6 +767,7 @@ class _Connection:
         """When the caller's key was last asked about (see :meth:`_out_of_time`)."""
         self.sent_at = channels.monotonic()
         """When this connection was last sent anything (see ``BEAT``)."""
+        self.watching: DraftSession | None = None
 
     async def run(self) -> None:
         channels, limits, now = self.channels, self.limits, self.channels.monotonic
@@ -666,7 +793,7 @@ class _Connection:
                 # first runs.)
                 if changed is None or watched is not self.session:
                     await stop_tasks(changed, bidding)
-                    watched = self.session
+                    watched = self._watch(self.session)
                     changed = asyncio.create_task(watched.wait_changed())
                     bidding = asyncio.create_task(watched.wait_block_changed())
                 elif bidding is None or bidding.done():
@@ -703,7 +830,20 @@ class _Connection:
                 await self._collect()
         finally:
             channels._open.discard(self)
+            self._unwatch()  # (nobody has this draft's panel open because of us)
             await stop_tasks(listening, closing, changed, bidding, self.asking, self.advising)
+
+    def _watch(self, session: DraftSession) -> DraftSession:
+        """Count this connection as a watcher of ``session`` (and of no other)."""
+        self._unwatch()
+        self.watching = session
+        session.watchers += 1
+        return session
+
+    def _unwatch(self) -> None:
+        if self.watching is not None:
+            self.watching.watchers -= 1
+            self.watching = None
 
     async def send(self, text: str) -> None:
         await self.channels.send(self.socket, text)
@@ -777,8 +917,11 @@ class _Connection:
                 return False
             if message.get("type") != "websocket.receive":
                 return False
-            if not is_pick_seen(message.get("text")):
+            shown = shown_hint(message.get("text"))
+            if shown is None and not is_pick_seen(message.get("text")):
                 return True
+            if shown is not None:  # cheap, and the last word must count
+                self.shown = shown
             tokens = min(float(HINT_BURST), tokens + (now() - at) * HINTS_PER_SECOND)
             at = now()
             if tokens < 1:
@@ -787,17 +930,20 @@ class _Connection:
                     return True
                 continue
             tokens -= 1
-            self.session.look_now()
+            if shown is None:
+                self.session.look_now()
 
     async def _show(self) -> bool:
         """Send what is new and start what is needed. False once the channel is closed."""
         channels, now = self.channels, self.channels.monotonic
         session = self.session
-        session.touch()  # a connected client is a reason to keep following the draft
+        session.touch(self.client)  # a connected client is a reason to keep following the draft
         engine = session.engine
-        key, frame = channels.live_frame(session, engine)
+        clocks = channels.clocks
+        pause = None if clocks is None else await clocks.pause(engine)
+        key, frame = channels.live_frame(session, engine, pause)
         if (session, key) != self.sent_live:
-            await self.send(frame)
+            await self.send(sent_now(frame))
             self.sent_live = (session, key)
             # A new board waits for advice from here (one shown again, as when the feed
             # stops, does not; nor does a board that comes while one already waits:
@@ -808,6 +954,8 @@ class _Connection:
         await self._show_news(session)
         feed = feed_state(session)
         if feed == "finished":
+            if channels.advice is not None:
+                channels.advice.places.release(self.draft_id)
             await self._send_report(session)
             await channels.close_socket(self.socket, DRAFT_OVER, "the draft is over")
             return False
@@ -907,7 +1055,8 @@ class _Connection:
         deadline = now() + limits.report_seconds
         while now() < deadline:
             asking = asyncio.create_task(
-                reports.report(session), name=f"channel-report-{self.draft_id}"
+                reports.report(session, owner=self.owner, others=channels.picks_for(self.caller)),
+                name=f"channel-report-{self.draft_id}",
             )
             try:
                 while not asking.done():
@@ -940,7 +1089,12 @@ class _Connection:
         service = self.channels.advice
         if service is None:
             raise AdviceNotSetUpError("pick advice is not set up on this server")
-        return await service.advice(session, manager_id, client=self.client)
+        # Auctions cost the server next to nothing (no pick odds): no place needed.
+        if session.engine.context.settings.draft_type is not DraftType.AUCTION and (
+            not service.places.claim(self.draft_id, self.client)
+        ):
+            raise AdviceFullError("every place for advice is taken")
+        return await service.advice(session, manager_id, client=self.client, owner=self.owner)
 
     async def _reopen(self) -> bool:
         """The feed gave up on the platform. Its last board has been sent; every so
@@ -995,9 +1149,13 @@ class _Connection:
                 same_board = before is not None and (before.engine_version == report.engine_version)
                 if same_board:
                     self.replaced += 1
-                if len(report.players) > self.top:
-                    report = report.model_copy(update={"players": report.players[: self.top]})
-                message = AvailabilityMessage(report=report)
+                shown = await odds_for_others(
+                    report,
+                    self.session.engine,
+                    self.channels.picks_for(self.caller),
+                    self.top,
+                )
+                message = AvailabilityMessage(report=shown)
                 await self.send(message.model_dump_json())
                 used = None if self.sent_advice is None else self.sent_advice.advice
                 if used is not None and (
@@ -1024,6 +1182,9 @@ class _Connection:
             served = task.result()
         except PredictionSupersededError:
             self.advise_after = 0.0
+        except AdviceFullError:
+            self.advise_after = now() + self.channels.advice_places_retry()
+            await self._busy()
         except (AdviceBusyError, PredictionBusyError, asyncio.CancelledError):
             self.advise_after = now() + limits.retry_seconds
         except AdviceNotSetUpError as exc:
@@ -1051,7 +1212,7 @@ class _Connection:
         else:
             if served.advice.engine_version != self.session.engine.version:
                 self.advise_after = 0.0  # the board moved while it was worked out
-            elif served is not self.sent_advice:
+            elif served is not self.sent_advice and not self._outdone(served):
                 self.sent_advice = served
                 self.sent_no_advice = None
                 await self._send_advice(served)
@@ -1083,6 +1244,28 @@ class _Connection:
                     # service may not hold the new report yet), the tick will do.
                     self.reasked_for = fresher
                     self.advise_after = 0.0
+
+    def _outdone(self, served: ServedAdvice) -> bool:
+        """Whether this is a quick answer and the advice last sent a finished one for the
+        same team and board. Newer odds start the work again with a quick answer, which
+        may name another player for a second and then go back: the finished one stands
+        until the next finished one (at a tick)."""
+        sent = self.sent_advice
+        return (
+            served.plan_pending
+            and sent is not None
+            and not sent.plan_pending
+            and self.advised_board == (self.session, served.advice.engine_version)
+            and sent.advice.engine_version == served.advice.engine_version
+            and sent.advice.manager_id == served.advice.manager_id
+        )
+
+    async def _busy(self) -> None:
+        """No place for advice yet: say so once (the panel keeps the board)."""
+        self.waiting_since = None  # a wait for a place is not slow advice
+        if self.sent_no_advice != "busy":
+            self.sent_no_advice = "busy"
+            await self.send(BusyMessage(detail=BUSY_TEXT).model_dump_json())
 
     async def _no_advice(self, key: object, detail: str) -> None:
         self.waiting_since = None  # no advice is coming: nobody is waiting for it
@@ -1120,13 +1303,22 @@ def channels_for(
     gate: Gate,
     limits: ChannelLimits | None = None,
     *,
+    picks: Callable[[], ShownPicks | None],
     advice: AdviceService | None = None,
     reports: ReportService | None = None,
     drafts: DraftAllowance | None = None,
     may_read: Callable[[Caller, str], bool] | None = None,
     moved_to: MovedTo | None = None,
+    clocks: DraftClocks | None = None,
 ) -> LiveChannels:
-    """The channels of an app with this gate (its keys are the channel's)."""
+    """The channels of an app with this gate (its keys are the channel's). ``picks``: the
+    app's average picks for people who may not see Sleeper's."""
+
+    def picks_for(caller: Caller) -> ShownPicks | None:
+        if gate.features.on_for_caller(caller, SITE_AVERAGE_PICKS):
+            return None
+        return picks() or ShownPicks(None, _no_list)
+
     return LiveChannels(
         hub,
         predictions,
@@ -1138,4 +1330,7 @@ def channels_for(
         still_valid=gate.still_valid,
         may_read=may_read,
         moved_to=moved_to,
+        is_owner=lambda caller: gate.features.on_for_caller(caller, EXPERT_MIX),
+        picks_for=picks_for,
+        clocks=clocks,
     )

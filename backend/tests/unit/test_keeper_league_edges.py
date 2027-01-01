@@ -9,9 +9,9 @@ from ontheclock.adapters.sleeper.client import SleeperClient
 from ontheclock.adapters.sleeper.schemas import SleeperDraft, SleeperLeague, SleeperPick
 from ontheclock.recommend.keeper_league import (
     MAX_LEAGUE_HOPS,
-    _newest,
     costs_of,
     format_of,
+    newest_draft,
     read_league,
     scoring_of,
 )
@@ -123,10 +123,10 @@ def test_newest_draft_is_by_season_then_start_time() -> None:
         return _draft(draft_id=draft_id, season=season, start_time=start, status="complete")
 
     drafts = [done("11", "2026", None), done("12", "2026", 5), done("13", "2025", 9)]
-    newest = _newest(drafts, complete=True)
+    newest = newest_draft(drafts, complete=True)
     assert newest is not None
     assert newest.draft_id == "12"
-    only_unset = _newest([done("11", "2026", None), done("13", "2025", 9)], complete=True)
+    only_unset = newest_draft([done("11", "2026", None), done("13", "2025", 9)], complete=True)
     assert only_unset is not None
     assert only_unset.draft_id == "11"
 

@@ -1,0 +1,23 @@
+{
+  "id": "power",
+  "label": "Power rankings",
+  "needsOpponents": true,
+  "order": 90,
+  "group": "race",
+  "section": "The league",
+  "about": "Which teams are strongest right now.",
+  "icon": "list-ordered",
+  "search": {
+    "order": 120,
+    "icon": "list-ordered",
+    "words": "rank strongest teams position strength weak",
+    "group": "Your league",
+    "line": "Which team is strongest?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "power rankings",
+  "before": "This page will rank your league's teams by how they have played.",
+  "early": ["{league}/power{user}", "{league}/strengths"],
+  "related": ["standings", "all-rosters", "odds"]
+}

@@ -28,6 +28,7 @@ from ontheclock.playoffodds.bracket import (
     win_this_round,
 )
 from ontheclock.playoffodds.espn_bracket import EspnBracketGame, field_from_espn
+from ontheclock.playoffodds.rounds import BracketRound, RoundClock, draw_rounds
 from ontheclock.playoffodds.weekly import SeasonGames, _model
 
 __all__ = [
@@ -83,6 +84,71 @@ class BracketReport:
     note: str | None = None
     """Why the numbers are what they are, when that isn't the usual (a read that failed)."""
     caveats: tuple[str, ...] = field(default_factory=tuple)
+    final_week: int | None = None
+    """The league week the final was played, once it is decided; ``None`` before, and for a
+    final of several weeks."""
+    rounds: tuple[BracketRound, ...] = ()
+    """The bracket to draw: every round's games."""
+    reseed: bool = False
+    """The best seed left plays the worst each round: later pairings aren't fixed."""
+
+
+@dataclass(frozen=True)
+class _Calendar:
+    """The playoff rounds against the league's weeks: what :func:`draw_rounds` asks."""
+
+    games: SeasonGames
+    ids: Sequence[int]
+    done: int
+    start: int
+    rounds: int
+    espn_weeks: Sequence[int] = ()
+    """An ESPN league read from ESPN's own games: the weeks each playoff round lasts."""
+    finished: int = 0
+    week_scores: Mapping[tuple[int, int], float] = field(default_factory=dict)
+
+    def _columns(self, r: int) -> range:
+        counts = self.games.fmt.weeks_per_round
+        start = self.games.fmt.regular_weeks + sum(counts[:r])
+        return range(start, start + (counts[r] if r < len(counts) else 1))
+
+    def weeks(self, r: int) -> tuple[int, ...]:
+        if self.espn_weeks:
+            first = _round_start(self.games.fmt.regular_weeks, self.espn_weeks, r)
+            last = first + _weeks_of(self.espn_weeks, r)
+            return tuple(range(self.start + first - 1, self.start + last - 1))
+        return tuple(self.start + c for c in self._columns(r))
+
+    def weeks_played(self, r: int) -> int:
+        if self.espn_weeks and _weeks_of(self.espn_weeks, r) > 1:
+            first = _round_start(self.games.fmt.regular_weeks, self.espn_weeks, r)
+            return min(max(self.finished - first + 1, 0), _weeks_of(self.espn_weeks, r))
+        return sum(1 for c in self._columns(r) if c < self.done)
+
+    def points(self, team: int, r: int) -> float:
+        if self.espn_weeks and _weeks_of(self.espn_weeks, r) > 1:
+            first = _round_start(self.games.fmt.regular_weeks, self.espn_weeks, r)
+            weeks = range(first, first + self.weeks_played(r))
+            return sum(self.week_scores.get((team, w), 0.0) for w in weeks)
+        row = self.ids.index(team)
+        cols = [c for c in self._columns(r) if c < self.done]
+        return float(np.nansum(self.games.points[row, cols]))
+
+    def draw(
+        self, parsed: Parsed, reseed: bool, chances: Mapping[int, float]
+    ) -> tuple[BracketRound, ...]:
+        seeded = seed_order(self.games, self.ids)
+        clock = RoundClock(
+            lambda r: _round_label(self.rounds, r), self.weeks, self.weeks_played, self.points
+        )
+        return draw_rounds(
+            parsed,
+            rounds=self.rounds,
+            seed={t: i for i, t in enumerate(seeded)},
+            reseed=reseed,
+            clock=clock,
+            chances=chances,
+        )
 
 
 def seed_order(games: SeasonGames, ids: Sequence[int]) -> list[int]:
@@ -304,8 +370,20 @@ def bracket_report(
     )
     fmt = games.fmt
     rounds_total = fmt.rounds
-    told = note is not None and "rebuilt from the seeds" in note  # the note already says it
+    told = note is not None and any(  # the note already says it
+        words in note for words in ("rebuilt from the seeds", "follows the seeds")
+    )
     caveats = (("rebuilt from the seeds",) if rebuilt and not told else ()) + extra_caveats
+    calendar = _Calendar(
+        games,
+        ids,
+        done,
+        start,
+        rounds_total,
+        round_weeks if espn and not rebuilt else (),
+        finished,
+        week_scores or {},
+    )
     in_bracket = set(parsed.out)
     if parsed.field is None:
         champion = parsed.champion
@@ -319,7 +397,14 @@ def bracket_report(
             for t in ids
         ]
         teams.sort(key=lambda t: (-t.title, t.team))
-        return BracketReport("done", None, basis, now, tuple(teams), note=note, caveats=caveats)
+        lengths = round_weeks or fmt.weeks_per_round
+        last = rounds_total - 1
+        final_week = start + _round_end(fmt.regular_weeks, lengths, last) - 1
+        return BracketReport(
+            "done", None, basis, now, tuple(teams), note=note, caveats=caveats,
+            final_week=final_week if _weeks_of(lengths, last) == 1 else None,
+            rounds=calendar.draw(parsed, reseed, {}), reseed=reseed,
+        )  # fmt: skip
     field_now = parsed.field
     if forecast_of is None and espn and not rebuilt:
         forecast_of = lambda f: espn_forecast(  # noqa: E731
@@ -369,4 +454,6 @@ def bracket_report(
         two_week=len(cols) > 1 or long_round,
         note=note,
         caveats=caveats,
+        rounds=calendar.draw(parsed, reseed, {t: win for t, (_, win) in this.items()}),
+        reseed=reseed,
     )

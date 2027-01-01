@@ -135,7 +135,7 @@ async function main() {
     const serverBase = started_.base;
     log("server up, reading Sleeper itself");
     context = await launchBrowser(chromium);
-    // Nothing goes to OnTheClock's own server (the extension's default before setup).
+    // Nothing goes to Handcuff's own server (the extension's default before setup).
     await context.route(/^https:\/\/ontheclock-production\.up\.railway\.app\//, (route) =>
         route.abort(),
     );

@@ -1,23 +1,22 @@
 /**
- * "What if" standings on the trades page: each team's record with every trade (the
- * real one), with none, or with any trades switched off one by one. The server sends
- * the games and each trade's weekly effect, so toggling is instant.
+ * "What if": what the season would have been without the league's trades. It says the
+ * finding first, then each team's real record beside the one it would have had; any trade
+ * can be switched back on. The server sends the games and each trade's weekly effect, so
+ * toggling is instant.
  */
 import type { JSX } from "preact";
+import { Fragment } from "preact";
 import { useMemo, useState } from "preact/hooks";
 
-import type { WhatIfOut } from "../core/api.gen";
+import type { CardMoveOut, WhatIfOut } from "../core/api.gen";
+import { TeamDisc } from "../site/TeamDisc";
 import { teamLabel, type TeamNames } from "./names";
+import { More } from "./More";
 import { plural } from "./plural";
-import {
-  hasApproximate,
-  MEDIAN_NOTE,
-  record,
-  standings,
-  tradeImpact,
-  type Standing,
-  type TradeImpact,
-} from "./whatif-standings";
+import { toneOf } from "./TeamRow";
+import { finding, isOver, winsApart } from "./whatif-words";
+import { TradeList } from "./WhatIfTrades";
+import { hasApproximate, MEDIAN_NOTE, record, standings, type Standing } from "./whatif-standings";
 
 type Names = TeamNames;
 
@@ -27,9 +26,18 @@ function swing(value: number): string {
   return value > 0 ? `+${value}` : String(value);
 }
 
-export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Names }): JSX.Element {
+/** The page opens on the season without any trade: what they changed is the question. */
+export function WhatIf(props: {
+  readonly whatif: WhatIfOut;
+  readonly names?: Names;
+  /** The person's own team, where the league says which it is. */
+  readonly mine?: number | null | undefined;
+  /** The graded moves, for the pictures of the players traded. */
+  readonly moves?: readonly CardMoveOut[];
+}): JSX.Element {
   const { whatif, names } = props;
-  const [undone, setUndone] = useState<ReadonlySet<number>>(new Set());
+  const all = useMemo(() => new Set(whatif.trades.map((_, i) => i)), [whatif]);
+  const [undone, setUndone] = useState<ReadonlySet<number>>(all);
   const real = useMemo(() => standings(whatif, new Set()), [whatif]);
   const now = useMemo(() => standings(whatif, undone), [whatif, undone]);
   const toggle = (index: number): void => {
@@ -37,10 +45,53 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
     if (!next.delete(index)) next.add(index);
     setUndone(next);
   };
-  const all = whatif.trades.map((_, i) => i);
+  const told = finding({ whatif, undone, now, real, names, mine: props.mine });
   return (
-    <section class="ots-card" aria-labelledby="otl-whatif-title">
-      <h2 id="otl-whatif-title">What if the trades never happened?</h2>
+    <div class="otl-page" data-cols="">
+      <section class="ots-card otl-leadcard otl-wide" aria-labelledby="otl-whatif-title">
+        <h2 id="otl-whatif-title" data-page-heading>
+          What if the trades never happened?
+        </h2>
+        <div role="status">
+          <p class="otw-finding">{told.league}</p>
+          {told.you !== null && <p class="otw-you">{told.you}</p>}
+        </div>
+      </section>
+      <section class="ots-card" aria-labelledby="otl-whatif-table-title">
+        <h2 id="otl-whatif-table-title">The standings, both ways</h2>
+        <Standings whatif={whatif} names={names} now={now} real={real} />
+        <HowItWorks whatif={whatif} />
+      </section>
+      <section class="ots-card otw-switches" aria-labelledby="otl-whatif-trades-title">
+        <div class="otl-headline">
+          <h2 id="otl-whatif-trades-title">Trades that count</h2>
+          {all.size > 1 && (
+            <button
+              type="button"
+              class="ot-btn"
+              onClick={() => setUndone(undone.size === 0 ? all : new Set())}
+            >
+              {undone.size === 0 ? "Turn all off" : "Turn all on"}
+            </button>
+          )}
+        </div>
+        <TradeList
+          whatif={whatif}
+          names={names}
+          moves={props.moves ?? []}
+          mine={props.mine}
+          undone={undone}
+          onToggle={toggle}
+        />
+      </section>
+    </div>
+  );
+}
+
+function HowItWorks(props: { readonly whatif: WhatIfOut }): JSX.Element {
+  const { whatif } = props;
+  return (
+    <More label="How this works">
       <p class="otl-note">
         Each week's score is the team's real score, plus or minus what the lineup its manager could
         have set would have scored without the trades you switch off (the same lineup rule as the
@@ -48,129 +99,91 @@ export function WhatIf(props: { readonly whatif: WhatIfOut; readonly names?: Nam
         {whatif.playoffTeams === null ? "" : `, top ${whatif.playoffTeams} make the playoffs`}.
         {whatif.median ? ` ${MEDIAN_NOTE}` : ""}
       </p>
-      <div class="otl-platforms" role="group" aria-label="Trades to count">
-        <button type="button" aria-pressed={undone.size === 0} onClick={() => setUndone(new Set())}>
-          All trades (real)
-        </button>
-        <button
-          type="button"
-          aria-pressed={undone.size === all.length}
-          onClick={() => setUndone(new Set(all))}
-        >
-          No trades
-        </button>
-      </div>
-      <TradeList whatif={whatif} names={names} undone={undone} onToggle={toggle} />
-      <StandingsTable whatif={whatif} names={names} now={now} real={real} />
       <p class="otl-note">
         {plural(whatif.games.length, "game")} replayed. A team's score without a trade uses its best
-        lineup from the roster it would have had, so this estimates rather than reproduces what
-        would have happened.
+        lineup from the roster it would have had, so take this as an estimate of what would have
+        happened.
         {hasApproximate(whatif)
           ? " For a team with more than five trades, switching several off at once adds their " +
             "effects one by one, so that combination is approximate."
           : ""}
       </p>
-    </section>
+    </More>
   );
 }
 
-function impactText(names: Names, impact: TradeImpact | undefined): string {
-  if (impact === undefined || (impact.changed.length === 0 && impact.playoffs.length === 0)) {
-    return "Changed no results.";
-  }
-  const parts = impact.playoffs.map(
-    (p) => `${label(names, p.team)} ${p.madeIt ? "makes" : "misses"} the playoffs because of it.`,
-  );
-  if (impact.changed.length > 0) {
-    const who = impact.changed.map((c) => `${label(names, c.team)} (${swing(c.wins)})`);
-    parts.unshift(`Changed wins for ${who.join(", ")}.`);
-  }
-  return parts.join(" ");
-}
-
-function TradeList(props: {
-  readonly whatif: WhatIfOut;
-  readonly names: Names;
-  readonly undone: ReadonlySet<number>;
-  readonly onToggle: (index: number) => void;
-}): JSX.Element {
-  const { whatif, names, undone } = props;
-  const impacts = useMemo(
-    () => whatif.trades.map((_, index) => tradeImpact(whatif, index)),
-    [whatif],
-  );
-  return (
-    <ul class="otl-moves otl-whatif-trades">
-      {whatif.trades.map((trade, index) => {
-        const [a, b] = trade.sides as [
-          WhatIfOut["trades"][number]["sides"][number],
-          (typeof trade.sides)[number],
-        ];
-        const got = (side: typeof a): string => side.gets.join(", ") || "nothing";
-        return (
-          <li key={index} class="otl-move">
-            <label class="otw-trade">
-              <input
-                type="checkbox"
-                checked={!undone.has(index)}
-                onChange={() => props.onToggle(index)}
-              />
-              <strong>
-                Week {trade.week}: {label(names, a.team)} and {label(names, b.team)}
-              </strong>
-            </label>
-            <span class="otl-why">
-              {label(names, a.team)} got {got(a)}; {label(names, b.team)} got {got(b)}
-            </span>
-            <span class="otl-whatif-impact otl-why">{impactText(names, impacts[index])}</span>
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function StandingsTable(props: {
+/** The table as it would stand, each team's real record beside it. */
+export function Standings(props: {
   readonly whatif: WhatIfOut;
   readonly names: Names;
   readonly now: readonly Standing[];
   readonly real: readonly Standing[];
+  /** The second column's heading. */
+  readonly other?: string;
 }): JSX.Element {
   const { whatif, names, now, real } = props;
   const byTeam = new Map<number, Standing>(real.map((s) => [s.team, s]));
   return (
-    <table class="otl-table">
+    <table class="otw-table">
       <thead>
         <tr>
-          <th scope="col">Team</th>
-          <th scope="col">Record</th>
-          <th scope="col">Real</th>
-          <th scope="col">Wins vs real</th>
-          <th scope="col">Playoffs</th>
+          <th scope="col" colSpan={2}>
+            Team
+          </th>
+          <th scope="col">As it was</th>
+          <th scope="col">{props.other ?? "Without"}</th>
         </tr>
       </thead>
       <tbody>
-        {now.map((row) => {
-          const was = byTeam.get(row.team);
-          const diff = was === undefined ? 0 : row.wins + row.ties / 2 - (was.wins + was.ties / 2);
-          const moved = was !== undefined && was.playoffs !== row.playoffs;
+        {now.map((row, i) => {
+          const firstOut = !row.playoffs && now[i - 1]?.playoffs === true;
           return (
-            <tr key={row.team}>
-              <td>
-                {row.rank}. {label(names, row.team)}
-              </td>
-              <td class="num">{record(row)}</td>
-              <td class="num">{was === undefined ? "" : record(was)}</td>
-              <td class="num">{diff === 0 ? "" : swing(diff)}</td>
-              <td>
-                {row.playoffs ? "In" : whatif.playoffTeams === null ? "" : "Out"}
-                {moved ? (row.playoffs ? " (was out)" : " (was in)") : ""}
-              </td>
-            </tr>
+            <Fragment key={row.team}>
+              {firstOut && (
+                <tr class="otw-line">
+                  <td colSpan={4}>
+                    {isOver(whatif) ? "Missed the playoffs" : "Out of the playoffs"}
+                  </td>
+                </tr>
+              )}
+              <TeamLine row={row} was={byTeam.get(row.team) ?? row} names={names} />
+            </Fragment>
           );
         })}
       </tbody>
     </table>
+  );
+}
+
+function TeamLine(props: {
+  readonly row: Standing;
+  readonly was: Standing;
+  readonly names: Names;
+}): JSX.Element {
+  const { row, was, names } = props;
+  const name = label(names, row.team);
+  const diff = winsApart(row, was);
+  const moved = row.playoffs === was.playoffs ? "" : row.playoffs ? "in" : "out";
+  const words = [
+    diff === 0 ? "" : `${swing(diff)} ${Math.abs(diff) === 1 ? "win" : "wins"}`,
+    moved === "" ? "" : moved === "in" ? "into the playoffs" : "out of the playoffs",
+  ].filter(Boolean);
+  return (
+    <tr data-changed={words.length > 0 ? "" : undefined}>
+      <td class="otw-place">{row.rank}</td>
+      <th scope="row">
+        <span class="otw-team">
+          <TeamDisc team={row.team} name={name} size="s" />
+          <span class="otl-team-words">
+            <span class="otl-team-name">{name}</span>
+            {words.length > 0 && <span class="otl-team-sub">{words.join(", ")}</span>}
+          </span>
+        </span>
+      </th>
+      <td class="otw-was">{record(was)}</td>
+      <td class="otw-now" data-tone={diff === 0 ? undefined : toneOf(diff)}>
+        {record(row)}
+      </td>
+    </tr>
   );
 }

@@ -241,6 +241,8 @@ async def test_the_servers_own_places_hold_each_account_apart() -> None:
             await go.wait()
             raise LeagueNotReadyError("held")
 
+        team_advice = advice
+
     def signed_in(request: Request, x_who: Annotated[str, Header()]) -> None:
         request.state.caller = Caller(key=x_who)
 

@@ -62,7 +62,7 @@ window.__otcDone = (async () => {
         "position:fixed;top:12px;left:12px;z-index:2147483647;max-width:560px;max-height:90vh;" +
         "overflow:auto;padding:16px;font:15px/1.4 sans-serif;background:#fff;color:#111;" +
         "border:3px solid #111;border-radius:8px";
-    const status = line("OnTheClock: starting");
+    const status = line("Handcuff: starting");
     document.body.appendChild(box);
 
     function line(text) {
@@ -85,7 +85,7 @@ window.__otcDone = (async () => {
     try {
         return await copy();
     } catch (error) {
-        status.textContent = `OnTheClock: nothing saved. ${error.message}`;
+        status.textContent = `Handcuff: nothing saved. ${error.message}`;
         throw error;
     } finally {
         window.__otcRunning = false;
@@ -116,7 +116,7 @@ window.__otcDone = (async () => {
             if (stopped !== null) return { path, filter, status: 0, body: null };
             if (asked > 0) await new Promise((done) => setTimeout(done, PAUSE_MS));
             asked += 1;
-            status.textContent = `OnTheClock: reading ESPN, request ${asked}. Keep this tab open.`;
+            status.textContent = `Handcuff: reading ESPN, request ${asked}. Keep this tab open.`;
             let code = 0;
             let body = null;
             try {

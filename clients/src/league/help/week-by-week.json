@@ -1,0 +1,8 @@
+{
+  "name": "Week by week",
+  "href": "/app/league/#week-by-week",
+  "answers": "How your league's table changed over the season.",
+  "read": "Play or step through the weeks, or follow a team's line. A score in the grid opens that week's recap.",
+  "source": "Your league's scores and records.",
+  "limits": "Where the records can't be rebuilt from the scores, only the grid shows."
+}

@@ -1,5 +1,6 @@
 {
   "platform": "sleeper",
+  "lastSeason": false,
   "seasonsRead": [
     "2026",
     "2025"
@@ -16,7 +17,7 @@
       "habits": [
         {
           "key": "first_k",
-          "label": "First K (round)",
+          "label": "First kicker (round)",
           "value": 11.0,
           "league": 14.6,
           "drafts": 2,
@@ -25,20 +26,20 @@
         },
         {
           "key": "first_def",
-          "label": "First D/ST (round)",
+          "label": "First defense (round)",
           "value": 12.5,
           "league": 13.9,
           "drafts": 2,
-          "text": "Takes a D/ST earlier than the league: round 12.5 vs round 13.9, 2 drafts",
+          "text": "Takes a defense earlier than the league: round 12.5 vs round 13.9, 2 drafts",
           "r": 0.43
         },
         {
           "key": "adp_gap",
-          "label": "Rounds ahead of ADP (rounds 1-8)",
+          "label": "Rounds earlier than avg pick (rounds 1-8)",
           "value": 0.9,
           "league": 0.2,
           "drafts": 2,
-          "text": "Reaches ahead of ADP more than the league: +0.9 rounds vs ADP in rounds 1-8 (league +0.2), 2 drafts",
+          "text": "Takes players earlier than usual, more than the league: +0.9 rounds vs avg pick in rounds 1-8 (league +0.2), 2 drafts",
           "r": 0.43
         }
       ],
@@ -49,6 +50,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 1,
@@ -116,7 +118,7 @@
       "habits": [
         {
           "key": "first_k",
-          "label": "First K (round)",
+          "label": "First kicker (round)",
           "value": 15.0,
           "league": 14.3,
           "drafts": 2,
@@ -125,20 +127,20 @@
         },
         {
           "key": "first_def",
-          "label": "First D/ST (round)",
+          "label": "First defense (round)",
           "value": 14.0,
           "league": 13.8,
           "drafts": 2,
-          "text": "Takes a D/ST about when the league does: round 14.0 vs round 13.8, 2 drafts",
+          "text": "Takes a defense about when the league does: round 14.0 vs round 13.8, 2 drafts",
           "r": 0.43
         },
         {
           "key": "adp_gap",
-          "label": "Rounds ahead of ADP (rounds 1-8)",
+          "label": "Rounds earlier than avg pick (rounds 1-8)",
           "value": -0.6,
           "league": 0.3,
           "drafts": 2,
-          "text": "Lets players fall past ADP more than the league: -0.6 rounds vs ADP in rounds 1-8 (league +0.3), 2 drafts",
+          "text": "Waits for players to fall, more than the league: -0.6 rounds vs avg pick in rounds 1-8 (league +0.3), 2 drafts",
           "r": 0.43
         }
       ],
@@ -149,6 +151,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 2,
@@ -216,7 +219,7 @@
       "habits": [
         {
           "key": "first_k",
-          "label": "First K (round)",
+          "label": "First kicker (round)",
           "value": 11.0,
           "league": 14.6,
           "drafts": 2,
@@ -225,20 +228,20 @@
         },
         {
           "key": "first_def",
-          "label": "First D/ST (round)",
+          "label": "First defense (round)",
           "value": 12.5,
           "league": 13.9,
           "drafts": 2,
-          "text": "Takes a D/ST earlier than the league: round 12.5 vs round 13.9, 2 drafts",
+          "text": "Takes a defense earlier than the league: round 12.5 vs round 13.9, 2 drafts",
           "r": 0.43
         },
         {
           "key": "adp_gap",
-          "label": "Rounds ahead of ADP (rounds 1-8)",
+          "label": "Rounds earlier than avg pick (rounds 1-8)",
           "value": 0.9,
           "league": 0.2,
           "drafts": 2,
-          "text": "Reaches ahead of ADP more than the league: +0.9 rounds vs ADP in rounds 1-8 (league +0.2), 2 drafts",
+          "text": "Takes players earlier than usual, more than the league: +0.9 rounds vs avg pick in rounds 1-8 (league +0.2), 2 drafts",
           "r": 0.43
         }
       ],
@@ -249,6 +252,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 3,
@@ -316,7 +320,7 @@
       "habits": [
         {
           "key": "first_k",
-          "label": "First K (round)",
+          "label": "First kicker (round)",
           "value": 15.0,
           "league": 14.3,
           "drafts": 1,
@@ -325,11 +329,11 @@
         },
         {
           "key": "first_def",
-          "label": "First D/ST (round)",
+          "label": "First defense (round)",
           "value": 14.0,
           "league": 13.8,
           "drafts": 1,
-          "text": "Takes a D/ST about when the league does: round 14.0 vs round 13.8, 1 draft",
+          "text": "Takes a defense about when the league does: round 14.0 vs round 13.8, 1 draft",
           "r": 0.43
         }
       ],
@@ -339,8 +343,9 @@
         "RBs in rounds 1-5",
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)",
-        "Rounds ahead of ADP (rounds 1-8)"
+        "Rounds earlier than avg pick (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 4,
@@ -408,7 +413,7 @@
       "habits": [
         {
           "key": "first_k",
-          "label": "First K (round)",
+          "label": "First kicker (round)",
           "value": 11.0,
           "league": 14.6,
           "drafts": 2,
@@ -417,20 +422,20 @@
         },
         {
           "key": "first_def",
-          "label": "First D/ST (round)",
+          "label": "First defense (round)",
           "value": 12.5,
           "league": 13.9,
           "drafts": 2,
-          "text": "Takes a D/ST earlier than the league: round 12.5 vs round 13.9, 2 drafts",
+          "text": "Takes a defense earlier than the league: round 12.5 vs round 13.9, 2 drafts",
           "r": 0.43
         },
         {
           "key": "adp_gap",
-          "label": "Rounds ahead of ADP (rounds 1-8)",
+          "label": "Rounds earlier than avg pick (rounds 1-8)",
           "value": 0.9,
           "league": 0.2,
           "drafts": 2,
-          "text": "Reaches ahead of ADP more than the league: +0.9 rounds vs ADP in rounds 1-8 (league +0.2), 2 drafts",
+          "text": "Takes players earlier than usual, more than the league: +0.9 rounds vs avg pick in rounds 1-8 (league +0.2), 2 drafts",
           "r": 0.43
         }
       ],
@@ -441,6 +446,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 5,
@@ -508,7 +514,7 @@
       "habits": [
         {
           "key": "first_k",
-          "label": "First K (round)",
+          "label": "First kicker (round)",
           "value": 15.0,
           "league": 14.3,
           "drafts": 2,
@@ -517,20 +523,20 @@
         },
         {
           "key": "first_def",
-          "label": "First D/ST (round)",
+          "label": "First defense (round)",
           "value": 14.0,
           "league": 13.8,
           "drafts": 2,
-          "text": "Takes a D/ST about when the league does: round 14.0 vs round 13.8, 2 drafts",
+          "text": "Takes a defense about when the league does: round 14.0 vs round 13.8, 2 drafts",
           "r": 0.43
         },
         {
           "key": "adp_gap",
-          "label": "Rounds ahead of ADP (rounds 1-8)",
+          "label": "Rounds earlier than avg pick (rounds 1-8)",
           "value": -0.6,
           "league": 0.3,
           "drafts": 2,
-          "text": "Lets players fall past ADP more than the league: -0.6 rounds vs ADP in rounds 1-8 (league +0.3), 2 drafts",
+          "text": "Waits for players to fall, more than the league: -0.6 rounds vs avg pick in rounds 1-8 (league +0.3), 2 drafts",
           "r": 0.43
         }
       ],
@@ -541,6 +547,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 6,
@@ -607,6 +614,7 @@
       "confidenceText": "No past drafts in this league",
       "habits": [],
       "noPattern": [],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 7,
@@ -674,7 +682,7 @@
       "habits": [
         {
           "key": "first_k",
-          "label": "First K (round)",
+          "label": "First kicker (round)",
           "value": 15.0,
           "league": 14.3,
           "drafts": 1,
@@ -683,11 +691,11 @@
         },
         {
           "key": "first_def",
-          "label": "First D/ST (round)",
+          "label": "First defense (round)",
           "value": 14.0,
           "league": 13.8,
           "drafts": 1,
-          "text": "Takes a D/ST about when the league does: round 14.0 vs round 13.8, 1 draft",
+          "text": "Takes a defense about when the league does: round 14.0 vs round 13.8, 1 draft",
           "r": 0.43
         }
       ],
@@ -697,8 +705,9 @@
         "RBs in rounds 1-5",
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)",
-        "Rounds ahead of ADP (rounds 1-8)"
+        "Rounds earlier than avg pick (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 8,
@@ -766,7 +775,7 @@
       "habits": [
         {
           "key": "first_k",
-          "label": "First K (round)",
+          "label": "First kicker (round)",
           "value": 11.0,
           "league": 14.6,
           "drafts": 2,
@@ -775,20 +784,20 @@
         },
         {
           "key": "first_def",
-          "label": "First D/ST (round)",
+          "label": "First defense (round)",
           "value": 12.5,
           "league": 13.9,
           "drafts": 2,
-          "text": "Takes a D/ST earlier than the league: round 12.5 vs round 13.9, 2 drafts",
+          "text": "Takes a defense earlier than the league: round 12.5 vs round 13.9, 2 drafts",
           "r": 0.43
         },
         {
           "key": "adp_gap",
-          "label": "Rounds ahead of ADP (rounds 1-8)",
+          "label": "Rounds earlier than avg pick (rounds 1-8)",
           "value": 0.9,
           "league": 0.2,
           "drafts": 2,
-          "text": "Reaches ahead of ADP more than the league: +0.9 rounds vs ADP in rounds 1-8 (league +0.2), 2 drafts",
+          "text": "Takes players earlier than usual, more than the league: +0.9 rounds vs avg pick in rounds 1-8 (league +0.2), 2 drafts",
           "r": 0.43
         }
       ],
@@ -799,6 +808,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 9,
@@ -866,7 +876,7 @@
       "habits": [
         {
           "key": "first_k",
-          "label": "First K (round)",
+          "label": "First kicker (round)",
           "value": 15.0,
           "league": 14.3,
           "drafts": 2,
@@ -875,20 +885,20 @@
         },
         {
           "key": "first_def",
-          "label": "First D/ST (round)",
+          "label": "First defense (round)",
           "value": 14.0,
           "league": 13.8,
           "drafts": 2,
-          "text": "Takes a D/ST about when the league does: round 14.0 vs round 13.8, 2 drafts",
+          "text": "Takes a defense about when the league does: round 14.0 vs round 13.8, 2 drafts",
           "r": 0.43
         },
         {
           "key": "adp_gap",
-          "label": "Rounds ahead of ADP (rounds 1-8)",
+          "label": "Rounds earlier than avg pick (rounds 1-8)",
           "value": -0.6,
           "league": 0.3,
           "drafts": 2,
-          "text": "Lets players fall past ADP more than the league: -0.6 rounds vs ADP in rounds 1-8 (league +0.3), 2 drafts",
+          "text": "Waits for players to fall, more than the league: -0.6 rounds vs avg pick in rounds 1-8 (league +0.3), 2 drafts",
           "r": 0.43
         }
       ],
@@ -899,6 +909,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 10,
@@ -966,7 +977,7 @@
       "habits": [
         {
           "key": "first_k",
-          "label": "First K (round)",
+          "label": "First kicker (round)",
           "value": 11.0,
           "league": 14.6,
           "drafts": 2,
@@ -975,20 +986,20 @@
         },
         {
           "key": "first_def",
-          "label": "First D/ST (round)",
+          "label": "First defense (round)",
           "value": 12.5,
           "league": 13.9,
           "drafts": 2,
-          "text": "Takes a D/ST earlier than the league: round 12.5 vs round 13.9, 2 drafts",
+          "text": "Takes a defense earlier than the league: round 12.5 vs round 13.9, 2 drafts",
           "r": 0.43
         },
         {
           "key": "adp_gap",
-          "label": "Rounds ahead of ADP (rounds 1-8)",
+          "label": "Rounds earlier than avg pick (rounds 1-8)",
           "value": 0.9,
           "league": 0.2,
           "drafts": 2,
-          "text": "Reaches ahead of ADP more than the league: +0.9 rounds vs ADP in rounds 1-8 (league +0.2), 2 drafts",
+          "text": "Takes players earlier than usual, more than the league: +0.9 rounds vs avg pick in rounds 1-8 (league +0.2), 2 drafts",
           "r": 0.43
         }
       ],
@@ -999,6 +1010,7 @@
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 11,
@@ -1066,7 +1078,7 @@
       "habits": [
         {
           "key": "first_k",
-          "label": "First K (round)",
+          "label": "First kicker (round)",
           "value": 15.0,
           "league": 14.3,
           "drafts": 1,
@@ -1075,11 +1087,11 @@
         },
         {
           "key": "first_def",
-          "label": "First D/ST (round)",
+          "label": "First defense (round)",
           "value": 14.0,
           "league": 13.8,
           "drafts": 1,
-          "text": "Takes a D/ST about when the league does: round 14.0 vs round 13.8, 1 draft",
+          "text": "Takes a defense about when the league does: round 14.0 vs round 13.8, 1 draft",
           "r": 0.43
         }
       ],
@@ -1089,8 +1101,9 @@
         "RBs in rounds 1-5",
         "WRs in rounds 1-5",
         "Reach rate (rounds 1-8)",
-        "Rounds ahead of ADP (rounds 1-8)"
+        "Rounds earlier than avg pick (rounds 1-8)"
       ],
+      "pastFirsts": [],
       "earlyPicks": [
         {
           "pickNo": 12,
@@ -1151,6 +1164,9 @@
   ],
   "earlyRounds": 2,
   "notes": [],
-  "method": "Habits are shown only if they repeat from one season to the next in the same league (correlation 0.3 or more on about 870 Sleeper leagues). The rest are listed as no pattern. Predicted picks come from the pick model with each manager's past drafts as a starting point; live picks override them.",
-  "readAt": null
+  "unused": [],
+  "method": "Habits are shown only if they repeat from one season to the next in the same league (correlation 0.3 or more on about 870 Sleeper leagues). The rest are listed as no pattern. Predicted picks start from how each manager drafted before. Once the draft is on, the picks they really make take over.",
+  "readAt": null,
+  "season": null,
+  "openPicks": []
 }

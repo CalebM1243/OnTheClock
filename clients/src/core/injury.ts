@@ -1,16 +1,12 @@
+import { statusWords, type StatusWords } from "./injury-status";
+
 /**
  * A player's injury status as a short tag beside his name, and what it has meant.
  * Shown only: no value, order or chance depends on it.
  */
-export interface InjuryView {
-  /** The tag: "IR", "PUP", "Out", "Doubtful", "Suspended", "Questionable". */
-  readonly tag: string;
-  /** The status in words, for a screen reader: "on injured reserve". */
-  readonly words: string;
+export interface InjuryView extends StatusWords {
   /** The sentences shown on hover or tap. */
   readonly detail: string;
-  /** A status that has cost almost nothing: shown quietly. */
-  readonly quiet: boolean;
 }
 
 /** Games missed of 17 by players listed this way before week 1 (2016 to 2024). Only
@@ -18,28 +14,12 @@ export interface InjuryView {
 const RESERVE_MISSED = " Players listed like this before week 1 have missed about 13 of 17 games.";
 const OUT_MISSED = " Players listed like this before week 1 have missed about 8 of 17 games.";
 
-interface Known {
-  readonly tag: string;
-  readonly words: string;
-  readonly said: string;
-}
-
-/** By the source's word, upper-cased. Any other status gets no tag. */
-const KNOWN: ReadonlyMap<string, Known> = new Map([
-  ["IR", { tag: "IR", words: "on injured reserve", said: `On injured reserve.${RESERVE_MISSED}` }],
-  [
-    "PUP",
-    {
-      tag: "PUP",
-      words: "physically unable to perform",
-      said: `On the physically unable to perform list.${RESERVE_MISSED}`,
-    },
-  ],
-  ["OUT", { tag: "Out", words: "out", said: `Listed as out.${OUT_MISSED}` }],
-  ["DOUBTFUL", { tag: "Doubtful", words: "doubtful", said: "Listed as doubtful." }],
-  ["SUS", { tag: "Suspended", words: "suspended", said: "Suspended." }],
-  ["QUESTIONABLE", { tag: "Questionable", words: "questionable", said: "Listed as questionable." }],
-]);
+/** What each status has meant, by its tag. */
+const SAID: Readonly<Record<string, string>> = {
+  IR: `On injured reserve.${RESERVE_MISSED}`,
+  PUP: `On the physically unable to perform list.${RESERVE_MISSED}`,
+  Out: `Listed as out.${OUT_MISSED}`,
+};
 
 /** "Status read Aug 30, 2:05 PM." in the person's own time, or nothing. */
 function readWords(readAt: string | null | undefined): string {
@@ -58,14 +38,11 @@ export function injuryView(
   status: string | null | undefined,
   readAt?: string | null,
 ): InjuryView | null {
-  const known = KNOWN.get((status ?? "").trim().toUpperCase());
-  if (known === undefined) return null;
-  return {
-    tag: known.tag,
-    words: known.words,
-    detail: `${known.said}${readWords(readAt)}`,
-    quiet: known.tag === "Questionable",
-  };
+  const known = statusWords(status);
+  if (known === null) return null;
+  const { tag, words, quiet } = known;
+  const said = SAID[tag] ?? (tag === "Suspended" ? "Suspended." : `Listed as ${words}.`);
+  return { tag, words, detail: `${said}${readWords(readAt)}`, quiet };
 }
 
 /** The tags of a board's players. The advice names them by our key

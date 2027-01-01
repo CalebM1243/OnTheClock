@@ -2,7 +2,7 @@
 /**
  * When the hosting is off, its own answer ("Application not found", a 502 page) must
  * not be read as "your league doesn't exist". Every loader is run against four answers:
- * the host's 404, the host's 502 with an HTML page, OnTheClock's own 404 with a
+ * the host's 404, the host's 502 with an HTML page, Handcuff's own 404 with a
  * `detail`, and no answer at all. Made-up league ids and names only.
  */
 import { describe, expect, it } from "vitest";
@@ -109,7 +109,7 @@ describe.each(Object.entries(LOADERS))("%s", (_name, load) => {
       if (scenario.ours) {
         expect(said).not.toContain("switched off");
       } else {
-        expect(said).toContain("OnTheClock's server is switched off or restarting");
+        expect(said).toContain("We're switched off or restarting");
         expect(said).toContain("Your league is fine");
         for (const wrong of WRONG) expect(said).not.toMatch(wrong);
       }
@@ -122,7 +122,7 @@ describe("our own words stay", () => {
     const said = words(await loadAdvice(answering(404, OURS_404), BASE, KEY, "123456", "alice"));
     expect(said).toContain("wasn't found");
     expect(words(await loadEspnAdvice(answering(404, OURS_404), BASE, KEY, "123456"))).toContain(
-      "No ESPN read of this league yet",
+      "We haven't read this league yet",
     );
     expect(words(await loadUserLeagues(answering(404, OURS_404), BASE, KEY, "alice"))).toContain(
       "No Sleeper user by that name",

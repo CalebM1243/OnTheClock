@@ -13,6 +13,7 @@ import pytest
 
 from ontheclock.adapters.errors import NotFoundError, UnexpectedPayloadError
 from ontheclock.adapters.sleeper.schemas import SleeperUser
+from ontheclock.adapters.sleeper.team_names import rosters_by_owner
 from ontheclock.backtest.season import SeasonFormat
 from ontheclock.backtest.season import round_robin as season_round_robin
 from ontheclock.inseason.seasons import LeagueKindCode, LeagueSeason, TeamRecord, TeamWeek, Week
@@ -25,7 +26,6 @@ from ontheclock.playoffodds.service import (
     OddsNotReadyError,
     OddsService,
     _divisions,
-    _owners,
     report_of,
 )
 from ontheclock.playoffodds.weekly import (
@@ -353,7 +353,7 @@ def test_a_failed_read_reaches_every_asker_and_is_not_kept() -> None:
         _run(service.report(LEAGUE, None))
 
 
-def test_a_cancelled_read_leaves_no_waiter_hanging() -> None:
+def test_one_who_leaves_does_not_stop_the_read_for_the_others() -> None:
     client = FakeClient()
     client.gates[f"/league/{LEAGUE}/rosters"] = asyncio.Event()
     service = _service(client)
@@ -364,8 +364,9 @@ def test_a_cancelled_read_leaves_no_waiter_hanging() -> None:
         second = asyncio.create_task(service.report(LEAGUE, None))
         await asyncio.sleep(0)
         first.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await asyncio.wait_for(second, timeout=5)
+        client.gates[f"/league/{LEAGUE}/rosters"].set()
+        report, _ = await asyncio.wait_for(second, timeout=5)
+        assert report.teams
 
     _run(go())
 
@@ -438,7 +439,7 @@ def test_owners_map_each_owner_and_co_owner() -> None:
         {"roster_id": "3", "owner_id": "d"},
         "junk",
     ]
-    assert _owners(rosters) == {"a": 1, "b": 1}
+    assert rosters_by_owner(rosters) == {"a": 1, "b": 1}
 
 
 def test_divisions_reach_the_seeding() -> None:

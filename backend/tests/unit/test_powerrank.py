@@ -179,7 +179,7 @@ def test_form_clause_follows_the_sign_of_the_gap() -> None:
     one_week = blurb(_team(history=(5,), recent_points=110.0), replace(_ranking(_team()), week=1))
     assert one_week == "100.0 points, 10.0 above the league average in week 1."
     rising_cold = blurb(_team(rank=2, previous_rank=6, recent_points=90.0), _ranking(_team()))
-    assert rising_cold.startswith("Up 4 spots this week despite 10.0 points a week below")
+    assert rising_cold.startswith("Up 4 spots in week 3 despite 10.0 points a week below")
     falling_hot = blurb(_team(rank=6, previous_rank=5, recent_points=110.0), _ranking(_team()))
     assert falling_hot.startswith("Slips 1 spot despite 10.0 points a week above")
 
@@ -291,6 +291,16 @@ def test_the_sleeper_route_ranks_the_league_and_names_the_teams(
         calls = len(fake_sleeper.calls)
         assert api.get(f"/api/v1/sleeper/leagues/{LEAGUE}/power").status_code == 200
         assert len(fake_sleeper.calls) == calls  # kept for a few minutes
+
+
+def test_the_power_rankings_say_which_team_is_the_persons(fake_sleeper: FakeSleeperAPI) -> None:
+    _fill(fake_sleeper)
+    fake_sleeper.responses["/user/bo"] = {"user_id": "b", "username": "bo"}
+    url = f"/api/v1/sleeper/leagues/{LEAGUE}/power"
+    with _api() as api:
+        assert api.get(url, params={"user": "bo"}).json()["myTeam"] == 2
+        assert "myTeam" not in api.get(url).json()  # never kept in the shared answer
+        assert "myTeam" not in api.get(url, params={"user": "nobody"}).json()
 
 
 def test_a_league_before_week_one_is_not_ready(fake_sleeper: FakeSleeperAPI) -> None:
@@ -407,13 +417,13 @@ def test_a_streak_stops_at_a_median_week_or_a_turn() -> None:
         (_team(rank=1, previous_rank=1, recent_points=90.0), "points a game despite "),
         (_team(rank=4, streak=3, recent_points=90.0), "median despite "),
         (_team(rank=4, previous_rank=5, recent_points=90.0), "Climbs 1 spot despite "),
-        (_team(rank=8, previous_rank=4, recent_points=110.0), "Down 4 spots this week despite "),
+        (_team(rank=8, previous_rank=4, recent_points=110.0), "Down 4 spots in week 3 despite "),
         (_team(rank=4, streak=-3, recent_points=110.0), "median despite "),
         (_team(rank=10, previous_rank=10, recent_points=110.0), "points a game despite "),
         (_team(rank=6, previous_rank=5, recent_points=110.0), "Slips 1 spot despite "),
-        (_team(rank=2, previous_rank=6, recent_points=90.0), "Up 4 spots this week despite "),
-        (_team(rank=8, previous_rank=4, recent_points=100.8), "Down 4 spots this week despite 0.8"),
-        (_team(rank=2, previous_rank=6, recent_points=99.2), "Up 4 spots this week despite 0.8"),
+        (_team(rank=2, previous_rank=6, recent_points=90.0), "Up 4 spots in week 3 despite "),
+        (_team(rank=8, previous_rank=4, recent_points=100.8), "Down 4 spots in week 3 despite 0.8"),
+        (_team(rank=2, previous_rank=6, recent_points=99.2), "Up 4 spots in week 3 despite 0.8"),
     ],
 )
 def test_despite_joins_a_lead_and_form_that_disagree(team: TeamRank, expect: str) -> None:
@@ -428,7 +438,7 @@ def test_despite_joins_a_lead_and_form_that_disagree(team: TeamRank, expect: str
         (_team(), "Holds at 100.0 points a game, right at the league average"),
         (_team(rank=6, previous_rank=5), "Slips 1 spot, right at the league average"),
         (_team(rank=4, previous_rank=5), "Climbs 1 spot, right at the league average"),
-        (_team(rank=8, previous_rank=4, recent_points=90.0), "Down 4 spots this week, 10.0"),
+        (_team(rank=8, previous_rank=4, recent_points=90.0), "Down 4 spots in week 3, 10.0"),
         (
             _team(rank=4, streak=-3, recent_points=90.0),
             "3 straight weeks below the league median, ",

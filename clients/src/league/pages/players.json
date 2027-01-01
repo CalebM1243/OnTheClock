@@ -1,0 +1,23 @@
+{
+  "id": "players",
+  "label": "All players",
+  "needsOpponents": false,
+  "order": null,
+  "group": null,
+  "section": "Your team",
+  "about": null,
+  "icon": null,
+  "search": {
+    "order": 40,
+    "icon": "users",
+    "words": "every position free owned points stats",
+    "group": "Players",
+    "line": "How has every player scored?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "the players",
+  "before": null,
+  "early": ["{league}/players?{mine}over=4&sort=points&page=1"],
+  "related": ["waivers", "/app/player-stats/", "/app/rankings/"]
+}

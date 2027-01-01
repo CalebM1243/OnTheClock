@@ -2,21 +2,32 @@ name: deploy scripts
 
 # The deploy and PC scripts' own tests, split out of "backend" (12-16) so that a pull
 # request that changes none of what they test doesn't hold three runners (one of them
-# Windows, about four minutes) while every other pull request waits for one. On main
-# they run for every change that "backend" runs for, and the automatic deploy waits for
-# every check on the commit (deploy.yml), these included.
+# Windows, about four minutes) while every other pull request waits for one. The automatic
+# deploy waits for every check a push to main made (deploy.yml), these included.
 
 on:
+  # The same list as for a pull request (.github/scripts/test_affected.py holds them
+  # equal): a merge that touches none of what these test used to hold two Windows runners
+  # for about 10 minutes each time, and the deploy waits only for the checks a push made.
   push:
     branches: [main]
     paths:
-      - "backend/**"
-      - "clients/**"
       - "deploy/**"
       - ".railway/**"
-      - ".dockerignore"
       - ".github/workflows/**"
+      - "backend/pyproject.toml"
+      - "backend/uv.lock"
+      - "backend/src/ontheclock/cli.py"
+      - "backend/src/ontheclock/jobs/**"
+      - "clients/package.json"
+      - "clients/package-lock.json"
+      - "clients/scripts/**"
+      - "!clients/scripts/page-weight.json"
+      - "!clients/scripts/page-weight-raises/**"
+      - "clients/*.config.*"
   pull_request:
+    # A draft skips the slow jobs: marking it ready runs them.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       # What these tests run: the scripts themselves and the Railway settings,
       - "deploy/**"
@@ -32,22 +43,29 @@ on:
       - "clients/package.json"
       - "clients/package-lock.json"
       - "clients/scripts/**"
+      # (not the page-weight budgets: only "clients" reads them, and most pull requests
+      # that change a page change them)
+      - "!clients/scripts/page-weight.json"
+      - "!clients/scripts/page-weight-raises/**"
       - "clients/*.config.*"
 
 permissions:
   contents: read
 
 concurrency:
-  group: deploy-scripts-${{ github.ref }}
+  group: deploy-scripts-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   # A newer push replaces a pull request's run. On main nothing is cancelled: the deploy
   # follows only a completed backend run and waits for every check on the commit, so a
   # merge cancelling the run before it left main undeployed (12-16, five merges in a row).
-  # A main run waits for the one under way; GitHub keeps only the newest waiting.
+  # On main every commit is its own group: a merge used to wait for the whole run of the
+  # merge before it (up to 13 minutes, 12-24), and the deploy takes the newest that passed.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   scripts:
     name: deploy and PC scripts
+    # Not on a draft: marking it ready runs it. Skipped here, it takes no runner.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -61,9 +79,15 @@ jobs:
       - name: The deploy picks the newest commit on main whose checks passed
         timeout-minutes: 2
         run: python3 deploy/tests/test_deploy_target.py
+      - name: The quiet-hour deploy runs once a day at 4:17 AM Central
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_quiet_hour.py
       - name: The health check starts its next run only after a real wait
         timeout-minutes: 2
         run: python3 deploy/tests/test_health_chain.py
+      - name: The check of the copied captures finds what is missing or changed
+        timeout-minutes: 2
+        run: python3 deploy/tests/test_captures_copy_check.py
       - name: The deploy script parses
         shell: pwsh
         run: |
@@ -173,6 +197,8 @@ jobs:
     # the task runs): runner copy, backend install, one queued job, a busy queue left
     # alone, and the task registered and removed.
     name: PC job runner task on Windows
+    # Not on a draft: marking it ready runs it. Skipped here, it takes no runner.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -210,6 +236,8 @@ jobs:
     # every change, as before (the Windows jobs caught a real fault in PR 575 that the
     # pull request's own checks had missed).
     name: home setup on Windows
+    # Not on a draft: marking it ready runs it. Skipped here, it takes no runner.
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: windows-latest
     timeout-minutes: 20
     defaults:
@@ -243,7 +271,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           cache-dependency-path: .railway/package-lock.json
       - name: Install the pinned SDK

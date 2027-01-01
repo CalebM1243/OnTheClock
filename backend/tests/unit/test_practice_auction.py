@@ -403,3 +403,52 @@ def test_even_a_highly_ranked_added_player_is_neither_put_up_nor_priced_by_the_r
     sold = _whole_auction(with_one)
     assert sold == _whole_auction(room(seed))
     assert not any(player == "x00" for player, _ in sold)
+
+
+def _service_without_a_position_for(player_id: str) -> PredictionService:
+    table = make_table(300, key="2027/ppr")
+    entries = tuple(
+        e.model_copy(update={"position": None}) if e.player_id == player_id else e
+        for e in table.entries
+    )
+    held = table.model_copy(update={"entries": entries})
+
+    def predictor_for(_context: object) -> LivePredictor:
+        return LivePredictor(follower(6.0), held, runs=50, max_rounds=None, team_range=None)
+
+    return PredictionService(predictor_for, PredictionLimits(runs=50, workers=1))
+
+
+async def test_a_two_way_player_put_up_in_an_auction_carries_the_projections_position() -> None:
+    twoway = PlayerRef(
+        platform_id="p007",
+        player_key="sleeper:p007",
+        name="Player 7",
+        position=Position.WR,
+        nfl_team=None,
+    )
+
+    async def extra(_season: str) -> list[PlayerRef]:
+        return [twoway]
+
+    held = PracticeDrafts(
+        _service_without_a_position_for("p007"),
+        None,
+        season=lambda: "2027",
+        seed=11,
+        extra_players=extra,
+    )
+    draft = await held.create(AUCTION, owner=None, client="c")
+    assert isinstance(draft, PracticeAuction)
+    view = await draft.view()
+    while view.auction is not None and view.auction.phase != "nominate":
+        view = await draft.bid(0)
+    view = await draft.nominate("p007", 1)
+    assert view.auction is not None
+    sold = [p for p in draft.engine.picks if p.player.platform_id == "p007"]
+    block = view.auction.block
+    if sold:
+        assert [p.player.position for p in sold] == [Position.WR]
+    else:
+        assert block is not None
+        assert (block.platform_id, block.position) == ("p007", Position.WR)

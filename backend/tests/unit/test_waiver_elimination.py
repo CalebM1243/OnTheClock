@@ -330,3 +330,25 @@ def test_unknown_money_is_listed_last_and_equal_money_by_waiver_rank() -> None:
     sent, _ = _posted(teams=teams, faabSpent=0)
     listed = [(t["name"], t["budgetLeft"]) for t in sent["guillotine"]["teams"]]
     assert listed == [("Team 7", 100), ("Team 3", 100), ("Team 5", 0), ("Team 8", None)]
+
+
+def test_the_answer_lists_who_is_out_latest_first() -> None:
+    teams = [
+        _team(8),
+        _team(1, eliminatedInWeek=3),
+        _team(2, eliminatedInWeek=12),
+        _team(3, eliminatedInWeek=12),
+        _team(4, eliminatedInWeek=None, players=[]),
+    ]
+    sent, kept = _posted(teams=teams)
+    assert sent == kept
+    guillotine = sent["guillotine"]
+    assert [(t["teamId"], t["week"]) for t in guillotine["out"]] == [
+        (2, 12),
+        (3, 12),
+        (1, 3),
+        (4, None),
+    ]
+    assert [t["teamId"] for t in guillotine["teams"]] == [8]
+    nobody, _ = _posted(teams=[_team(8), _team(3)])
+    assert nobody["guillotine"]["out"] == []

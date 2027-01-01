@@ -3,10 +3,10 @@
  * (`GET /api/v1/{sleeper|espn}/leagues/{league}/power`). Never throws.
  */
 import type { PowerRankings } from "../core/api.gen";
-import { startsOnceOf } from "./season-over";
 import {
   ESPN_HISTORY_404,
   LOAD_TIMEOUT_MS,
+  mineQuery,
   SLEEPER_404,
   UNEXPECTED,
   failure,
@@ -14,6 +14,7 @@ import {
   type Failure,
   type LeagueFetch,
   type Platform,
+  lookBack409,
 } from "./load";
 
 export type LoadedPower = { readonly kind: "ok"; readonly power: PowerRankings } | Failure;
@@ -25,8 +26,9 @@ export function loadPower(
   platform: Platform,
   leagueId: string,
   timeoutMs = LOAD_TIMEOUT_MS,
+  username?: string,
 ): Promise<LoadedPower> {
-  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/power`;
+  const path = `/api/v1/${platform}/leagues/${encodeURIComponent(leagueId)}/power${mineQuery(platform, username)}`;
   const notFound = platform === "sleeper" ? SLEEPER_404 : ESPN_HISTORY_404;
   return request<LoadedPower>(
     fetchFn,
@@ -35,9 +37,7 @@ export function loadPower(
     path,
     async (answer, sent) => {
       if (answer.status === 409) {
-        const starts = await startsOnceOf(answer);
-        if (starts !== null) return { kind: "stale", message: starts, waiting: true };
-        return { kind: "problem", message: "No week of this league has been played yet." };
+        return lookBack409(answer, "No week of this league has been played yet.");
       }
       if (answer.status !== 200) return failure(answer.status, sent, notFound);
       const body = await answer.json();

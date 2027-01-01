@@ -99,7 +99,12 @@ function New-World([string]$Name) {
     New-Item -ItemType Directory -Force -Path $dep | Out-Null
     # The real home-setup.ps1 and setup-pc.ps1; the task scripts they call are stand-ins.
     Copy-Item -LiteralPath (Join-Path $deploy "home-setup.ps1"), (Join-Path $deploy "setup-pc.ps1") -Destination $dep
-    Copy-Item -Recurse -LiteralPath (Join-Path $deploy "pc-jobs") -Destination $dep
+    # Made-up waiting jobs: deploy\pc-jobs itself is empty whenever nothing is waiting.
+    New-Item -ItemType Directory -Force -Path (Join-Path $dep "pc-jobs") | Out-Null
+    foreach ($name in $jobNames) {
+        $id = [IO.Path]::GetFileNameWithoutExtension($name)
+        Write-File (Join-Path $dep "pc-jobs/$name") ('{"id": "' + $id + '", "command": "predict train", "args": {"out": "models-' + $id + '"}}')
+    }
     Copy-Item -LiteralPath (Join-Path $deploy "pc-tasks-lib.ps1"), (Join-Path $deploy "pc-tasks.json") -Destination $dep
     foreach ($file in $taskStandIns.Keys) {
         $names = ($taskStandIns[$file] | ForEach-Object { "'$_'" }) -join ", "
@@ -158,7 +163,7 @@ function Get-Queue($w) {
     $queue = Join-Path $w.Repo "data/jobs/queue"
     return @(Get-ChildItem -LiteralPath $queue -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | ForEach-Object { $_.Name })
 }
-$jobNames = @(Get-ChildItem -LiteralPath (Join-Path $deploy "pc-jobs") -Filter "*.json" | Sort-Object Name | ForEach-Object { $_.Name })
+$jobNames = @("a-job.json", "b-job.json")
 
 try {
     # A first run does everything.

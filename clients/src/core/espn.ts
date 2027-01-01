@@ -7,6 +7,7 @@
  * script (`espn-capture.ts`) and the worker (`espn-relay.ts`) use these, and the
  * tests check them on their own.
  */
+import { isRecord } from "./guards";
 
 /** The socket lines the server reads. Everything else stays in the browser, above
  * all `TOKEN` (the person's account id and a join code), `JOINED` and `LEFT`.
@@ -156,13 +157,9 @@ export function playersUrl(room: DraftRoom): string {
 
 export type Json = Record<string, unknown>;
 
-function isObject(value: unknown): value is Json {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function pick(source: unknown, keys: readonly string[]): Json {
   const out: Json = {};
-  if (!isObject(source)) return out;
+  if (!isRecord(source)) return out;
   for (const key of keys) if (key in source) out[key] = source[key];
   return out;
 }
@@ -207,7 +204,7 @@ const PLAYER_KEYS = ["id", "fullName", "defaultPositionId", "proTeamId"] as cons
  * people's: there a team nobody joined has neither `owners` nor `primaryOwner`. */
 function teamForServer(team: unknown): Json {
   const out = pick(team, TEAM_KEYS);
-  if (!isObject(team)) return out;
+  if (!isRecord(team)) return out;
   const owners = Array.isArray(team.owners) ? team.owners.length : 0;
   const primary = typeof team.primaryOwner === "string" && team.primaryOwner !== "";
   out.hasOwner = owners > 0 || primary;
@@ -223,12 +220,12 @@ export function leagueForServer(
   league: unknown,
   ownerKeys: ReadonlyMap<number, string> = new Map(),
 ): Json {
-  if (!isObject(league)) return {};
-  const settings = isObject(league.settings) ? league.settings : {};
-  const scoring = isObject(settings.scoringSettings) ? settings.scoringSettings : {};
+  if (!isRecord(league)) return {};
+  const settings = isRecord(league.settings) ? league.settings : {};
+  const scoring = isRecord(settings.scoringSettings) ? settings.scoringSettings : {};
   const items = Array.isArray(scoring.scoringItems) ? scoring.scoringItems : [];
   const teams = Array.isArray(league.teams) ? league.teams : [];
-  const detail = isObject(league.draftDetail) ? league.draftDetail : {};
+  const detail = isRecord(league.draftDetail) ? league.draftDetail : {};
   const picks = Array.isArray(detail.picks) ? detail.picks : [];
   return {
     id: league.id,
@@ -272,7 +269,7 @@ function finite(value: unknown, low: number, high: number): number | null {
  * ESPN's "no data" and is left out too (docs/CAPTURES.md). */
 function numbersOf(player: Json, season: string | null): Json {
   const out: Json = {};
-  const ownership = isObject(player.ownership) ? player.ownership : {};
+  const ownership = isRecord(player.ownership) ? player.ownership : {};
   const adp = finite(ownership.averageDraftPosition, 0.01, 5000);
   if (adp !== null && adp !== 170) out.adp = adp;
   const price = finite(ownership.auctionValueAverage, 0.01, 1000);
@@ -286,8 +283,8 @@ function numbersOf(player: Json, season: string | null): Json {
 
 function auctionValuesOf(byType: unknown): Record<string, number> {
   const values: Record<string, number> = {};
-  for (const [kind, value] of Object.entries(isObject(byType) ? byType : {}).slice(0, 16)) {
-    const worth = isObject(value) ? finite(value.auctionValue, 0, 1000) : null;
+  for (const [kind, value] of Object.entries(isRecord(byType) ? byType : {}).slice(0, 16)) {
+    const worth = isRecord(value) ? finite(value.auctionValue, 0, 1000) : null;
     if (/^[A-Z_]{1,24}$/.test(kind) && worth !== null) values[kind] = worth;
   }
   return values;
@@ -299,13 +296,13 @@ function projectionOf(stats: unknown, season: string): Json | null {
   const id = seasonProjectionId(season);
   const entry = (Array.isArray(stats) ? (stats as unknown[]) : [])
     .slice(0, 40)
-    .find((stat) => isObject(stat) && String(stat.id) === id);
-  if (!isObject(entry)) return null;
+    .find((stat) => isRecord(stat) && String(stat.id) === id);
+  if (!isRecord(entry)) return null;
   const projection: Json = {};
   const total = finite(entry.appliedTotal, -1000, 10000);
   if (total !== null) projection.total = total;
   const line: Record<string, number> = {};
-  for (const [key, value] of Object.entries(isObject(entry.stats) ? entry.stats : {}).slice(
+  for (const [key, value] of Object.entries(isRecord(entry.stats) ? entry.stats : {}).slice(
     0,
     MAX_STAT_LINE,
   )) {
@@ -321,8 +318,8 @@ const NUMBER_KEYS = ["adp", "auctionAverage", "auctionValues", "seasonProjection
 /** Whole ranks of known-looking kinds from a player's `draftRanksByRankType`. */
 function ranksOf(byType: unknown): Record<string, number> {
   const ranks: Record<string, number> = {};
-  for (const [kind, value] of Object.entries(isObject(byType) ? byType : {}).slice(0, 16)) {
-    const rank = isObject(value) ? value.rank : undefined;
+  for (const [kind, value] of Object.entries(isRecord(byType) ? byType : {}).slice(0, 16)) {
+    const rank = isRecord(value) ? value.rank : undefined;
     if (/^[A-Z_]{1,24}$/.test(kind) && Number.isInteger(rank) && (rank as number) >= 1) {
       ranks[kind] = rank as number;
     }
@@ -336,9 +333,9 @@ function ranksOf(byType: unknown): Record<string, number> {
  * `season` (null: no season projection is read). */
 export function rankingsFrom(answer: unknown, season: string | null = null): Map<number, Json> {
   const out = new Map<number, Json>();
-  const entries = isObject(answer) && Array.isArray(answer.players) ? answer.players : [];
+  const entries = isRecord(answer) && Array.isArray(answer.players) ? answer.players : [];
   for (const entry of (entries as unknown[]).slice(0, 2 * RANKINGS_LIMIT)) {
-    const player = isObject(entry) && isObject(entry.player) ? entry.player : null;
+    const player = isRecord(entry) && isRecord(entry.player) ? entry.player : null;
     if (player === null || !Number.isInteger(player.id)) continue;
     const ranks = ranksOf(player.draftRanksByRankType);
     if (Object.keys(ranks).length === 0) continue;
@@ -362,8 +359,8 @@ export function playersForServer(
   for (const entry of Array.isArray(players) ? (players as unknown[]) : []) {
     if (out.length >= MAX_PLAYERS) break;
     // `players_wl` lists players directly; other views wrap them as `{player: {...}}`.
-    const player = isObject(entry) && isObject(entry.player) ? entry.player : entry;
-    if (!isObject(player) || !Number.isInteger(player.id)) continue;
+    const player = isRecord(entry) && isRecord(entry.player) ? entry.player : entry;
+    if (!isRecord(player) || !Number.isInteger(player.id)) continue;
     const id = player.id as number;
     if (seen.has(id)) continue;
     seen.add(id);
@@ -418,9 +415,9 @@ export async function ownerKeys(
   digest: Digest,
 ): Promise<Map<number, string>> {
   const out = new Map<number, string>();
-  const teams = isObject(league) && Array.isArray(league.teams) ? league.teams : [];
+  const teams = isRecord(league) && Array.isArray(league.teams) ? league.teams : [];
   for (const team of (teams as unknown[]).slice(0, 64)) {
-    if (!isObject(team) || !Number.isInteger(team.id)) continue;
+    if (!isRecord(team) || !Number.isInteger(team.id)) continue;
     const owners: unknown[] = Array.isArray(team.owners) ? (team.owners as unknown[]) : [];
     const owner = typeof team.primaryOwner === "string" ? team.primaryOwner : owners[0];
     if (typeof owner !== "string" || !OWNER_ID.test(owner)) continue;
@@ -432,7 +429,7 @@ export async function ownerKeys(
 /** The league's earlier seasons to read, newest first: ESPN lists them in
  * `status.previousSeasons`. */
 export function pastSeasons(league: unknown, season: string): string[] {
-  const status = isObject(league) && isObject(league.status) ? league.status : {};
+  const status = isRecord(league) && isRecord(league.status) ? league.status : {};
   const listed = Array.isArray(status.previousSeasons) ? status.previousSeasons : [];
   const current = Number(season);
   const years = (listed as unknown[]).filter(
@@ -452,11 +449,11 @@ export function pastLeagueUrl(room: DraftRoom, season: string): string {
 
 /** The drafted players' ids of a season's league JSON (at most {@link MAX_PAST_PLAYERS}). */
 export function draftedIds(league: unknown): number[] {
-  const detail = isObject(league) && isObject(league.draftDetail) ? league.draftDetail : {};
+  const detail = isRecord(league) && isRecord(league.draftDetail) ? league.draftDetail : {};
   const picks = Array.isArray(detail.picks) ? detail.picks : [];
   const ids = new Set<number>();
   for (const entry of picks as unknown[]) {
-    const id = isObject(entry) ? entry.playerId : undefined;
+    const id = isRecord(entry) ? entry.playerId : undefined;
     if (Number.isInteger(id) && id !== -1 && id !== 0) ids.add(id as number);
     if (ids.size >= MAX_PAST_PLAYERS) break;
   }
@@ -484,8 +481,8 @@ export function pastSeasonForServer(
   const drafted = new Set(draftedIds(league));
   const listed = Array.isArray(players) ? (players as unknown[]) : [];
   const wanted = listed.filter((entry) => {
-    const player = isObject(entry) && isObject(entry.player) ? entry.player : entry;
-    return isObject(player) && drafted.has(player.id as number);
+    const player = isRecord(entry) && isRecord(entry.player) ? entry.player : entry;
+    return isRecord(player) && drafted.has(player.id as number);
   });
   return {
     season,

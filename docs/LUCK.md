@@ -11,3 +11,41 @@ Shows, for each team, how much the schedule helped or hurt its record. League pa
 **Inputs**: the same schedule as the what-if standings (`transactions/whatif.py`): real weekly scores of each head-to-head game. Sleeper: matchups read by the server. ESPN: sent by the extension with the history (`games`, `regularWeeks`). Playoff weeks and games with no score are left out. Byes are not games. If a team shows up twice in one week the table is left out (the card still works).
 
 **Served** inside the transaction card (`luck` in `GET /sleeper/leagues/{id}/transactions` and `POST/GET /espn/leagues/{id}/transactions`), so ESPN needs no extra read.
+
+**Standings if the scores hold** (#1982, `clients/src/league/live-standings.ts`, worked out in the page). This week's scores, which the lineup answer carries (`around`, docs/LINEUP.md), are added to the card's records: a win, loss or tie for each game, both sides' points, and in a median league a result against the median of all scores. It applies to the week right after the card's last, in the regular season (`regularWeeks`, 14 where the card has none, and never in a week your lineup calls a playoff week), when every team is in a game with a score, and not where the site's records differ (`standingsDiffer`).
+A team on a bye keeps its record and points (the answer names it without a score), so a median league with a bye gets no such view.
+
+# Injury luck (issue #2311)
+
+`GET /api/v1/{sleeper|espn}/leagues/{id}/injury-luck`; League, More, Injury luck. It
+describes the finished regular-season weeks. It forecasts nothing and advises nothing.
+
+For each week and each player on a fantasy roster that week who was **out hurt** and
+scored nothing, the team lost the player's average over the weeks he scored, minus what a
+free player at his position gave that week, never below zero.
+
+- Only a player who would have started counts: with the whole roster healthy, the best
+  lineup by season average takes him. Best ball is counted the same way.
+- A player traded or picked up while hurt counts for each team for the weeks it had him.
+- Fewer than three games played is no fair average: listed, in no sum.
+- A position for which the league never had enough benched players to price a free one
+  is not counted.
+- A game he was hurt in counts as played.
+
+Out hurt comes from nflverse's weekly rosters and injury reports (CC BY 4.0), matched by
+the Sleeper or ESPN player number in the roster file. On a roster that week (a club on
+its bye has no rows) and either:
+
+| Roster `status` / `status_description_abbr` | Injury report | Counted |
+|---|---|---|
+| RES with R01 (injured reserve), R04 (physically unable to perform), R05 (non-football injury), R48 (injured reserve, to return) | any | yes |
+| ACT, INA or RES | Out | yes |
+| INA (inactive on game day) | Doubtful or Questionable | yes |
+| INA | none | no (healthy) |
+| DEV, CUT, RET, EXE; other reserve codes | any | no |
+
+A report line "Not injury related" counts for nothing. The files are read when the page is
+first asked for and again after a day; only player numbers and weeks are kept, in memory.
+In the 2026 files read on 28 December (weeks 1 to 16), 775 of the 778 QB, RB, WR, TE and K
+on a club's roster had an ESPN number and 747 a Sleeper number; the answer counts how many
+of a league's players were found.

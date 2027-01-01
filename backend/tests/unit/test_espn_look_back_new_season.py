@@ -15,7 +15,7 @@ from tests.unit.test_league_copies import ROUTES, _snapshot, accounts, server
 
 __all__ = ["accounts"]  # the fixture, used by name
 
-PAGES = ("transactions", "draft-report", "power", "playoff-odds", "rivalries")
+PAGES = ("transactions", "draft-report", "power", "playoff-odds", "rivalries", "story")
 WEEK_ONE = starts_text(1)
 
 
@@ -56,6 +56,18 @@ def test_old_history_and_a_week_one_read_of_the_new_season_say_when_it_starts(
             assert answer.json()["detail"] == WEEK_ONE
 
 
+def test_prizes_can_be_set_up_before_week_one(
+    tmp_path: Path, accounts: dict[str, dict[str, str]]
+) -> None:
+    jake = accounts["jake"]
+    with server(tmp_path) as api:
+        _last_season(api, jake)
+        _new_season_read(api, jake)
+        answer = api.get(ROUTES + "prizes", headers=jake)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["teams"]
+
+
 def test_old_history_and_a_week_five_read_answer_404_as_before(
     tmp_path: Path, accounts: dict[str, dict[str, str]]
 ) -> None:
@@ -85,7 +97,7 @@ def test_no_history_at_all(
     jake = accounts["jake"]
     with server(tmp_path) as api:
         _new_season_read(api, jake, period=period)
-        for page in ("transactions", "draft-report", "power", "playoff-odds"):
+        for page in ("transactions", "draft-report", "power", "playoff-odds", "story"):
             answer = api.get(ROUTES + page, headers=jake)
             assert answer.status_code == code, page
             if code == 409:

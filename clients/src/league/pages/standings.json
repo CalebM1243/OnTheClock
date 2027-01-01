@@ -1,0 +1,23 @@
+{
+  "id": "standings",
+  "label": "Standings",
+  "needsOpponents": true,
+  "order": 50,
+  "group": "race",
+  "section": "The league",
+  "about": "Every team's record and points.",
+  "icon": "trophy",
+  "search": {
+    "order": 80,
+    "icon": "trophy",
+    "words": "table record wins losses points for against place scores hold",
+    "group": "Your league",
+    "line": "Where do we all stand?"
+  },
+  "linked": true,
+  "on": "all",
+  "what": "the standings",
+  "before": "This page will show every team's record and points.",
+  "early": ["{league}/transactions{user}", "{league}/playoff-odds{user}"],
+  "related": ["odds", "power", "luck"]
+}

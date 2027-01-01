@@ -25,8 +25,8 @@ any season, below the notes, is far wider.
 
 | Season | Drafts | Seats | Advice with pick odds | Without odds | Better seat | First place (advice vs manager) |
 | --- | ---: | ---: | --- | --- | ---: | --- |
-| 2025, test part, weeks 1-17 | 1,500 | 1,500 | **+89** [+79, +100] | +66 [+55, +76] | 67% | 15.0% vs 7.5% |
-| 2026, test part, weeks 1-13 | 1,500 | 1,500 | **+53** [+44, +62] | +62 [+54, +71] | 62% | 12.7% vs 8.7% |
+| 2025, all leagues, weeks 1-17 | 1,500 | 1,500 | **+89** [+79, +100] | +66 [+55, +76] | 67% | 15.0% vs 7.5% |
+| 2026, all leagues, weeks 1-13 | 1,500 | 1,500 | **+53** [+44, +62] | +62 [+54, +71] | 62% | 12.7% vs 8.7% |
 
 * The drafts: the first 1,500 of each season's test part by draft hash, fixed before
   any result, from the 99,430-draft crawl of 2026-12-12 (6,185 usable in 2025, 6,558
@@ -71,9 +71,9 @@ league's other teams the seat outscored each regular-season week. The difference
 
 | Season | Drafts | Seats | Weekly win rate (advice vs manager) | Made the playoffs | Won the title | By luck alone (playoffs, title) |
 | --- | ---: | ---: | --- | --- | --- | --- |
-| 2025, test part, 14 + 3 weeks | 600 | 600 | 53.7% vs 49.6% (+4.1 [+2.9, +5.3]) | 63.2% vs 51.9% (+11.3 [+7.8, +14.7]) | **16.6% vs 8.2% (+8.4 [+6.4, +10.6])** | 52.6%, 9.1% |
+| 2025, all leagues, 14 + 3 weeks | 600 | 600 | 53.7% vs 49.6% (+4.1 [+2.9, +5.3]) | 63.2% vs 51.9% (+11.3 [+7.8, +14.7]) | **16.6% vs 8.2% (+8.4 [+6.4, +10.6])** | 52.6%, 9.1% |
 | 2025, 12-team leagues, 14 + 3 weeks | 319 | 319 | 53.2% vs 49.4% (+3.8 [+2.2, +5.4]) | 59.3% vs 48.6% (+10.7 [+6.2, +15.3]) | **15.1% vs 7.4% (+7.7 [+4.9, +10.4])** | 50.0%, 8.3% |
-| 2026, test part, 10 + 3 weeks | 600 | 600 | 54.2% vs 50.6% (+3.6 [+2.3, +4.8]) | 63.2% vs 53.9% (+9.3 [+6.1, +12.3]) | **12.0% vs 8.7% (+3.3 [+1.6, +5.1])** | 52.4%, 9.0% |
+| 2026, all leagues, 10 + 3 weeks | 600 | 600 | 54.2% vs 50.6% (+3.6 [+2.3, +4.8]) | 63.2% vs 53.9% (+9.3 [+6.1, +12.3]) | **12.0% vs 8.7% (+3.3 [+1.6, +5.1])** | 52.4%, 9.0% |
 | 2026, 12-team leagues, 10 + 3 weeks | 335 | 335 | 54.1% vs 50.9% (+3.2 [+1.7, +4.9]) | 60.8% vs 52.7% (+8.1 [+3.9, +12.5]) | **11.4% vs 8.8% (+2.6 [-0.0, +5.0])** | 50.0%, 8.3% |
 
 * The drafts: the first 600 of each season's 1,500 test-part drafts above, by draft
@@ -124,14 +124,14 @@ and head-to-head seasons as above; intervals are 95%, bootstrap over auctions.
 
 | Season | Auctions | Seats | Rival would pay | Points over the manager | Better seat | Made the playoffs | Won the title |
 | --- | ---: | ---: | --- | --- | ---: | --- | --- |
-| 2025, auctions, test part, weeks 1-17 | 218 | 436 | measured per price band | **+71 [+49, +94]** | 61.5% | 62.6% vs 54.5% (+8.1 [+4.0, +12.3]) | 14.1% vs 9.1% (+5.0 [+2.0, +8.1]) |
-| 2025, auctions, test part, weeks 1-17, flat 25% | 218 | 436 | 25% over the price | +73 [+52, +95] | 63.3% | 65.1% vs 54.5% (+10.6 [+6.7, +14.6]) | 12.7% vs 9.1% (+3.6 [+1.0, +6.4]) |
-| 2025, auctions, test part, weeks 1-17, flat 50% | 218 | 436 | 50% over the price | +36 [+16, +57] | 55.7% | 57.9% vs 54.5% (+3.4 [-0.4, +7.2]) | 10.9% vs 9.1% (+1.8 [-0.5, +4.3]) |
-| 2025, auctions, test part, weeks 1-17, flat 0% | 218 | 436 | 0% over the price | +135 [+109, +161] | 70.6% | 74.4% vs 54.5% (+19.9 [+15.6, +24.4]) | 21.1% vs 9.1% (+12.0 [+8.6, +15.8]) |
-| 2026, auctions, test part, weeks 1-13 | 224 | 448 | measured per price band | **+46 [+29, +65]** | 62.2% | 62.8% vs 53.6% (+9.2 [+5.3, +13.2]) | 12.4% vs 9.9% (+2.5 [+0.1, +4.9]) |
-| 2026, auctions, test part, weeks 1-13, flat 25% | 224 | 448 | 25% over the price | +45 [+29, +62] | 59.8% | 63.1% vs 53.6% (+9.5 [+5.8, +13.1]) | 10.0% vs 9.9% (+0.1 [-2.0, +2.2]) |
-| 2026, auctions, test part, weeks 1-13, flat 50% | 224 | 448 | 50% over the price | +25 [+10, +41] | 56.5% | 58.2% vs 53.6% (+4.6 [+1.0, +8.3]) | 10.1% vs 9.9% (+0.2 [-1.9, +2.3]) |
-| 2026, auctions, test part, weeks 1-13, flat 0% | 224 | 448 | 0% over the price | +122 [+102, +141] | 75.2% | 79.5% vs 53.6% (+25.9 [+21.9, +29.6]) | 18.1% vs 9.9% (+8.2 [+5.1, +11.3]) |
+| 2025, auctions, weeks 1-17 | 218 | 436 | measured per price band | **+71 [+49, +94]** | 61.5% | 62.6% vs 54.5% (+8.1 [+4.0, +12.3]) | 14.1% vs 9.1% (+5.0 [+2.0, +8.1]) |
+| 2025, auctions, weeks 1-17, flat 25% | 218 | 436 | 25% over the price | +73 [+52, +95] | 63.3% | 65.1% vs 54.5% (+10.6 [+6.7, +14.6]) | 12.7% vs 9.1% (+3.6 [+1.0, +6.4]) |
+| 2025, auctions, weeks 1-17, flat 50% | 218 | 436 | 50% over the price | +36 [+16, +57] | 55.7% | 57.9% vs 54.5% (+3.4 [-0.4, +7.2]) | 10.9% vs 9.1% (+1.8 [-0.5, +4.3]) |
+| 2025, auctions, weeks 1-17, flat 0% | 218 | 436 | 0% over the price | +135 [+109, +161] | 70.6% | 74.4% vs 54.5% (+19.9 [+15.6, +24.4]) | 21.1% vs 9.1% (+12.0 [+8.6, +15.8]) |
+| 2026, auctions, weeks 1-13 | 224 | 448 | measured per price band | **+46 [+29, +65]** | 62.2% | 62.8% vs 53.6% (+9.2 [+5.3, +13.2]) | 12.4% vs 9.9% (+2.5 [+0.1, +4.9]) |
+| 2026, auctions, weeks 1-13, flat 25% | 224 | 448 | 25% over the price | +45 [+29, +62] | 59.8% | 63.1% vs 53.6% (+9.5 [+5.8, +13.1]) | 10.0% vs 9.9% (+0.1 [-2.0, +2.2]) |
+| 2026, auctions, weeks 1-13, flat 50% | 224 | 448 | 50% over the price | +25 [+10, +41] | 56.5% | 58.2% vs 53.6% (+4.6 [+1.0, +8.3]) | 10.1% vs 9.9% (+0.2 [-1.9, +2.3]) |
+| 2026, auctions, weeks 1-13, flat 0% | 224 | 448 | 0% over the price | +122 [+102, +141] | 75.2% | 79.5% vs 53.6% (+25.9 [+21.9, +29.6]) | 18.1% vs 9.9% (+8.2 [+5.1, +11.3]) |
 
 * The auctions: every usable test-part auction of 2025-W35/W36 and 2026-W35/W36 in the
   99,430-draft crawl (redraft, complete, prices known, no keepers; tune-part and
@@ -181,8 +181,8 @@ headline rule (measured per price band), paired against the advice above:
 
 | Season | Auctions | Seats | Spend-down vs before, same seats | Points over the manager | Better seat | Made the playoffs | Won the title | Money left (manager) |
 | --- | ---: | ---: | --- | --- | ---: | --- | --- | --- |
-| 2025, auctions, test part, weeks 1-17, spend-down | 218 | 436 | **+13.9 [+7.3, +20.6]** | +71 [+49, +94] (was +58) | 61.5% | 62.6% vs 54.5% (+2.3 [+0.8, +3.9] over before) | 14.1% vs 9.1% (+0.6 [-0.6, +1.7]) | $3.1 ($2.5) |
-| 2026, auctions, test part, weeks 1-13, spend-down | 224 | 448 | **+9.9 [+4.7, +15.0]** | +46 [+29, +65] (was +37) | 62.2% | 62.8% vs 53.6% (+2.2 [+0.8, +3.6] over before) | 12.4% vs 9.9% (+0.8 [-0.3, +1.9]) | $4.0 ($2.7) |
+| 2025, auctions, weeks 1-17, spend-down | 218 | 436 | **+13.9 [+7.3, +20.6]** | +71 [+49, +94] (was +58) | 61.5% | 62.6% vs 54.5% (+2.3 [+0.8, +3.9] over before) | 14.1% vs 9.1% (+0.6 [-0.6, +1.7]) | $3.1 ($2.5) |
+| 2026, auctions, weeks 1-13, spend-down | 224 | 448 | **+9.9 [+4.7, +15.0]** | +46 [+29, +65] (was +37) | 62.2% | 62.8% vs 53.6% (+2.2 [+0.8, +3.6] over before) | 12.4% vs 9.9% (+0.8 [-0.3, +1.9]) | $4.0 ($2.7) |
 
 * Code 4643b6b. The run used main at ffb6309 with this advice change, whose logic
   4643b6b holds unchanged; "before" is main at ffb6309, whose rows reproduce the
@@ -243,9 +243,9 @@ still there at my next pick" after calibration.
 
 | Model | Tested on | Picks | Log-loss | Top 1 | Top 5 | Brier |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| ADP baseline | 2025 | 56,306 | 4.044 | 9.9% | 32.7% | 0.1323 |
+| Average pick alone | 2025 | 56,306 | 4.044 | 9.9% | 32.7% | 0.1323 |
 | Archetypes, trained on 2024 | 2025 | 56,306 | **3.155** | 16.7% | 51.3% | **0.1176** |
-| ADP baseline | 2026 | 54,735 | 4.098 | 8.6% | 30.6% | 0.1317 |
+| Average pick alone | 2026 | 54,735 | 4.098 | 8.6% | 30.6% | 0.1317 |
 | Archetypes, trained on 2024-2025 | 2026 | 54,735 | **3.195** | 16.7% | 50.7% | **0.1179** |
 
 ## Advice speed

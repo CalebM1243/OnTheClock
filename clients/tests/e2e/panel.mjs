@@ -58,6 +58,8 @@ export function panelOf(page, cdp) {
     }
     return {
         kind: async () => (await call(() => null)).kind ?? null,
+        /** Run `body` with the shadow root as `this` and `argument`; its JSON-able answer. */
+        evaluate: async (body, argument) => (await call(body, argument)).value ?? null,
         text: async () =>
             (
                 await call(function () {

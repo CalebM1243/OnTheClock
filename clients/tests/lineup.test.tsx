@@ -1,15 +1,11 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { LineupOut, LineupPlayerOut } from "../src/core/api.gen";
-import {
-  Lineup,
-  LineupView,
-  chance,
-  chanceChange,
-  deadline,
-  standingText,
-} from "../src/league/Lineup";
+import { Lineup, LineupView, standingText } from "../src/league/Lineup";
+import { chance } from "../src/league/lineup-words";
+import { chanceChange, deadline } from "../src/league/move-row";
+import { PicturesFrom } from "../src/league/pics";
 import type { LeagueFetch } from "../src/league/load";
 import { loadLineup, looksLikeLineup } from "../src/league/lineup-load";
 
@@ -25,9 +21,7 @@ function p(name: string, projected = 10, injury: string | null = null): LineupPl
     high: 18,
     locked: false,
     rain: false,
-    scored: null,
     counted: null,
-    kickoff: null,
   };
   return { playerId: name, name, position: "WR", team: "KC", injury, projected, ...range };
 }
@@ -83,9 +77,6 @@ const LINEUP: LineupOut = {
     { slot: "K", player: null },
   ],
   projectionsAt: "2026-12-15T12:00:00Z",
-  survive: null,
-  live: null,
-  autoSubs: [],
   rainPending: false,
 };
 
@@ -108,6 +99,41 @@ function view(lineup: LineupOut): string {
   return container.textContent ?? "";
 }
 
+describe("player pictures on the Lineup tab", () => {
+  it("puts a picture before each player in a change, a hole, and the best lineup", () => {
+    const { container } = render(<LineupView lineup={LINEUP} now={NOW} onRefresh={() => {}} />);
+    expect(container.querySelectorAll(".otl-row .op-pic").length).toBeGreaterThanOrEqual(4);
+    expect(container.querySelector(".otl-hole .op-pic")).not.toBeNull();
+    expect(container.querySelector(".otl-table .op-pic")).not.toBeNull();
+    for (const pic of container.querySelectorAll(".op-pic")) {
+      expect(pic.getAttribute("aria-hidden")).toBe("true");
+    }
+  });
+
+  it("uses ESPN's small pictures in an ESPN league", () => {
+    const { container } = render(
+      <PicturesFrom platform="espn">
+        <LineupView lineup={LINEUP} now={NOW} onRefresh={() => {}} />
+      </PicturesFrom>,
+    );
+    expect(container.querySelector(".op-head")).toBeNull(); // test ids are names, not numbers
+    expect(container.querySelector(".op-letters")).not.toBeNull();
+    cleanup();
+    const numbered = {
+      ...LINEUP,
+      best: [{ slot: "WR", player: { ...p("Num One"), playerId: "4262921" } }],
+    };
+    const espn = render(
+      <PicturesFrom platform="espn">
+        <LineupView lineup={numbered as LineupOut} now={NOW} onRefresh={() => {}} />
+      </PicturesFrom>,
+    );
+    expect(espn.container.querySelector(".otl-table .op-head")?.getAttribute("src")).toContain(
+      "espncdn.com/combiner/i?img=/i/headshots/nfl/players/full/4262921.png",
+    );
+  });
+});
+
 describe("the Auto-subs block", () => {
   const before = "2026-12-15T18:00:00Z";
   const pair = { starter: p("Starter", 12, "Questionable"), sub: p("Backup", 9), before };
@@ -115,10 +141,10 @@ describe("the Auto-subs block", () => {
   it("names the sub for each Questionable starter and where to set it", () => {
     const text = view({ ...LINEUP, autoSubs: [pair] });
     expect(text).toContain("Auto-subs");
-    expect(text).toContain("Name Backup for Starter (Questionable).");
+    expect(text).toContain("Name Backup for Starter Questionable.");
     expect(text).toContain("If he's ruled out, Backup goes in by himself.");
     expect(text).toContain("Set this in Sleeper's phone app before ");
-    expect(text).toContain("We can't see which subs you've already named.");
+    expect(text).toContain("We can't see subs you've already named.");
   });
 
   it("shows nothing when the list is empty or left out, as in leagues without auto-subs", () => {
@@ -144,6 +170,12 @@ describe("the Auto-subs block", () => {
 });
 
 describe("the Lineup tab's words", () => {
+  it("never calls a best ball team's set lineup the best one", () => {
+    const text = view({ ...QUIET, bestBall: true });
+    expect(text).toContain("Sleeper counts your best lineup by itself");
+    expect(text).not.toContain("already has the most projected points");
+  });
+
   it("says what a doubtful player counts for, beside the number shown", () => {
     const hurt = { ...p("Doubt", 14, "Questionable"), counted: 8.8 };
     const text = view({
@@ -153,7 +185,7 @@ describe("the Lineup tab's words", () => {
         { start: p("Sure", 12), sit: hurt, pointsChange: 3.2, oddsChange: null, moves: [] },
       ],
     });
-    expect(text.match(/\(Questionable, 14\.0 if he plays\)/g)).toHaveLength(1);
+    expect(text.match(/8\.8 pts, 14\.0 if he plays/g)).toHaveLength(1);
     expect(text.match(/8\.8/g)).toHaveLength(2);
     expect(text.match(/14\.0/g)).toHaveLength(2);
     expect(view(QUIET)).not.toContain("if he plays");
@@ -173,9 +205,9 @@ describe("the Lineup tab's words", () => {
       closeCalls: [],
       upside: null,
     });
-    expect(text).toContain("Wet (rain forecast, 18.0 if dry)");
-    expect(text).toContain("(rain forecast, 18.0 if he plays and it's dry)");
-    expect(text).not.toContain("18.0 if he plays)");
+    expect(text).toContain("rain forecast, 18.0 if dry");
+    expect(text).toContain("rain forecast, 18.0 if he plays and it's dry");
+    expect(text).not.toMatch(/18\.0 if he plays(?! and)/);
     expect(text.match(/Rain is forecast at some games\./g)).toHaveLength(1);
     expect(text).toContain("10% less there and running backs 5% less. Forecast: NOAA.");
   });
@@ -198,7 +230,21 @@ describe("the Lineup tab's words", () => {
   it("shows changes in the chance in points of percent", () => {
     expect(chanceChange(0.04)).toBe("win chance +4%");
     expect(chanceChange(-0.005)).toBe("win chance −0.5%");
-    expect(chanceChange(0.0001)).toBe("win chance unchanged");
+    // Under half a point says nothing about the choice (issue #1530).
+    expect(chanceChange(0.0001)).toBe("this week");
+  });
+
+  it.each([
+    [0.001, "this week"],
+    [-0.001, "this week"],
+    [0.003, "this week"],
+    [-0.0049, "this week"],
+    [0.005, "win chance +0.5%"],
+    [-0.005, "win chance −0.5%"],
+    [0.007, "win chance +0.7%"],
+    [-0.01, "win chance −1%"],
+  ])("says %f as %s", (change, words) => {
+    expect(chanceChange(change)).toBe(words);
   });
 
   it("writes a range below zero with a word, so the signs don't run together", () => {
@@ -208,26 +254,26 @@ describe("the Lineup tab's words", () => {
     expect(text).not.toContain("-4–8");
   });
 
-  it("leads with the odds, then holes, changes, the upside swap and close calls", () => {
+  it("leads with the odds, then on a laptop the lineup, the other choices and what to do", () => {
     const text = view(LINEUP);
     const order = [
-      "31% to win against Rams",
-      "42% with the changes below",
+      "31% to win this week. 42% once you make the 2 lineup changes.",
+      "Best lineup",
+      "Close calls",
+      "Take more upside",
       "Fix first",
-      "RB: Hurt Back (Out)",
-      "K is empty",
+      "Fix RB: Hurt Back",
+      "Fill K: the spot is empty",
       "No one on your bench",
       "Changes to make",
-      "Take more upside",
-      "Close calls",
-      "Best lineup",
     ].map((part) => text.indexOf(part));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(text).toContain("SUPER FLEX");
+    expect(text).toMatch(/Hurt Back (\S+ )*Out/);
     expect(text).toContain("never changes your lineup");
     expect(text).toContain("Move Shifted to SUPER FLEX");
-    expect(text).toContain("Projections 10 min old");
+    expect(text).toContain("About these numbers · updated 10 min ago");
   });
 
   it("says so when no riskier pick helps and nothing needs changing", () => {
@@ -235,7 +281,7 @@ describe("the Lineup tab's words", () => {
     expect(text).toContain("your best chance to win.");
     expect(text).toContain("already has the most projected points");
     expect(text).not.toContain("Fix first");
-    expect(text).not.toContain("with the changes below");
+    expect(text).not.toContain("once you make");
   });
 
   it("says the lineup is fine when the swaps left are too small to act on", () => {
@@ -248,8 +294,8 @@ describe("the Lineup tab's words", () => {
     };
     const text = view({ ...QUIET, fine: true, closeCalls: [small], oddsIfTheyFix: 0.5 });
     expect(text).toContain("Your lineup is fine");
-    expect(text).toContain("Swaps that would add very little, or cost you the least.");
-    expect(text).toContain("your chance with the best lineup below is 50%");
+    expect(text).toContain("Swaps that add very little, or cost the least.");
+    expect(text).toContain("50% if they fill their gap.");
     expect(text).not.toContain("already has the most projected points");
     expect(text).not.toContain("is also your best chance");
     expect(text).not.toContain("Changes to make");
@@ -259,7 +305,7 @@ describe("the Lineup tab's words", () => {
     const upside = { ...LINEUP.upside!, kind: "safer" as const };
     const text = view({ ...LINEUP, upside, oddsIfTheyFix: 0.28 });
     expect(text).toContain("Play it safer");
-    expect(text).toContain("If they fill it, your chance with these changes is 28%");
+    expect(text).toContain("28% if both lineups are fixed.");
   });
 
   it("says changes stand alone only when there are several and one moves somebody", () => {
@@ -307,12 +353,23 @@ describe("the Lineup tab's words", () => {
     };
     const best = [{ slot: "RB", player: played }];
     const text = view({ ...LINEUP, live, best });
-    expect(text).toContain("So far 14.2 to 38.2");
-    expect(text).toContain("Players still to finish: 1 of yours, 2 of theirs.");
+    expect(text).toMatch(/Behind by 24\.0Little Lambs14\.2.*Rams38\.2/);
+    expect(text).toContain("1 of yours and 2 of theirs left.");
     expect(text).toContain("these odds are rough");
     expect(text).toContain("You trail by 24.0 with 1 of your players left.");
-    expect(text).toContain("locked, 14.2 so far");
     expect(text).toContain("final");
+  });
+
+  it("says a starter who sat his game out didn't play", () => {
+    const seat = (injury: string | null, scored: number) => {
+      const done = { ...p("Early Back", 0), locked: true, scored, low: scored, high: scored };
+      return view({ ...LINEUP, best: [{ slot: "RB", player: { ...done, injury } }] });
+    };
+    expect(seat("IR", 0)).toMatch(/Early Back\s+KC\s+didn't play/);
+    expect(seat("Sus", 0)).toMatch(/Early Back\s+KC\s+didn't play/);
+    // Hurt during the game, or a healthy player who never touched the ball: both played.
+    expect(seat("Out", 3.1)).toMatch(/Early Back\s+KC\s+final/);
+    expect(seat(null, 0)).toMatch(/Early Back\s+KC\s+final/);
   });
 
   it("says games began after the ESPN visit instead of drawing zeros", () => {
@@ -328,12 +385,45 @@ describe("the Lineup tab's words", () => {
       asOf: "2026-12-23T13:10:00Z",
     };
     const text = view({ ...LINEUP, live: stale });
-    expect(text).toContain("Games have started since ESPN was read (");
-    expect(text).toContain("so their scores aren't counted. Open the league on ESPN");
+    expect(text).toContain("Games have started since your league was last read on ESPN (");
+    expect(text).toContain("so their scores aren't in these numbers. Open the league on ESPN");
     expect(text).not.toContain("So far");
-    expect(text).toContain("Players still to finish: 5 of yours, 5 of theirs.");
-    expect(text).toContain("to win against Rams, leaving out games that began after ESPN was read");
+    expect(text).toContain("5 of yours and 5 of theirs left.");
     expect(standingText(stale)).toBeNull();
+  });
+
+  it("says it on a phone in the tag and under About, not in the card (#1716)", () => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    const live = {
+      points: 14,
+      opponentPoints: 9,
+      left: 5,
+      opponentLeft: 5,
+      rough: false,
+      unscored: true,
+      ended: false,
+      known: true,
+      asOf: "2026-12-23T13:10:00Z",
+    };
+    view({ ...LINEUP, live });
+    const card = document.querySelector(".otl-match")!;
+    expect(card.querySelector(".otl-stage [aria-hidden]")?.textContent).toMatch(/^Scores from /);
+    expect(card.textContent).not.toContain("The odds leave out");
+    expect([...card.querySelectorAll("p")].map((p) => p.textContent).join()).not.toContain(
+      "Games have started",
+    );
+    expect(document.body.textContent).toContain("Games have started since ESPN was read (");
+    // Nothing had scored at the read: the same, in words that don't call them scores.
+    cleanup();
+    view({ ...LINEUP, live: { ...live, points: 0, opponentPoints: 0, known: false } });
+    const tag = document.querySelector(".otl-match .otl-stage [aria-hidden]");
+    expect(tag?.textContent).toMatch(/^Last read /);
+    expect(document.body.textContent).toContain("Games have started since ESPN was read (");
+    vi.unstubAllGlobals();
   });
 
   it("says games ended since the visit, with no margin beside the old scores", () => {
@@ -349,10 +439,9 @@ describe("the Lineup tab's words", () => {
       asOf: "2026-12-23T13:10:00Z",
     };
     const text = view({ ...LINEUP, live: ended });
-    expect(text).toContain("Games have ended since ESPN was read (");
-    expect(text).toContain("final scores aren't counted");
-    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 31\.0 to 32\.0/);
-    expect(text).toContain("as of ESPN's last read (some games have ended since)");
+    expect(text).toContain("Games have ended since your league was last read on ESPN (");
+    expect(text).toContain("so their final scores aren't in these numbers");
+    expect(text).toMatch(/Scores so farLittle Lambs31\.0.*Rams32\.0/);
     expect(standingText(ended)).toBeNull();
   });
 
@@ -369,8 +458,8 @@ describe("the Lineup tab's words", () => {
       asOf: "2026-12-23T13:10:00Z",
     };
     const text = view({ ...LINEUP, live: some });
-    expect(text).toMatch(/So far, as of \w{3} [\d:]+ [AP]M 14\.2 to 9\.0/);
-    expect(text).toContain("Games have started since ESPN was read");
+    expect(text).toMatch(/Scores so farLittle Lambs14\.2.*Rams9\.0/);
+    expect(text).toContain("Games have started since your league was last read on ESPN");
   });
 
   it("words a lead, a tie and a league with no opponent", () => {
@@ -405,7 +494,7 @@ describe("the Lineup tab's words", () => {
     });
     expect(text).toContain("No opponent this week.");
     expect(text).toContain("Your set lineup wasn't sent.");
-    expect(text).not.toContain("to win against");
+    expect(text).not.toContain("to win this week");
     expect(text).not.toContain("No riskier pick");
   });
 });
@@ -418,35 +507,57 @@ const SURVIVING: LineupOut = {
   oddsBest: null,
   survive: {
     teamsLeft: 3,
+    lastWeek: false,
     chanceSet: 0.93,
     chanceBest: 0.97,
     chanceIfTheyFix: null,
     teams: [
-      { team: "Rams", chanceOut: 0.64, mine: false },
-      { team: "Bears", chanceOut: 0.29, mine: false },
-      { team: "Little Lambs", chanceOut: 0.07, mine: true },
+      {
+        team: "Rams",
+        chanceOut: 0.64,
+        mine: false,
+        teamId: "1",
+        points: null,
+        projected: 100,
+        left: null,
+      },
+      {
+        team: "Bears",
+        chanceOut: 0.29,
+        mine: false,
+        teamId: "1",
+        points: null,
+        projected: 100,
+        left: null,
+      },
+      {
+        team: "Little Lambs",
+        chanceOut: 0.07,
+        mine: true,
+        teamId: "1",
+        points: null,
+        projected: 100,
+        left: null,
+      },
     ],
   },
 };
 
 describe("a guillotine league", () => {
-  it("leads with survival, then holes, changes and who could go out", () => {
+  it("leads with survival and, on a laptop, who could go out before the lineup", () => {
     const text = view(SURVIVING);
     const order = [
-      "93% to survive the week",
-      "97% with the changes below",
+      "93% to survive this week. 97% once you make the 2 lineup changes.",
+      "Who could go out",
+      "Little Lambs (you)",
+      "Best lineup",
+      "Close calls",
+      "Take more upside",
       "Fix first",
       "can end your season",
       "survival chance +8%",
       "Changes to make",
       "survival chance +3%",
-      "Take more upside",
-      "Close calls",
-      "Who could go out",
-      "Rams",
-      "Bears",
-      "Little Lambs (you)",
-      "Best lineup",
     ].map((part) => text.indexOf(part));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
@@ -466,10 +577,10 @@ describe("a guillotine league", () => {
 
   it("adds what happens if rivals fill their gaps", () => {
     const survive = { ...SURVIVING.survive!, chanceIfTheyFix: 0.9 };
-    expect(view({ ...SURVIVING, survive })).toContain("chance with these changes is 90%");
+    expect(view({ ...SURVIVING, survive })).toContain("90% if every lineup is fixed.");
     cleanup();
     expect(view({ ...SURVIVING, survive, holes: [], changes: [] })).toContain(
-      "chance with the best lineup below is 90%",
+      "90% if rivals fill their gaps.",
     );
   });
 
@@ -699,11 +810,30 @@ describe("by when", () => {
         { start: at("Good", late), sit: p("Poor"), pointsChange: 2, oddsChange: 0.01, moves: [] },
       ],
     });
-    expect(text.match(/Do this before (Sun|Mon) \d/g)).toHaveLength(2);
+    expect(text.match(/Before (Sun|Mon) \d/g)).toHaveLength(2);
   });
 
   it("is left out when no kickoff is known", () => {
-    expect(view(LINEUP)).not.toContain("Do this before");
+    expect(view(LINEUP)).not.toMatch(/Before \w{3}/);
+  });
+
+  it("names its date when the kickoff is more than 6 days off, and not before", () => {
+    const lineup = {
+      ...QUIET,
+      changes: [
+        { start: at("Good", early), sit: p("Poor"), pointsChange: 2, oddsChange: 0.01, moves: [] },
+      ],
+    };
+    try {
+      vi.useFakeTimers();
+      vi.setSystemTime(Date.parse(early) - 8 * 86_400_000);
+      expect(view(lineup)).toMatch(/Before \w{3}, \w{3} \d{1,2}, \d{1,2}:\d{2} [AP]M/);
+      cleanup();
+      vi.setSystemTime(Date.parse(early) - 3 * 86_400_000);
+      expect(view(lineup)).toMatch(/Before \w{3} \d{1,2}:\d{2} [AP]M/);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says when an ESPN lineup was read, and nothing of the kind for Sleeper", () => {
@@ -744,7 +874,7 @@ describe("by when", () => {
     minute: "2-digit",
   });
   const deadlineShown = (lineup: LineupOut): string =>
-    /Do this before \w{3} ([^.]*?[AP]M)/.exec(view(lineup))?.[1] ?? "";
+    /Before \w{3} ([^.]*?[AP]M)/.exec(view(lineup))?.[1] ?? "";
 
   it.each(["hurt", "fill"])("takes a hole's time from the %s player", (first) => {
     const hole = {
@@ -783,13 +913,13 @@ describe("how sure the lineup advice is", () => {
 
   it("says tested, with the number, for a Sleeper league", () => {
     expect(sure(LINEUP, "sleeper")).toBe(
-      "How sure: tested. About +0.9 points a week against competitive managers, if you check before every kickoff.",
+      "How sure: tested. About +0.7 points a week against competitive managers, if you check before every kickoff.",
     );
   });
 
   it("says only that the method gained on Sleeper for an ESPN league", () => {
     expect(sure(LINEUP, "espn")).toBe(
-      "How sure: the same method gained about 0.9 points a week on Sleeper leagues. Not tested on ESPN leagues.",
+      "How sure: the same method gained about 0.7 points a week on Sleeper leagues. Not tested on ESPN leagues.",
     );
   });
 
@@ -806,13 +936,10 @@ describe("how sure the lineup advice is", () => {
 
   // The server leaves `survive` out of the answer when there is none; it is never null.
   it.each([["sleeper"], ["espn"]] as const)(
-    "still says tested when the server leaves survive out (%s)",
+    "says tested when the server leaves survive out (%s)",
     (platform) => {
-      const { survive: _gone, ...sent } = LINEUP;
-      void _gone;
-      const text = sure(sent as unknown as LineupOut, platform);
-      expect(text).not.toBe("How sure: estimates only.");
-      expect(text).toBe(sure(LINEUP, platform));
+      expect("survive" in LINEUP).toBe(false);
+      expect(sure(LINEUP, platform)).not.toBe("How sure: estimates only.");
     },
   );
 
@@ -854,9 +981,9 @@ describe("an ESPN lineup a week behind", () => {
     const { container } = espn(409);
     await waitFor(() => screen.getByRole("button", { name: "Look again" }));
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(container.textContent).toContain("This is last week's read of your league.");
-    expect(container.textContent).toContain("open the league on ESPN on your computer");
-    expect(container.textContent).toContain("no more moves to show");
+    expect(container.textContent).toContain("What we have of your league is from last week.");
+    const open = screen.getByRole("link", { name: "Open my league on ESPN" });
+    expect(open.getAttribute("href")).toContain("leagueId=11111111");
     expect(container.querySelector(".otd-problem")).toBeNull();
   });
 

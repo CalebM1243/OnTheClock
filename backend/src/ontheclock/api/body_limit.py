@@ -54,10 +54,24 @@ LARGER: tuple[tuple[str, int], ...] = (
 )
 """Path prefixes allowed more than :data:`DEFAULT_LIMIT` (they cap the body themselves)."""
 
+SMALLER: tuple[tuple[str, int], ...] = (
+    ("/api/v1/problems", 12 * 1024),
+    ("/api/v1/page-errors", 1024),
+    ("/api/v1/account/league", 1024),
+    ("/mcp", 12 * 1024),
+)
+"""Routes with a smaller ceiling: a problem report (open without a key: 2,000 characters and
+a few short fields), a broken page's report (open without a key: a few short fields), a
+followed league (three short fields), and Claude's connector (it checks its own token and is
+sent a few hundred bytes)."""
+
 _MAX_LENGTH_DIGITS = 18
 
 
 def limit_for(path: str) -> int:
+    for prefix, limit in SMALLER:
+        if path == prefix or path.startswith(prefix + "/"):
+            return limit
     for prefix, limit in LARGER:
         if path == prefix or path.startswith(prefix + "/"):
             return limit
@@ -138,6 +152,8 @@ class _Body:
         try:
             async with asyncio.timeout_at(self._deadline):
                 message = await self._next()
+                if self._seen > self._limit:
+                    return await self._refuse(413, _too_large(self._limit))
                 if not self._checked and self._seen > UNKNOWN_LIMIT:
                     self._checked = True
                     if not self._known(self._scope):

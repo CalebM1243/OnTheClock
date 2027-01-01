@@ -139,21 +139,106 @@ describe("what a trade changed", () => {
 });
 
 describe("the what-if table", () => {
-  it("toggles trades and shows the change against the real record", () => {
-    render(<WhatIf whatif={WHATIF} names={{ "1": "Little Lambs" }} />);
-    expect(screen.getByText(/1\. Little Lambs/)).toBeTruthy();
-    const box = screen.getByRole<HTMLInputElement>("checkbox");
-    expect(box.checked).toBe(true);
-    expect(screen.getAllByText(/Changed wins for/).length).toBe(1);
-    fireEvent.click(box);
-    expect(box.checked).toBe(false);
-    expect(screen.getByText(/1\. Team 2/)).toBeTruthy();
-    expect(screen.getByText("In (was out)")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "All trades (real)" }));
-    expect(screen.getByText(/1\. Little Lambs/)).toBeTruthy();
+  const leader = (): string =>
+    document.querySelector(".otw-table .otl-team-name")?.textContent ?? "";
+  const finding = (): string => document.querySelector(".otw-finding")?.textContent ?? "";
+  const row = (name: string): string[] => {
+    const line = [...document.querySelectorAll(".otw-table tbody tr")].find((r) =>
+      r.querySelector(".otl-team-name")?.textContent?.startsWith(name),
+    );
+    return [".otl-team-sub", ".otw-was", ".otw-now"].map(
+      (part) => line?.querySelector(part)?.textContent ?? "",
+    );
+  };
+
+  it("opens on the season without the trades, and says what they changed first", () => {
+    render(<WhatIf whatif={WHATIF} names={{ "1": "Little Lambs" }} mine={1} />);
+    expect(finding()).toBe(
+      "Without the trade, Team 2 would be in the playoffs and you would be out.",
+    );
+    expect(screen.getByText("You would be 1-1, not 2-0.")).toBeTruthy();
+    expect(leader()).toBe("Team 2");
+    expect(row("Team 2")).toEqual(["+2 wins, into the playoffs", "0-2", "2-0"]);
+    expect(row("Little Lambs")).toEqual(["-1 win, out of the playoffs", "2-0", "1-1"]);
+    expect(row("Team 3")).toEqual(["-1 win", "1-1", "0-2"]);
+    expect(screen.getByText("Out of the playoffs")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Turn all/ })).toBeNull(); // one switch does it
     expect(screen.queryByText(/inferred from roster moves/)).toBeNull();
-    expect(screen.getByText(/estimates rather than reproduces/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "No trades" }));
-    expect(screen.getByRole<HTMLInputElement>("checkbox").checked).toBe(false);
+    expect(screen.getByText(/take this as an estimate/)).toBeTruthy();
+  });
+
+  it("goes back to the real season as each trade is switched on", () => {
+    render(<WhatIf whatif={WHATIF} names={{ "1": "Little Lambs" }} mine={1} />);
+    const box = screen.getByRole<HTMLInputElement>("checkbox");
+    expect(box.checked).toBe(false);
+    fireEvent.click(box);
+    expect(box.checked).toBe(true);
+    expect(finding()).toBe("Every trade counts: this is the season as it was.");
+    expect(document.querySelector(".otw-you")).toBeNull();
+    expect(leader()).toBe("Little Lambs");
+    expect(document.querySelector("[data-changed]")).toBeNull();
+  });
+
+  const PLAYED = { ...WHATIF, regularWeeks: 2 };
+
+  it("words a finished season, a league without playoffs and trades that changed nothing", () => {
+    render(<WhatIf whatif={PLAYED} />);
+    expect(finding()).toBe(
+      "Without the trade, Team 2 would have made the playoffs and Team 1 would have missed them.",
+    );
+    expect(screen.getByText("Missed the playoffs")).toBeTruthy();
+    expect(document.querySelector(".otw-you")).toBeNull(); // whose team it is isn't known
+    cleanup();
+    render(<WhatIf whatif={{ ...PLAYED, playoffTeams: null }} mine={3} />);
+    expect(finding()).toBe("Without the trade, 3 records would be different.");
+    expect(screen.getByText("You would be 0-2, not 1-1.")).toBeTruthy();
+    cleanup();
+    render(<WhatIf whatif={{ ...PLAYED, playoffTeams: 3 }} />);
+    expect(finding()).toBe(
+      "Without the trade, the same teams would make the playoffs, but 3 records would be different.",
+    );
+    cleanup();
+    render(<WhatIf whatif={{ ...PLAYED, cells: [] }} mine={3} />);
+    expect(screen.getByText("Your record would still be 1-1.")).toBeTruthy();
+    expect(finding()).toBe("Without the trade, every record would be the same.");
+  });
+
+  it("names the trades left out when only some are", () => {
+    const [trade] = WHATIF.trades;
+    const three = {
+      ...PLAYED,
+      cells: [],
+      trades: [trade!, { ...trade!, week: 4 }, { ...trade!, week: 6 }],
+    };
+    render(<WhatIf whatif={three} />);
+    expect(finding()).toContain("Without the trades,");
+    const boxes = screen.getAllByRole("checkbox");
+    fireEvent.click(boxes[0]!);
+    expect(finding()).toContain("Without 2 of the 3 trades,");
+    fireEvent.click(boxes[2]!);
+    expect(finding()).toContain("Without the week 4 trade,");
+    fireEvent.click(screen.getByRole("button", { name: "Turn all on" }).closest("button")!);
+    expect(finding()).toContain("Every trade counts");
+    fireEvent.click(screen.getByRole("button", { name: "Turn all off" }));
+    expect(finding()).toContain("Without the trades,");
+  });
+
+  it("says a team got picks or money, not nothing (#1579)", () => {
+    const sold: WhatIfOut["trades"][number]["sides"] = [
+      { team: 1, gets: ["Star Back"], gives: [] },
+      { team: 2, gets: [], gives: ["Star Back"] },
+    ];
+    const line = (extra: Partial<WhatIfOut["trades"][number]>): string => {
+      const trade = { week: 1, sides: sold, ...extra };
+      render(<WhatIf whatif={{ ...WHATIF, trades: [trade] }} names={{}} />);
+      // The second side: what came back to team 2.
+      const text = document.querySelectorAll(".otl-side")[1]?.textContent ?? "";
+      cleanup();
+      return text;
+    };
+    expect(line({ picks: 2 })).toBe("Draft picksto Team 2");
+    expect(line({ money: true })).toBe("Waiver moneyto Team 2");
+    // An answer saved before the fields existed.
+    expect(line({})).toBe("Nothingto Team 2");
   });
 });

@@ -1,0 +1,8 @@
+{
+  "name": "Record book",
+  "href": "/app/league/#records",
+  "answers": "The league's best weeks, games and seasons.",
+  "read": "Three of each record, with your own best under each.",
+  "source": "Weekly scores from your league's seasons.",
+  "limits": "A season that wasn't read can't hold a record."
+}

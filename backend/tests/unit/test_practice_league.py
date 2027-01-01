@@ -10,8 +10,10 @@ import pytest
 from pydantic import ValidationError
 
 from ontheclock.adapters.sleeper.client import SleeperClient
+from ontheclock.adapters.sleeper.projections import league_table
 from ontheclock.domain.enums import DraftStatus, DraftType, LeagueKind, Platform, RosterSlot
 from ontheclock.practice.league import (
+    MAX_HAND_PICKS,
     YOU,
     LeagueNotUsableError,
     PracticeSettings,
@@ -243,6 +245,23 @@ async def test_a_dynasty_league_cant_be_practiced(
         await read(sleeper_client)
 
 
+async def test_a_league_s_own_pick_clock_is_left_out(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    assert league_draft(fake_sleeper)["settings"]["pick_timer"] == 90
+    assert (await read(sleeper_client)).settings.pick_timer_seconds is None
+
+
+async def test_a_guillotine_league_keeps_its_kind_so_no_playoff_odds_are_shown(
+    fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
+) -> None:
+    fake_sleeper.load_scenario("league_snake_3rr")
+    assert (await read(sleeper_client)).league_kind is LeagueKind.REDRAFT
+    fake_sleeper.responses[f"/league/{LEAGUE}"]["settings"]["type"] = 3
+    assert (await read(sleeper_client)).league_kind is LeagueKind.GUILLOTINE
+
+
 async def test_a_league_whose_settings_cant_be_read_is_refused(
     fake_sleeper: FakeSleeperAPI, sleeper_client: SleeperClient
 ) -> None:
@@ -250,7 +269,7 @@ async def test_a_league_whose_settings_cant_be_read_is_refused(
     draft = copy.deepcopy(league_draft(fake_sleeper))
     draft["sport"] = "nba"
     fake_sleeper.responses[f"/league/{LEAGUE}/drafts"] = [draft]
-    with pytest.raises(LeagueNotUsableError, match="can't be read"):
+    with pytest.raises(LeagueNotUsableError, match="couldn't read this league"):
         await read(sleeper_client)
 
 
@@ -302,3 +321,74 @@ async def test_a_board_order_that_isnt_set_is_drawn_at_random(
         }
         orders.add(tuple(slots.values()))
     assert len(orders) > 1  # drawn, not the order the rosters come in
+
+
+def slots_of(**counts: int) -> dict[RosterSlot, int]:
+    return {RosterSlot(name): count for name, count in counts.items()}
+
+
+def test_the_leagues_own_slots_replace_the_usual_ones() -> None:
+    settings = PracticeSettings(
+        slots=slots_of(QB=1, RB=2, WR=3, TE=1, FLEX=0, DEF=1, BN=5),
+        flex=3,
+        bench=20,
+        kicker=True,
+    )
+    assert roster_for(settings).slots == {
+        RosterSlot.QB: 1,
+        RosterSlot.RB: 2,
+        RosterSlot.WR: 3,
+        RosterSlot.TE: 1,
+        RosterSlot.DEF: 1,
+        RosterSlot.BENCH: 5,
+    }
+    context = context_for(settings, draft_id="d", season="2027", slot=1)
+    assert context.roster.slots[RosterSlot.WR] == 3
+    assert context.settings.rounds == 13
+
+
+@pytest.mark.parametrize(
+    ("slots", "label"),
+    [
+        ({"QB": 1, "RB": 2, "BN": 3}, "half_ppr"),
+        ({"QB": 2, "RB": 2, "BN": 3}, "2qb"),
+        ({"QB": 1, "SUPER_FLEX": 1, "BN": 3}, "2qb"),
+    ],
+)
+def test_the_slots_pick_the_ranking_list(slots: dict[str, int], label: str) -> None:
+    settings = PracticeSettings(scoring="half", slots=slots_of(**slots))
+    context = context_for(settings, draft_id="d", season="2027", slot=1)
+    assert context.scoring.platform_label == label
+
+
+def test_six_point_passing_touchdowns_reach_the_scoring() -> None:
+    usual = context_for(PracticeSettings(), draft_id="d", season="2027", slot=1)
+    six = context_for(PracticeSettings(pass_td=6), draft_id="d", season="2027", slot=1)
+    assert usual.scoring.passing_td_points == 4.0
+    assert six.scoring.passing_td_points == 6.0
+    assert league_table(six.scoring)["pass_td"] == 6.0
+    with pytest.raises(ValidationError):
+        PracticeSettings(pass_td=5)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    "slots",
+    [
+        {},
+        {"BN": 5},
+        {"QB": 1, "DL": 1},
+        {"RB": 11},
+        {"QB": 10, "RB": 10, "WR": 1},
+        {"RB": 10, "WR": 10, "BN": 17},
+        {"RB": 1, "BN": 21},
+        {"RB": -1},
+    ],
+)
+def test_slots_past_the_limits_are_refused(slots: dict[str, int]) -> None:
+    with pytest.raises(ValidationError):
+        PracticeSettings.model_validate({"slots": slots})
+
+
+def test_the_most_slots_allowed() -> None:
+    settings = PracticeSettings(teams=16, slots=slots_of(RB=10, WR=10, BN=16))
+    assert roster_for(settings).size * settings.teams <= MAX_HAND_PICKS

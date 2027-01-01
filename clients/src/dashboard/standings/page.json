@@ -1,0 +1,25 @@
+{
+  "label": "NFL standings",
+  "report": "NFL standings",
+  "related": ["/app/schedule/", "/app/nfl-playoffs/", "/app/picks/"],
+  "menu": {
+    "section": null,
+    "order": 133
+  },
+  "footer": null,
+  "search": {
+    "order": 146,
+    "icon": "swords",
+    "words": "nfl standings divisions conference record playoffs"
+  },
+  "everything": {
+    "group": "NFL",
+    "line": "Who leads each division?"
+  },
+  "description": "NFL standings by division and conference, right after each game.",
+  "early": ["/api/v1/nfl/standings", "{league}/trade-league{user}"],
+  "more": {
+    "order": 100,
+    "when": ["season", "january"]
+  }
+}

@@ -22,8 +22,10 @@ from ontheclock.prediction.evaluate import (
     AHEAD_LABELS,
     BOOTSTRAP_SAMPLES,
     CALIBRATION_BINS,
+    EARLY_ROUNDS,
     FINE_BINS,
     OVERDUE_LABELS,
+    ROUND_LABELS,
     DraftTotals,
     EvalConfig,
     EvaluationStuckError,
@@ -849,3 +851,149 @@ def test_late_players_are_scored_apart_and_corrected_by_their_own_map() -> None:
             assert corrected == pytest.approx(1.0)
         else:
             assert corrected == pytest.approx(after.by_overdue[label][1])
+
+
+# ----------------------------------------------------------------------- by round
+
+
+def _drafts(rounds: int, count: int = 3) -> list[evaluate_module.Prepared]:
+    universe = make_universe(60)
+    players = [(universe.player_ids[i], POSITION_CYCLE[i % 6]) for i in range(4 * rounds)]
+    drafts = [
+        make_draft(players, teams=4, rounds=rounds, draft_hash=f"r{rounds}-{i}")
+        for i in range(count)
+    ]
+    return [(d, universe, spec_for(d)) for d in drafts]
+
+
+@pytest.mark.parametrize("rounds", [3, 10])
+def test_the_rounds_add_up_to_the_whole_draft(rounds: int) -> None:
+    models: dict[str, PickModel] = {"m": _with(HALF), "plain": _follower(1.5)}
+    scored = evaluate(models, _drafts(rounds), EvalConfig(sim_runs=40))
+    for score in scored.values():
+        assert list(score.by_round) == list(ROUND_LABELS[: min(rounds, 9)])
+        rows = score.by_round.values()
+        assert sum(r.picks for r in rows) == score.picks
+        assert sum(r.availability_points for r in rows) == score.availability_points
+        for name, total in (
+            ("log_loss", score.log_loss),
+            ("top1", score.top1),
+            ("top5", score.top5),
+        ):
+            added = sum((getattr(r, name) or 0.0) * r.picks for r in rows)
+            assert added / score.picks == pytest.approx(total)
+        windowed = [r for r in rows if r.availability_points]
+        added = sum((r.brier or 0.0) * r.availability_points for r in windowed)
+        assert added / score.availability_points == pytest.approx(score.brier)
+        # Every round but the last opens a window, at these sizes.
+        assert score.by_round[str(min(rounds, 8))].picks == 3 * 4
+        early = score.early
+        assert early is not None
+        first = list(rows)[:EARLY_ROUNDS]
+        assert early.picks == sum(r.picks for r in first)
+        assert early.picks == sum(t.early_picks for t in score.per_draft)
+        assert sum(t.early_nll for t in score.per_draft) / early.picks == pytest.approx(
+            early.log_loss
+        )
+        assert early.availability_points == sum(t.early_brier_n for t in score.per_draft)
+        shown = early.brier if early.corrected_brier is None else early.corrected_brier
+        assert sum(
+            t.early_brier_sum for t in score.per_draft
+        ) / early.availability_points == pytest.approx(shown)
+    corrected, plain = scored["m"], scored["plain"]
+    assert corrected.early is not None
+    assert plain.early is not None
+    assert corrected.early.said == pytest.approx(0.5)
+    assert corrected.early.corrected_brier == pytest.approx(0.25)
+    added = sum(
+        (r.corrected_brier or 0.0) * r.availability_points
+        for r in corrected.by_round.values()
+        if r.availability_points
+    )
+    assert added / corrected.availability_points == pytest.approx(corrected.corrected_brier)
+    assert all(r.corrected_brier is None for r in plain.by_round.values())
+    data = corrected.to_dict()
+    assert data["early"]["picks"] == corrected.early.picks
+    assert list(data["by_round"]) == list(corrected.by_round)
+    report = format_report(scored, [])
+    assert "rounds 1-4 m: log-loss" in report
+    assert "by round plain: 1: log-loss" in report
+    assert "nan" not in report
+
+
+def test_availability_only_scoring_reports_the_odds_by_round_and_no_nan() -> None:
+    config = EvalConfig(sim_runs=30, score_picks=False)
+    score = evaluate({"m": _follower(1.5)}, _drafts(3), config)["m"]
+    assert score.early is not None
+    assert score.early.picks == 0
+    assert score.early.log_loss is None
+    assert score.early.availability_points > 0
+    line = next(
+        x for x in format_report({"m": score}, []).splitlines() if x.startswith("rounds 1-4")
+    )
+    assert "brier" in line
+    assert "log-loss" not in line
+    assert "nan" not in line
+
+
+def _split(name: str, early: float, late: float) -> ModelScore:
+    base = np.random.default_rng(0).uniform(250, 350, size=40)
+    rows = [
+        DraftTotals(
+            x + early + late,
+            100,
+            10.0,
+            100,
+            early_nll=x / 2 + early,
+            early_picks=40,
+            early_brier_sum=4.0 + early / 100,
+            early_brier_n=40,
+        )
+        for x in base
+    ]
+    picks = 100 * len(rows)
+    return ModelScore(
+        name, picks, sum(r.nll for r in rows) / picks, 0.0, 0.0, picks, 0.1, (), {}, tuple(rows)
+    )
+
+
+def test_better_overall_but_worse_early_is_flagged() -> None:
+    scores = {"old": _split("old", 0.0, 0.0), "new": _split("new", 5.0, -25.0)}
+    result = compare(scores, "new", "old")
+    assert result["beats"]
+    assert result["worse_early"]
+    assert result["early_log_loss_delta"] == pytest.approx(0.125)
+    assert result["early_log_loss_delta_ci95"][0] > 0
+    assert result["early_brier_delta"] == pytest.approx(0.00125)
+    assert (
+        "WORSE IN ROUNDS 1-4: rounds 1-4, new minus old: log-loss +0.1250, 95% interval"
+        in format_report(scores, [result])
+    )
+    back = compare(scores, "old", "new")
+    assert not back["worse_early"]
+    assert "WORSE IN" not in format_report(scores, [back])
+
+
+def test_totals_without_early_rounds_still_compare() -> None:
+    """Rows made before there were early fields: nothing early to say."""
+    old = [(300.0, 100, 10.0, 100)] * 3
+    scores = {"old": _score("old", old), "new": _score("new", old)}
+    result = compare(scores, "new", "old")
+    assert math.isnan(result["early_log_loss_delta"])
+    assert not result["worse_early"]
+    assert "rounds 1-4" not in format_report(scores, [result])
+
+
+def test_unequal_early_counts_give_no_range() -> None:
+    row = DraftTotals(300.0, 100, 10.0, 100, early_nll=100.0, early_picks=40)
+    other = dataclasses.replace(row, early_picks=39)
+    score = _score("old", [(300.0, 100, 10.0, 100)])
+    scores = {
+        "old": dataclasses.replace(score, per_draft=(row, row)),
+        "new": dataclasses.replace(score, name="new", per_draft=(other, other)),
+    }
+    result = compare(scores, "new", "old")
+    assert not result["worse_early"]
+    assert "rounds 1-4, new minus old: log-loss +0.0641, no range" in format_report(
+        scores, [result]
+    )

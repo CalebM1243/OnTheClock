@@ -3,8 +3,10 @@
  * search filters, the sleepers and overvalued lists, the ADP movers. Plain functions,
  * no browser: the page only draws what these return.
  */
-import type { BoardPlayer, NoteOut } from "../core/api.gen";
+import type { BoardOut, BoardPlayer, NoteOut, RosterRequirements } from "../core/api.gen";
+import { drafted } from "../core/drafted";
 import { bareId } from "../core/player-id";
+import { roundPick } from "../core/round-pick";
 
 export const POSITIONS = ["QB", "RB", "WR", "TE", "K", "DEF"] as const;
 export type PositionFilter = "all" | (typeof POSITIONS)[number];
@@ -28,6 +30,35 @@ export function visible(
         p.name.toLowerCase().includes(needle) ||
         (p.team ?? "").toLowerCase() === needle),
   );
+}
+
+/** The server numbers a rookie list's tiers as in the list of every player: here from 1. */
+function fromOne(players: readonly BoardPlayer[], of: (p: BoardPlayer) => number) {
+  const used = [...new Set(players.map(of))].filter((n) => n > 0).sort((a, b) => a - b);
+  return (p: BoardPlayer): number => (of(p) > 0 ? used.indexOf(of(p)) + 1 : of(p));
+}
+
+/** The board of a rookie draft: only positions the league has a spot for, tiers from 1. */
+export function rookieBoard(board: BoardOut, slots: RosterRequirements["slots"]): BoardOut {
+  const players = board.players.filter((p) => drafted(slots, p.position));
+  const overall = fromOne(players, (p) => p.overallTier);
+  const own = new Map(
+    POSITIONS.map((position) => [
+      position as string,
+      fromOne(
+        players.filter((p) => p.position === position),
+        (p) => p.positionTier,
+      ),
+    ]),
+  );
+  return {
+    ...board,
+    players: players.map((p) => ({
+      ...p,
+      overallTier: overall(p),
+      positionTier: own.get(p.position ?? "")?.(p) ?? p.positionTier,
+    })),
+  };
 }
 
 /** The rows in tiers: overall tiers when every position shows, a position's own tiers
@@ -60,6 +91,8 @@ export function listedOut(player: BoardPlayer): boolean {
 
 export function injuryText(player: BoardPlayer): string {
   const status = player.injury ?? "injured";
+  if (player.call !== undefined)
+    return `${player.name} is listed ${status}: in the tiers by your own call.`;
   return isUnavailable(player)
     ? `${player.name} is listed ${status}: not in the tiers, whatever his projection says.`
     : `${player.name} was listed ${status} last season: still ranked, check his status.`;
@@ -70,18 +103,58 @@ export interface Gaps {
   readonly overvalued: BoardPlayer[];
 }
 
-/** Players the room takes much later (sleepers) or earlier (overvalued) than the model
- * would; the biggest gap first. */
-export function gaps(players: readonly BoardPlayer[], limit = 25): Gaps {
+/** A player the room takes late who is also worth having: with a value of 0 or less he is
+ * no bargain however late he goes. */
+/** The average picks are a newer season's than the points (the new list is out, the new
+ * projections aren't), so the two can't be compared. */
+export const listIsNewer = (board: BoardOut): boolean =>
+  board.standsInFor !== null &&
+  typeof board.adpSeason === "string" &&
+  board.adpSeason !== board.season;
+
+export const isBargain = (player: BoardPlayer): boolean =>
+  player.label === "sleeper" && player.value > 0;
+
+/** Taken before we would, and inside a draft of `picks` picks: one the room takes after the
+ * last pick costs nobody anything. */
+export const isOverpriced = (player: BoardPlayer, picks: number): boolean =>
+  player.label === "overvalued" && player.adp !== null && player.adp <= picks;
+
+/** Players the room takes much later than the model would (sleepers, the biggest gap first),
+ * and earlier (overvalued, the earliest usual pick first). `picks`: how many the draft has. */
+export function gaps(players: readonly BoardPlayer[], picks = Infinity, limit = 25): Gaps {
   const gap = (p: BoardPlayer): number => p.adpGap ?? 0;
   return {
     sleepers: players
-      .filter((p) => p.label === "sleeper")
+      .filter(isBargain)
       .sort((a, b) => gap(b) - gap(a))
       .slice(0, limit),
     overvalued: players
-      .filter((p) => p.label === "overvalued")
-      .sort((a, b) => gap(a) - gap(b))
+      .filter((p) => isOverpriced(p, picks))
+      .sort((a, b) => (a.adp ?? 0) - (b.adp ?? 0))
+      .slice(0, limit),
+  };
+}
+
+/** In an auction: players worth bidding more for than they are likely to cost, and players
+ * likely to cost more than they are worth bidding; the biggest difference first. */
+export function priceGaps(
+  players: readonly BoardPlayer[],
+  priceOf: (player: BoardPlayer) => { price: number; bidUpTo: number } | undefined,
+  limit = 25,
+): Gaps {
+  const spare = (p: BoardPlayer): number => {
+    const found = priceOf(p);
+    return found === undefined ? 0 : found.bidUpTo - found.price;
+  };
+  return {
+    sleepers: players
+      .filter((p) => spare(p) > 0)
+      .sort((a, b) => spare(b) - spare(a))
+      .slice(0, limit),
+    overvalued: players
+      .filter((p) => spare(p) < 0)
+      .sort((a, b) => spare(a) - spare(b))
       .slice(0, limit),
   };
 }
@@ -124,22 +197,15 @@ export function changeText(player: BoardPlayer, days: number | null): string {
   return `${change > 0 ? "Up" : "Down"} ${n} place${n === 1 ? "" : "s"}${span}`;
 }
 
-/** ADP as the draft rooms say it: round.pick for a league of `teams`, e.g. "3.05". */
-export function roundPick(adp: number | null, teams: number): string {
-  if (adp === null || adp < 1) return "–";
-  const pick = Math.round(adp);
-  const round = Math.floor((pick - 1) / teams) + 1;
-  const inRound = ((pick - 1) % teams) + 1;
-  return `${round}.${String(inRound).padStart(2, "0")}`;
-}
+export { roundPick };
 
 export const TAGS = ["target", "avoid", "sleeper", "watch"] as const;
 export type Tag = (typeof TAGS)[number];
 
 export const TAG_LABEL: Readonly<Record<Tag, string>> = {
-  target: "Target",
+  target: "On my list",
   avoid: "Avoid",
-  sleeper: "My sleeper",
+  sleeper: "My bargain",
   watch: "Watch",
 };
 
@@ -165,10 +231,19 @@ export function hurtTargets(
   return { targets: targets.length, out };
 }
 
-/** "1 of your 6 targets is out: A (IR).", or "" when none is. */
+/** "1 of the 6 players on your list is out: A (IR).", or "" when none is. */
 export function hurtTargetsText(hurt: HurtTargets): string {
   if (hurt.out.length === 0) return "";
   const n = hurt.out.length;
   const names = hurt.out.map((p) => `${p.name}${p.injury ? ` (${p.injury})` : ""}`).join(", ");
-  return `${n} of your ${hurt.targets} target${hurt.targets === 1 ? "" : "s"} ${n === 1 ? "is" : "are"} out: ${names}.`;
+  const listed = hurt.targets === 1 ? "player" : "players";
+  return `${n} of the ${hurt.targets} ${listed} on your list ${n === 1 ? "is" : "are"} out: ${names}.`;
+}
+
+/** His place by value among those who play his position. */
+export function positionRank(player: BoardPlayer, players: readonly BoardPlayer[]): number {
+  const ahead = players.filter(
+    (p) => p.position === player.position && p.valueRank < player.valueRank,
+  );
+  return ahead.length + 1;
 }

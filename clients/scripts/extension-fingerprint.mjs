@@ -60,6 +60,9 @@ function walk(dir) {
 export function extensionFingerprint(root) {
     const extra = [
         ...walk(join(root, "src", "extension")).filter((f) => /\.(?:json|html|png)$/.test(f)),
+        // Each page's facts, which the extension's report names are written from
+        // (src/site/page-files.ts reads them by pattern, so no import names them).
+        ...walk(join(root, "src", "dashboard")).filter((f) => f.endsWith("page.json")),
         join(root, "package-lock.json"),
     ];
     const paths = [...new Set([...extensionSources(root), ...extra])]

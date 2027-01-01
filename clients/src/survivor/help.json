@@ -1,0 +1,8 @@
+{
+  "name": "Survivor pool",
+  "href": "/app/survivor/",
+  "answers": "Which clubs to use in which week so you last longest in a survivor pool.",
+  "read": "Each number is a club's chance to win that week. Mark the clubs you have used and the plan uses each of the rest once.",
+  "source": "Betting lines where a week has them, past results otherwise.",
+  "limits": "Weeks further off are much less sure, and any favorite can lose."
+}

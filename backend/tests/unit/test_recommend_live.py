@@ -20,6 +20,7 @@ from ontheclock.domain.events import PickMade
 from ontheclock.domain.models import DraftContext, Keeper, RosterRequirements
 from ontheclock.engine import DraftEngine
 from ontheclock.prediction.live import AvailabilityReport, PlayerOdds
+from ontheclock.recommend.limits import has_a_use
 from ontheclock.recommend.live import (
     LIVE_ADVICE,
     LIVE_TEAM,
@@ -192,6 +193,8 @@ def test_two_picks_back_to_back_are_advised_as_one_turn() -> None:
     assert [by_id[f"sleeper:{pid}"].stays for pid in ("q1", "w1", "r2", "q2")] == [
         1.0, 0.2, 0.5, 1.0
     ]  # fmt: skip
+    # Those chances are about the pick after the pair, and the answer says so.
+    assert (result.following_pick_no, result.waiting_pick_no) == (3, 6)
     # The receivers would be gone, so the team can expect less of the position later
     # than the passers leave: the receiver adds more over that, and goes first.
     left = [190.0, 170.0, 140.0, 90.0]
@@ -204,10 +207,14 @@ def test_two_picks_back_to_back_are_advised_as_one_turn() -> None:
     apart = paired.model_copy(update={"picks_before_following": 1})
     result = advise_draft(engine, "m2", BASELINES, report=apart, team=PLAIN, settings=BY_SCORE)
     assert {option.stays for option in result.advice.options} <= {1.0, None}
+    assert result.waiting_pick_no == 3
     # And with no pick after the pair there is nothing to wait for.
     last = paired.model_copy(update={"after_pick_no": None, "picks_before_after": None})
     result = advise_draft(engine, "m2", BASELINES, report=last, team=PLAIN, settings=BY_SCORE)
     assert {option.stays for option in result.advice.options} <= {1.0, None}
+    assert result.waiting_pick_no == 3
+    # Without odds no pick is named.
+    assert advise_draft(engine, "m2", BASELINES).waiting_pick_no is None
 
 
 def test_before_the_turn_the_chances_of_being_there_are_the_reports() -> None:
@@ -400,8 +407,9 @@ def test_draft_advice_reads_in_camel_case_for_the_clients() -> None:
     sent = advise_draft(engine, "m1", BASELINES).model_dump(mode="json")
     assert set(sent) == {
         "draftId", "engineVersion", "managerId", "onTheClock", "pickNo", "followingPickNo",
+        "waitingPickNo",
         "oddsEngineVersion", "replacement", "waiver", "rosterWithoutProjection",
-        "findingsWithoutAPlayer", "advice", "auction",
+        "findingsWithoutAPlayer", "advice", "auction", "waiting",
     }  # fmt: skip
     assert sent["auction"] is None  # a snake draft
     assert sent["replacement"] == {"QB": 250.0, "RB": 150.0, "WR": 140.0}
@@ -697,3 +705,28 @@ def test_a_capped_level_stays_between_nothing_and_the_uncapped_one(chance: float
     for position, level in result.replacement.items():
         assert 0.0 <= level <= plain.replacement[position]
         assert result.waiver[position] <= level
+
+
+def test_a_kicker_is_an_option_only_where_a_league_starts_one() -> None:
+    kickers = [
+        Baseline(player_id=f"sleeper:k{n}", name=f"K{n}", position=Position.K, points=150.0 - n)
+        for n in range(3)
+    ]
+
+    def listed(lineup: list[RosterSlot], players: list[Baseline]) -> list[tuple[str, float]]:
+        engine = drafted(make_context(teams=2, rounds=5, lineup=lineup), "r1", "q1", "w1")
+        advice = advise_draft(engine, "m1", players, team=PLAIN, settings=BY_SCORE).advice
+        return [(option.player_id, option.team_value) for option in advice.options]
+
+    with_spot = [*LINEUP, RosterSlot.K]
+    assert "sleeper:k0" in dict(listed(with_spot, BASELINES + kickers))
+    # Without the spot, the others keep the order and numbers they have with no kickers at all.
+    no_spot = [*LINEUP, RosterSlot.BENCH]
+    assert listed(no_spot, BASELINES + kickers) == listed(no_spot, BASELINES)
+
+
+def test_whom_a_league_has_a_use_for() -> None:
+    slots = {RosterSlot.FLEX: 1, RosterSlot.DEF: 1, RosterSlot.K: 0, RosterSlot.BENCH: 5}
+    assert not has_a_use(Position.K, slots)
+    assert all(has_a_use(position, slots) for position in (QB, RB, Position.DEF, None))
+    assert has_a_use(Position.K, {RosterSlot.BENCH: 5})  # starting spots unknown

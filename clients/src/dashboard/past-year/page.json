@@ -1,0 +1,19 @@
+{
+  "label": "Draft a past year",
+  "report": "Draft a past year",
+  "related": ["/app/practice/", "/app/seasons/", "/app/rounds/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 178,
+    "icon": "trophy",
+    "words": "practice old season replay history 2015 2016 2017 2018 2019 2020 2021 2022 2023 2024 2025"
+  },
+  "preview": false,
+  "everything": {
+    "group": "For fun",
+    "line": "Could you have won an old season?",
+    "added": "2026-12-29"
+  },
+  "description": "Draft a season from 2015 to 2025 against computer teams, then see how your team did."
+}

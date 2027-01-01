@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from ontheclock.api import placed_by_hand
 from ontheclock.api.admin_captures import require_captures_access
 from ontheclock.api.security import limit_client
 from ontheclock.inseason.copied import CopyMarker
@@ -27,3 +28,6 @@ def copied(request: Request) -> dict[str, str]:
         return {"copiedAt": marker.mark()}
     except OSError:
         raise HTTPException(status_code=500, detail="The time could not be kept.") from None
+
+
+INCLUDE = placed_by_hand

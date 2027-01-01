@@ -1,0 +1,8 @@
+{
+  "name": "Lineup record",
+  "href": "/app/record/",
+  "answers": "How the lineup swaps we advised came out.",
+  "read": "Each line is one advised swap, with what both players scored and whether you made it. The pickups below are the waiver moves we advised.",
+  "source": "The advice kept before each week's games, and the final scores.",
+  "limits": "A week counts once its scores are final. A few swaps are too few to judge by."
+}

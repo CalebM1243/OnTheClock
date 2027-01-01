@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
 from ontheclock.adapters.errors import (
+    AdapterError,
     NotFoundError,
     PlatformUnavailableError,
     UnexpectedPayloadError,
@@ -24,20 +25,26 @@ from ontheclock.adapters.sleeper.team_names import owner_team_names
 from ontheclock.adapters.sleeper.weeks import read_week
 from ontheclock.domain.enums import Position, RosterSlot
 from ontheclock.inseason.seasons import finite_numbers
+from ontheclock.trades.deadline import closes_at
+from ontheclock.trades.keeping import keeping
 from ontheclock.trades.league import TradeLeague, TradeTeam
 from ontheclock.trades.tendency import FIRST_WEEK, sleeper_events, tendencies
-from ontheclock.waivers.elimination_sleeper import is_guillotine
+from ontheclock.waivers.elimination_sleeper import league_over
+from ontheclock.waivers.keeping import keeps_players
 from ontheclock.waivers.knowledge import Outlook
 from ontheclock.waivers.live import LivePlayer
 from ontheclock.waivers.matchup import GameLines
 from ontheclock.waivers.replay import NOT_ROSTER, ReplayError, lineup_seats
-from ontheclock.waivers.season_end import LAST_NFL_WEEK, sleeper_over, sleeper_season
+from ontheclock.waivers.season_end import LAST_NFL_WEEK, final_week, season_over_text
 from ontheclock.waivers.service import (
     MAX_WEEK,
+    SEASON_IS_OVER,
     LeagueNotReadyError,
     WaiverService,
+    season_weeks,
     settled,
     value,
+    week_to_advise,
 )
 
 MAX_TEAMS = 32
@@ -46,12 +53,28 @@ TENDENCY_SECONDS = 3.0
 labels (they only add text)."""
 
 
+@dataclass(frozen=True)
+class Finished:
+    """A league whose season is over, to look back at: its rosters as they ended."""
+
+    over: str
+    """The sentence every page says about it."""
+    final_week: int
+    league: Mapping[str, Any]
+    teams: tuple[TradeTeam, ...]
+
+
 class TradeService:
     """Reads a league for the analyzer, on top of the waiver service's projections."""
 
     def __init__(self, waivers: WaiverService, lines: GameLines | None = None) -> None:
         self._waivers = waivers
         self._lines = lines
+
+    @property
+    def waivers(self) -> WaiverService:
+        """The service whose projections the trades are worked out from."""
+        return self._waivers
 
     async def league(
         self, league_id: str, username: str | None, *, owner: bool = False
@@ -76,10 +99,8 @@ class TradeService:
         week = await self._waivers.week_for(
             state, league, rosters, "trades are analyzed in the regular season", lines=self._lines
         )
-        if isinstance(rosters, list) and not is_guillotine(league):
-            settings = finite_numbers(league.get("settings"))
-            if over := sleeper_over(settings, week, len(rosters)):
-                raise LeagueNotReadyError(over)
+        if over := league_over(league, rosters, week):
+            raise LeagueNotReadyError(over)
         user_id = value(who_r)
         players, read_at, outlook, unseated, source = await self._waivers.league_players(
             league, season, week, rosters, lines=self._lines, owner=owner
@@ -93,7 +114,55 @@ class TradeService:
         rows = await self._waivers.season_rows(season, owner=owner)
         adp = adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)
         tendency = await self._tendency(league_id, league, state, read)
-        return replace(read, adp=adp, weekly_source=source, tendency=tendency)
+        read = replace(read, adp=adp, weekly_source=source, tendency=tendency, season=int(season))
+        keeps = keeps_players(finite_numbers(league.get("settings")))
+        return keeping(read) if keeps else read
+
+    async def finished(self, league_id: str, username: str | None) -> Finished | None:
+        """``league_id`` once its season is over (issue #2497), else ``None``: also when
+        that can't be told now. A renewed league has a new id, so this stays last
+        season's. A league that never drafted has nothing to look back at."""
+        client = self._waivers.client
+
+        async def who() -> str | None:
+            return None if username is None else (await client.get_user(username)).user_id
+
+        try:
+            league_r, rosters_r, users_r, state_r, who_r = await settled(
+                client.get_raw(f"/league/{league_id}"),
+                client.get_raw(f"/league/{league_id}/rosters"),
+                client.get_raw(f"/league/{league_id}/users"),
+                client.get_raw_nfl_state(),
+                who(),
+            )
+            league, rosters = obj(value(league_r)), value(rosters_r)
+            users, state = value(users_r), obj(value(state_r))
+            user_id = value(who_r)
+            if not isinstance(rosters, list) or not 2 <= len(rosters) <= MAX_TEAMS:
+                return None
+            names = owner_team_names(users)
+            teams = tuple(_team(r, names, user_id) for r in rosters if isinstance(r, dict))
+        except (AdapterError, ValueError):
+            return None
+        if league.get("status") in ("pre_draft", "drafting") or not any(t.players for t in teams):
+            return None
+        settings = finite_numbers(league.get("settings"))
+        regular, _, playoffs = season_weeks(settings, len(teams))
+        final = final_week(regular, playoffs)
+        season, week = str(league.get("season") or ""), state.get("week")
+        over = None
+        if (
+            league.get("status") == "complete"
+            or week_to_advise(state, season, week, "", league=league)[1] == SEASON_IS_OVER
+        ):
+            over = season_over_text(final)
+        elif (
+            state.get("season_type") == "regular"
+            and str(state.get("season")) == season
+            and isinstance(week, int)
+        ):
+            over = league_over(league, rosters, week)
+        return None if over is None else Finished(over, final, league, teams)
 
     async def _tendency(
         self,
@@ -157,6 +226,21 @@ class TradeService:
         return outlook, adp_of(rows, ppr=scoring.get("rec", 0.0), superflex=superflex)
 
 
+TRADES_OFF = 0
+"""A league's ``deadline_week`` while its commissioner has trades switched off: every week is
+past it, so it gets no trade ideas and no message about a deadline."""
+
+
+def deadline_week(settings: Mapping[str, float]) -> int | None:
+    """The week whose last game closes trades (``settings.trade_deadline``); ``None``
+    for 0, 99 or nothing, a league without a deadline; :data:`TRADES_OFF` while trades are
+    switched off."""
+    if settings.get("disable_trades") == 1:
+        return TRADES_OFF
+    week = int(settings.get("trade_deadline", 0))
+    return week if 1 <= week <= LAST_NFL_WEEK else None
+
+
 def adp_of(rows: Sequence[SleeperStatRow], *, ppr: float, superflex: bool) -> dict[str, float]:
     """Each player's average draft position in the season projections, for the kind of
     draft closest to the league's."""
@@ -193,10 +277,8 @@ def sleeper_league(
     settings = finite_numbers(league.get("settings"))
     names = owner_team_names(users)
     teams = tuple(_team(r, names, user_id) for r in rosters if isinstance(r, dict))
-    regular, playoff_teams, playoffs = sleeper_season(settings, len(teams))
+    regular, playoff_teams, playoffs = season_weeks(settings, len(teams))
     rostered = frozenset(p for t in teams for p in t.players)
-    # A week number; 0 or 99 (or nothing) is a league without a deadline.
-    deadline = int(settings.get("trade_deadline", 0))
     return TradeLeague(
         redraft=settings.get("type", 0) == 0 and not settings.get("best_ball"),
         week=week,
@@ -209,7 +291,8 @@ def sleeper_league(
         teams=teams,
         free=frozenset(players) - rostered,
         projections_at=projections_at,
-        deadline_week=deadline if 1 <= deadline <= LAST_NFL_WEEK else None,
+        deadline_at=closes_at(settings),
+        deadline_week=deadline_week(settings),
         outlook=outlook,
         unseated=unseated or {},
     )

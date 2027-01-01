@@ -13,6 +13,7 @@ import { join, resolve } from "node:path";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { pageInputs } from "../scripts/pages.mjs";
 import { extensionFingerprint, extensionSources } from "../scripts/extension-fingerprint.mjs";
 import { installList, installSteps } from "../scripts/install-steps.mjs";
 import { publishExtension } from "../scripts/publish-extension.mjs";
@@ -25,6 +26,7 @@ import {
   type FreshnessDeps,
 } from "../src/extension/freshness";
 import { GetExtensionApp } from "../src/getext/GetExtensionApp";
+import { ESPN_STEPS } from "../src/getext/espn-words";
 import { isPhone, readInfo, shareLink, sizeText } from "../src/getext/load";
 
 afterEach(cleanup);
@@ -37,20 +39,28 @@ const INFO = { version: VERSION, size: 140_421, sha256: "a".repeat(64) };
 const fetchInfo = () => Promise.resolve({ ok: true, json: () => Promise.resolve(INFO) });
 
 describe("the extension page", () => {
+  it("does not tell someone who signed up themself that they were invited", () => {
+    const settings = readFileSync("src/extension/options.html", "utf8").replace(/\s+/g, " ");
+    for (const text of [installList("the folder").join(" "), settings])
+      expect(text).not.toContain("you were invited with");
+  });
+
   it("offers the zip, its version and size, and the install steps from the zip's own list", async () => {
     render(<GetExtensionApp origin="https://x.test" phone={false} fetch={fetchInfo} />);
     const link = screen.getByRole("link", { name: "Download the extension" });
     expect(link.getAttribute("href")).toBe("./ontheclock-extension.zip");
+    expect(link.getAttribute("download")).toBe("handcuff-extension.zip");
     expect(link.hasAttribute("download")).toBe(true);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Get the Chrome extension");
     await screen.findByText(new RegExp(`Version ${VERSION.replace(/\./g, "\\.")}, 140 KB`));
     const steps = [...document.querySelectorAll(".ote-steps li")].map((li) => li.textContent);
-    expect(steps).toEqual(installList(`OnTheClock-${VERSION}`));
+    expect(steps).toEqual(installList(`Handcuff-${VERSION}`));
     // The text file in the zip carries the same steps (wrapped).
-    const flat = installSteps(VERSION, `OnTheClock-${VERSION}`).replace(/\r\n\s*/g, " ");
+    const flat = installSteps(VERSION, `Handcuff-${VERSION}`).replace(/\r\n\s*/g, " ");
     for (const step of steps) expect(flat).toContain(step);
     expect(screen.getByText("Check it worked")).toBeTruthy();
     expect(screen.getByText("Updating it")).toBeTruthy();
-    expect(screen.queryByText(/The extension goes on a computer/)).toBeNull();
+    expect(screen.queryByText("ESPN needs a computer, once.")).toBeNull();
   });
 
   it("still offers the download when the info file can't be read", async () => {
@@ -78,10 +88,39 @@ describe("the extension page", () => {
         }}
       />,
     );
-    screen.getByText(/The extension goes on a computer/);
-    fireEvent.click(screen.getByRole("button", { name: "Share the link" }));
+    screen.getByText("ESPN needs a computer, once.");
+    expect(screen.getByRole("link", { name: "See a sample league" }).getAttribute("href")).toBe(
+      "../sample/",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Send the link to my computer" }));
     await screen.findByText("Link shared.");
     expect(shared[0]?.url).toBe("https://x.test/app/extension/");
+  });
+
+  it("keeps the download and the steps closed on a phone, and open on a computer", async () => {
+    const page = (phone: boolean) =>
+      render(<GetExtensionApp origin="https://x.test" phone={phone} fetch={fetchInfo} />);
+    const { container } = page(true);
+    await screen.findByText(/SHA-256/);
+    const [steps, closed, ...more] = container.querySelectorAll("details");
+    expect([steps?.open, closed?.open, more.length]).toEqual([false, false, 0]);
+    // The steps that the League page lists after signing in.
+    expect([...(steps?.querySelectorAll("li strong") ?? [])].map((one) => one.textContent)).toEqual(
+      Object.values(ESPN_STEPS).map((step) => step.title),
+    );
+    // Nothing about a zip file or developer mode outside the two.
+    const open = container.cloneNode(true) as HTMLElement;
+    open.querySelectorAll("details").forEach((one) => one.remove());
+    expect(open.textContent).not.toMatch(/zip|developer|chrome:/i);
+    expect(closed?.querySelector("summary")?.textContent).toBe("Install it on this device anyway");
+    expect(closed?.querySelector("a[download]")).not.toBeNull();
+    expect(closed?.querySelector(".ote-steps")).not.toBeNull();
+    expect(container.querySelectorAll("a[download]")).toHaveLength(1);
+    cleanup();
+    const computer = page(false);
+    expect(computer.container.querySelector("details")).toBeNull();
+    const link = computer.container.querySelector("a[download]");
+    expect(link?.getAttribute("data-kind")).toBe("primary");
   });
 
   it("falls back to copying the link, then to showing it", async () => {
@@ -125,14 +164,16 @@ describe("every 'no ESPN league' text links to the page", () => {
   const FILES = [
     "src/league/LeagueChooser.tsx",
     "src/league/Moves.tsx", // Lineup, Trades, Power rankings, Rivalries and the rest
-    "src/league/Waivers.tsx",
+    "src/league/NoEspnLeague.tsx", // Waivers, Sunday on the TV, Defenses and kickers
+    "src/league/Note.tsx", // Best of the week, Schedule
     "src/dashboard/espn-drafts.tsx", // the Draft page's ESPN line
     "src/practice/Setup.tsx",
     "src/scouting/ScoutingApp.tsx",
     "src/account/AccountApp.tsx",
   ];
   it.each(FILES)("%s has the link", (file) => {
-    expect(readFileSync(join(root, file), "utf8")).toContain("<GetExtension />");
+    // The Draft page's sentence says what the extension is for itself: only the link.
+    expect(readFileSync(join(root, file), "utf8")).toMatch(/<GetExtension (linkOnly )?\/>/);
   });
 
   it("is one component with the address of the page", () => {
@@ -148,9 +189,7 @@ describe("every 'no ESPN league' text links to the page", () => {
     expect(readFileSync(join(root, "src/dashboard/guide/index.html"), "utf8")).toContain(
       'href="/app/extension/"',
     );
-    expect(readFileSync(join(root, "vite.dashboard.config.ts"), "utf8")).toContain(
-      'resolve(root, "extension/index.html")',
-    );
+    expect(Object.keys(pageInputs())).toContain("extension");
   });
 });
 
@@ -232,7 +271,7 @@ describe("the zip the image serves", () => {
       // The hand-install build: it has its key (Google sign-in) and the fingerprint, and it
       // is not the web store zip.
       const text = made.toString("latin1");
-      expect(text).toContain(`OnTheClock-${VERSION}/manifest.json`);
+      expect(text).toContain(`Handcuff-${VERSION}/manifest.json`);
       // The folder the zip was made from: the pinned key, and the extension's fingerprint.
       const packaged = join(dist, "package", "extension");
       expect(JSON.parse(readFileSync(join(packaged, "manifest.json"), "utf8")).key).toMatch(
@@ -304,7 +343,7 @@ describe("a hand-installed copy that is out of date", () => {
     const lines = await t.f.check();
     expect(lines).toEqual([{ kind: "out-of-date", text: HAND_OUT_OF_DATE, link: "extension" }]);
     expect(HAND_OUT_OF_DATE).toBe(
-      "A newer OnTheClock is ready. Download it, replace the folder's contents, then press the round arrow on chrome://extensions.",
+      "A newer Handcuff is ready. Download it, replace the folder's contents, then press the round arrow on chrome://extensions.",
     );
     expect(t.badges.at(-1)).toBe("!");
   });

@@ -1,26 +1,37 @@
 import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 
+const NO_HTML = {
+  selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
+  message: "Render text, never HTML from a string.",
+};
+
+// The build doesn't translate methods, and iPhones before iOS 16 lack these: a page that
+// calls one stays blank there (#1223). tsconfig's "lib" refuses them too, and `with` on
+// arrays, which only types can tell from other `with`s. Tests run in Node and may use them.
+const NO_NEW_ARRAY_METHODS = {
+  selector:
+    "MemberExpression > Identifier.property[name=/^(toSorted|toReversed|toSpliced|findLast|findLastIndex)$/]",
+  message:
+    "Older iPhones lack this array method. Copy first ([...list].sort()), or filter and take .at(-1).",
+};
+
 export default tseslint.config(
-  { ignores: ["dist/", "coverage/", "node_modules/", "src/core/api.gen.ts"] },
+  {
+    ignores: [
+      "dist/",
+      "coverage/",
+      "node_modules/",
+      "src/core/api.gen.ts",
+      "src/site/theme-init.js",
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {
     languageOptions: {
       parserOptions: {
-        projectService: {
-          allowDefaultProject: [
-            "eslint.config.js",
-            "scripts/*.mjs",
-            "tests/e2e/*.mjs",
-            "tests/espn-live/*.mjs",
-            "tests/sleeper-live/*.mjs",
-            "src/dashboard/public/sw.js",
-            "src/dashboard/public/boot-guard.js",
-          ],
-          // The default is 8; the scripts and e2e files above are a few more than that.
-          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 60,
-        },
+        projectService: true,
         tsconfigRootDir: import.meta.dirname,
       },
     },
@@ -50,15 +61,13 @@ export default tseslint.config(
         { property: "outerHTML", message: "Render text, never HTML from a string." },
         { property: "insertAdjacentHTML", message: "Render text, never HTML from a string." },
       ],
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']",
-          message: "Render text, never HTML from a string.",
-        },
-      ],
+      "no-restricted-syntax": ["error", NO_HTML],
       eqeqeq: "error",
     },
+  },
+  {
+    files: ["src/**"],
+    rules: { "no-restricted-syntax": ["error", NO_HTML, NO_NEW_ARRAY_METHODS] },
   },
   {
     files: ["tests/**"],
@@ -80,14 +89,20 @@ export default tseslint.config(
     files: [
       "scripts/**/*.mjs",
       "tests/e2e/*.mjs",
+      "tests/e2e/league-screens/*.mjs",
       "tests/espn-live/*.mjs",
       "tests/sleeper-live/*.mjs",
       "eslint.config.js",
+      "src/site/page-row-lists.mjs",
+      "src/site/league-row-lists.mjs",
       "src/dashboard/public/sw.js",
       "src/dashboard/public/boot-guard.js",
+      "src/dashboard/public/offline.js",
+      "src/dashboard/public/app-mode.js",
     ],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: {
+      parserOptions: { program: null, project: false, projectService: false },
       globals: {
         console: "readonly",
         URL: "readonly",
@@ -98,6 +113,10 @@ export default tseslint.config(
         document: "readonly",
         history: "readonly",
         self: "readonly",
+        Event: "readonly",
+        HTMLDetailsElement: "readonly",
+        MessageEvent: "readonly",
+        WebSocket: "readonly",
       },
     },
   },

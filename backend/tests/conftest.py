@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from collections.abc import Generator, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -15,18 +16,71 @@ import pytest
 import respx
 
 from ontheclock import privacy
+from ontheclock.adapters.sleeper import whole
 from ontheclock.adapters.sleeper.client import DEFAULT_BASE_URL, SleeperClient
+from ontheclock.api import injury_luck
+from ontheclock.luck.health import Files, HealthStore
+from ontheclock.luck.injuries import Health
 from ontheclock.prediction import forget
+from ontheclock.waivers import espn_whole
 from ontheclock.waivers.matchup import GameLines, LinesError
+from tests import offline
+from tests.hand_clock import hand_clock  # noqa: F401  (a fixture)
 from tests.heavy_first import HEAVY_FILES, shard_of
+from tests.loggers import restored_loggers
+from tests.temp_folders import ON_DISK, use_memory
+
+# From import, not a fixture: a server's background read can start after its test ended.
+offline.no_outside_connections()
 
 FIXTURES = Path(__file__).parent / "fixtures"
 SLEEPER_FIXTURES = FIXTURES / "sleeper"
 FIXED_NOW = datetime(2027, 8, 28, 19, 0, tzinfo=UTC)
 
 
+@pytest.fixture(autouse=True)
+def few_players_are_enough(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Made-up weeks have a handful of players where real ones have hundreds, and made-up
+    ESPN leagues a player or two a team (tests/unit/test_whole_answers.py and
+    test_espn_whole.py set the real limits again)."""
+    monkeypatch.setattr(whole, "MIN_PROJECTED", 0)
+    monkeypatch.setattr(whole, "MIN_INJURED", 0)
+    monkeypatch.setattr(espn_whole, "MIN_TEAMS", 99)
+
+
+use_memory()
+
+
+@pytest.fixture(autouse=True)
+def loggers_as_they_were() -> Iterator[None]:
+    """A logger left changed makes a later test in the same worker fail (tests/loggers.py)."""
+    with restored_loggers():
+        yield
+
+
+@pytest.fixture
+def tmp_path(request: pytest.FixtureRequest, tmp_path: Path) -> Iterator[Path]:
+    """pytest's own, except for the files about the disk (tests/temp_folders.py)."""
+    if request.path.name not in ON_DISK:
+        yield tmp_path
+        return
+    with tempfile.TemporaryDirectory() as folder:  # the system's, on the disk
+        yield Path(folder)
+
+
 def load_sleeper(scenario: str, name: str) -> Any:
     return json.loads((SLEEPER_FIXTURES / scenario / f"{name}.json").read_text())
+
+
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool | None:
+    """Don't even import the test files of other shards: every worker imports what it
+    collects, and importing all of them took longer than a quarter of the tests."""
+    shard = os.environ.get("OTC_TEST_SHARD")
+    root = Path(__file__).parent
+    if not shard or not collection_path.match("test_*.py") or root not in collection_path.parents:
+        return None
+    number, count = parse_shard(shard)
+    return True if shard_of(collection_path.relative_to(root).as_posix(), count) != number else None
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -39,16 +93,21 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     items.sort(key=lambda item: rank.get(item.path, len(rank)))
 
 
-def keep_shard(config: pytest.Config, items: list[pytest.Item], root: Path, shard: str) -> None:
+def parse_shard(shard: str) -> tuple[int, int]:
     """``shard`` is "1/2": the first of two. Anything else stops the run."""
     number, _, count = shard.partition("/")
     if not (number.isdigit() and count.isdigit() and 1 <= int(number) <= int(count)):
         raise pytest.UsageError(f"OTC_TEST_SHARD must be like 1/2, not {shard!r}")
+    return int(number), int(count)
+
+
+def keep_shard(config: pytest.Config, items: list[pytest.Item], root: Path, shard: str) -> None:
+    number, count = parse_shard(shard)
     kept: list[pytest.Item] = []
     left: list[pytest.Item] = []
     for item in items:
         name = item.path.relative_to(root).as_posix()
-        (kept if shard_of(name, int(count)) == int(number) else left).append(item)
+        (kept if shard_of(name, count) == number else left).append(item)
     config.hook.pytest_deselected(items=left)
     items[:] = kept
 
@@ -297,6 +356,14 @@ def no_warm_up(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def no_shared_sleeper_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Tests change what the fake Sleeper says between two requests and expect the next
+    page to see it; the server keeps answers for up to 20 s. The sharing has its own
+    tests (``test_sleeper_shared.py``, ``test_api_waivers.py``), which switch it on."""
+    monkeypatch.setenv("ONTHECLOCK_SLEEPER_SHARE_READS", "false")
+
+
+@pytest.fixture(autouse=True)
 def no_live_weekly_stats(monkeypatch: pytest.MonkeyPatch) -> None:
     """ESPN leagues would read the real Sleeper's weekly stats for their kickers and
     defenses. Tests of those values switch them on and give the app their own."""
@@ -318,7 +385,8 @@ def private_files_stay_in_the_test(
 ) -> None:
     """The exclusion list and its salt default to files in the home folder. Tests must
     neither read the developer's own nor leave any behind."""
-    folder = tmp_path_factory.mktemp("ontheclock-home")
+    # Not ``mktemp``, which reads the whole folder to number each new one.
+    folder = Path(tempfile.mkdtemp(prefix="ontheclock-home-", dir=tmp_path_factory.getbasetemp()))
     monkeypatch.setattr(privacy, "DEFAULT_EXCLUSIONS_FILE", folder / "profile_exclusions")
     monkeypatch.setattr(privacy, "DEFAULT_SALT_FILE", folder / "profile_salt")
     monkeypatch.delenv(privacy.SALT_ENV, raising=False)
@@ -358,6 +426,17 @@ def turn_log(request: pytest.FixtureRequest) -> Iterator[list[Any]]:
         crash = getattr(report.longrepr, "reprcrash", None)
         outcome += f" ({crash.message})" if crash is not None else ""
     write_latency_table(Path(path), request.node.name, turns, outcome)
+
+
+@pytest.fixture(autouse=True)
+def no_injury_files(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Injury luck (#2311) downloads nflverse files: tests get a season with nobody hurt."""
+    healthy = Health({}, frozenset(), frozenset(range(1, 19)))
+    monkeypatch.setattr(
+        injury_luck,
+        "HealthStore",
+        lambda: HealthStore(lambda _season: Files(healthy, healthy)),
+    )
 
 
 @pytest.fixture(autouse=True)

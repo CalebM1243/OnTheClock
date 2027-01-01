@@ -8,6 +8,7 @@ from enum import StrEnum
 class Platform(StrEnum):
     SLEEPER = "sleeper"
     ESPN = "espn"
+    YAHOO = "yahoo"
 
 
 class DraftType(StrEnum):

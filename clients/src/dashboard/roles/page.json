@@ -1,0 +1,23 @@
+{
+  "label": "Playing time",
+  "report": "Playing time",
+  "related": ["/app/trending/", "/app/handcuffs/", "/app/with-without/"],
+  "menu": null,
+  "footer": null,
+  "search": {
+    "order": 134,
+    "icon": "trending-up",
+    "words": "snaps targets carries usage share trends role"
+  },
+  "preview": false,
+  "everything": {
+    "group": "Players",
+    "line": "Who is playing more, or less?"
+  },
+  "description": "Which running backs, receivers and tight ends are playing more or less: snaps, targets and carries over the last two games.",
+  "early": ["/api/v1/nfl/roles", "{league}/trade-league"],
+  "more": {
+    "order": 60,
+    "when": ["season"]
+  }
+}

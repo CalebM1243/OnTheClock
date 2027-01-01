@@ -4,9 +4,10 @@ out when turned off, capped at ten, and read fairly (docs/ALERTS.md)."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import time
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from dataclasses import replace
 from datetime import timedelta
 from pathlib import Path
@@ -341,9 +342,11 @@ def test_sleeper_failing_is_not_an_error(store: PushStore) -> None:
 
 def test_espn_lists_only_this_seasons_leagues(store: PushStore) -> None:
     kept = [
-        SimpleNamespace(league_id="1", season=2026, upload=b"x"),
-        SimpleNamespace(league_id="2", season=2027, upload=b"x"),
-        SimpleNamespace(league_id="3", season=2027, upload=b""),
+        SimpleNamespace(league_id="1", season=2026, upload=b"x", shape=None),
+        SimpleNamespace(league_id="2", season=2027, upload=b"x", shape=None),
+        SimpleNamespace(
+            league_id="3", season=2027, upload=b"", shape=SimpleNamespace(name="Home\nLeague")
+        ),
     ]
 
     async def espn(account: int) -> list[Any]:
@@ -352,6 +355,7 @@ def test_espn_lists_only_this_seasons_leagues(store: PushStore) -> None:
     finder = AppFinder(SimpleNamespace(client=None), espn)  # type: ignore[arg-type]
     found = asyncio.run(finder.espn(1)) or []
     assert [(x.league_id, x.ready) for x in found] == [("2", True), ("3", False)]
+    assert [x.title for x in found] == ["", "Home League"]
 
 
 def test_refresh_takes_the_username_from_a_league_ticked_by_hand(store: PushStore) -> None:
@@ -365,6 +369,7 @@ def test_refresh_takes_the_username_from_a_league_ticked_by_hand(store: PushStor
     assert store.setting(1).username == "handname"
 
 
+@pytest.mark.usefixtures("hand_clock")
 def test_five_accounts_with_ten_slow_leagues_each_get_their_first_read(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -389,6 +394,7 @@ def test_five_accounts_with_ten_slow_leagues_each_get_their_first_read(
     assert all(v[0].endswith("00") for v in per_account.values())
 
 
+@pytest.mark.usefixtures("hand_clock")
 def test_a_big_account_cannot_starve_a_small_one(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -406,11 +412,12 @@ def test_a_big_account_cannot_starve_a_small_one(
         store.watch(1, League("sleeper", f"1{n:02d}", "jo"))
     store.add(2, device("p2"))
     store.watch(2, League("sleeper", "200", "jo"))
-    monkeypatch.setattr(alert_loop, "READ_RUN_SECONDS", 0.12)
+    monkeypatch.setattr(alert_loop, "READ_RUN_SECONDS", 0.08)  # two turns of four reads
     asyncio.run(world.loop.tick())
     assert (2, "200") in seen
 
 
+@pytest.mark.usefixtures("hand_clock")
 def test_what_was_read_before_the_time_ran_out_is_still_sent(
     store: PushStore, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -488,7 +495,17 @@ def test_a_league_turned_off_on_the_tab_stays_off_and_back_on(
     client.post(f"{ALERTS}/all", json={"on": True, "username": "jo_s"}, headers=jake)
     league = {"platform": "sleeper", "leagueId": "11", "username": "jo_s", "on": False}
     assert client.post(f"{ALERTS}/leagues", json=league, headers=jake).json()["leagues"] == [
-        {"platform": "sleeper", "leagueId": "12", "waivers": False, "found": True}
+        {
+            "platform": "sleeper",
+            "leagueId": "12",
+            "waivers": False,
+            "found": True,
+            "recap": False,
+            "status": True,  # a new account
+            "kickoff": True,
+            "muted": False,
+            "name": "League 12",
+        }
     ]
     # Opening the card later (and the daily look) don't bring it back.
     store = client.app.state.alerts.store  # type: ignore[attr-defined]
@@ -761,7 +778,7 @@ def test_the_signing_key_reset_clears_the_settings_too(store: PushStore) -> None
     store.signing_key()
     with store._writing() as db:
         db.execute("UPDATE server SET data = ? WHERE name = 'vapid'", (b"not sealed at all",))
-    store.signing_key()  # can't be opened: a new key, and what was kept under it is dropped
+    store.drop_unreadable()  # a new key, and what was kept under the old one is dropped
     assert store._db.execute("SELECT COUNT(*) FROM account_alerts").fetchone()[0] == 0
 
 
@@ -899,8 +916,12 @@ def test_the_real_server_wires_the_finder_and_restores_before_reading_espn(
         asked: list[tuple[Any, ...]] = []
 
         class Restorer:
-            async def restore(self, app: Any, account: int, league: Any, kinds: Any) -> None:
+            @contextlib.asynccontextmanager
+            async def reading(
+                self, app: Any, account: int, league: Any, kinds: Any, **_: Any
+            ) -> AsyncIterator[None]:
                 asked.append((account, league))
+                yield
 
         app.state.league_restorer = Restorer()  # type: ignore[attr-defined]
         assert asyncio.run(app.state.alerts.finder.espn(7)) == []  # type: ignore[attr-defined]
@@ -1000,3 +1021,21 @@ def test_the_leagues_left_out_stop_at_two_hundred(
     turn(noted, True)
     assert len(store.setting(1).excluded) == MAX_EXCLUDED - 1
     assert store.tag_of("sleeper", str(noted)) not in store.setting(1).excluded
+
+
+def test_reminders_turned_off_stay_off_when_only_the_waivers_box_changes(
+    api: tuple[TestClient, Finder],
+    keys: dict[str, Any],  # noqa: F811
+) -> None:
+    client, _ = api
+    jake = keys["jake"]
+    client.post(f"{ALERTS}/devices", json=_device(), headers=jake)
+    body = {"on": True, "waivers": False, "username": "jo_s"}
+    assert client.post(f"{ALERTS}/all", json=body, headers=jake).json()["draftReminders"]
+    client.post(f"{ALERTS}/drafts", json={"on": False}, headers=jake)
+    waivers = client.post(f"{ALERTS}/all", json={**body, "waivers": True}, headers=jake).json()
+    assert waivers["allWaivers"] is True
+    assert waivers["draftReminders"] is False
+    # Switching all leagues off and on again is a change of the switch itself.
+    client.post(f"{ALERTS}/all", json={**body, "on": False}, headers=jake)
+    assert client.post(f"{ALERTS}/all", json=body, headers=jake).json()["draftReminders"]

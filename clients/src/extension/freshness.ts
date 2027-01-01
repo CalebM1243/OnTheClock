@@ -55,7 +55,7 @@ export interface Attention {
 
 /** What a hand-install copy says when the server has a newer one. */
 export const HAND_OUT_OF_DATE =
-  "A newer OnTheClock is ready. Download it, replace the folder's contents, then press the " +
+  "A newer Handcuff is ready. Download it, replace the folder's contents, then press the " +
   "round arrow on chrome://extensions.";
 
 const FINGERPRINT = /^[0-9a-f]{64}$/;
@@ -182,7 +182,7 @@ export class Freshness {
           : {
               kind: "out-of-date",
               text:
-                `This copy is older than the server's (since ${weekday(diff.since)}). Your PC should ` +
+                `This copy is older than the newest one (since ${weekday(diff.since)}). Your PC should ` +
                 "have updated it: run the home setup command, then press Reload on chrome://extensions.",
             },
       );

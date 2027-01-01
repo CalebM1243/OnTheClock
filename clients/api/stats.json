@@ -1,0 +1,866 @@
+{
+ "paths": {
+  "/api/v1/stats": {
+   "get": {
+    "description": "The scoreboard's headline numbers, each with what it means and its source.",
+    "operationId": "stats_api_v1_stats_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Scoreboard"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Stats",
+    "tags": [
+     "stats"
+    ]
+   }
+  },
+  "/api/v1/strategies": {
+   "get": {
+    "description": "Draft strategies tested on real drafts, best first, each with its verdict.",
+    "operationId": "strategies_api_v1_strategies_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Strategies"
+        }
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Strategies",
+    "tags": [
+     "stats"
+    ]
+   }
+  }
+ },
+ "schemas": {
+  "Auction": {
+   "additionalProperties": false,
+   "properties": {
+    "meaning": {
+     "title": "Meaning",
+     "type": "string"
+    },
+    "notes": {
+     "default": [],
+     "items": {
+      "type": "string"
+     },
+     "title": "Notes",
+     "type": "array"
+    },
+    "rows": {
+     "items": {
+      "$ref": "#/components/schemas/AuctionRow"
+     },
+     "minItems": 1,
+     "title": "Rows",
+     "type": "array"
+    },
+    "source": {
+     "title": "Source",
+     "type": "string"
+    }
+   },
+   "required": [
+    "meaning",
+    "source",
+    "rows"
+   ],
+   "title": "Auction",
+   "type": "object"
+  },
+  "AuctionRow": {
+   "additionalProperties": false,
+   "properties": {
+    "auctions": {
+     "minimum": 1.0,
+     "title": "Auctions",
+     "type": "integer"
+    },
+    "betterSeat": {
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Betterseat",
+     "type": "number"
+    },
+    "headroom": {
+     "anyOf": [
+      {
+       "maximum": 10.0,
+       "minimum": 0.0,
+       "type": "number"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Headroom"
+    },
+    "playoffs": {
+     "$ref": "#/components/schemas/SeasonRate"
+    },
+    "points": {
+     "$ref": "#/components/schemas/Interval"
+    },
+    "scope": {
+     "title": "Scope",
+     "type": "string"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    },
+    "seats": {
+     "minimum": 1.0,
+     "title": "Seats",
+     "type": "integer"
+    },
+    "title": {
+     "$ref": "#/components/schemas/SeasonRate"
+    }
+   },
+   "required": [
+    "season",
+    "scope",
+    "auctions",
+    "seats",
+    "headroom",
+    "points",
+    "betterSeat",
+    "playoffs",
+    "title"
+   ],
+   "title": "AuctionRow",
+   "type": "object"
+  },
+  "Edge": {
+   "additionalProperties": false,
+   "properties": {
+    "meaning": {
+     "title": "Meaning",
+     "type": "string"
+    },
+    "notes": {
+     "default": [],
+     "items": {
+      "type": "string"
+     },
+     "title": "Notes",
+     "type": "array"
+    },
+    "rows": {
+     "items": {
+      "$ref": "#/components/schemas/EdgeRow"
+     },
+     "minItems": 1,
+     "title": "Rows",
+     "type": "array"
+    },
+    "source": {
+     "title": "Source",
+     "type": "string"
+    }
+   },
+   "required": [
+    "meaning",
+    "source",
+    "rows"
+   ],
+   "title": "Edge",
+   "type": "object"
+  },
+  "EdgeRow": {
+   "additionalProperties": false,
+   "properties": {
+    "betterSeat": {
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Betterseat",
+     "type": "number"
+    },
+    "drafts": {
+     "minimum": 1.0,
+     "title": "Drafts",
+     "type": "integer"
+    },
+    "firstPlaceAdvice": {
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Firstplaceadvice",
+     "type": "number"
+    },
+    "firstPlaceManager": {
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Firstplacemanager",
+     "type": "number"
+    },
+    "scope": {
+     "title": "Scope",
+     "type": "string"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    },
+    "seats": {
+     "minimum": 1.0,
+     "title": "Seats",
+     "type": "integer"
+    },
+    "weeks": {
+     "maximum": 18.0,
+     "minimum": 1.0,
+     "title": "Weeks",
+     "type": "integer"
+    },
+    "withOdds": {
+     "$ref": "#/components/schemas/Interval"
+    },
+    "withOddsAnySeason": {
+     "$ref": "#/components/schemas/Interval"
+    },
+    "withoutOdds": {
+     "$ref": "#/components/schemas/Interval"
+    },
+    "withoutOddsAnySeason": {
+     "$ref": "#/components/schemas/Interval"
+    }
+   },
+   "required": [
+    "season",
+    "scope",
+    "weeks",
+    "drafts",
+    "seats",
+    "withOdds",
+    "withoutOdds",
+    "withOddsAnySeason",
+    "withoutOddsAnySeason",
+    "betterSeat",
+    "firstPlaceAdvice",
+    "firstPlaceManager"
+   ],
+   "title": "EdgeRow",
+   "type": "object"
+  },
+  "Highlight": {
+   "additionalProperties": false,
+   "properties": {
+    "detail": {
+     "title": "Detail",
+     "type": "string"
+    },
+    "id": {
+     "pattern": "^[a-z0-9-]{1,40}$",
+     "title": "Id",
+     "type": "string"
+    },
+    "quote": {
+     "title": "Quote",
+     "type": "string"
+    },
+    "source": {
+     "title": "Source",
+     "type": "string"
+    },
+    "title": {
+     "title": "Title",
+     "type": "string"
+    },
+    "value": {
+     "maxLength": 16,
+     "title": "Value",
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "value",
+    "title",
+    "detail",
+    "source",
+    "quote"
+   ],
+   "title": "Highlight",
+   "type": "object"
+  },
+  "Interval": {
+   "additionalProperties": false,
+   "description": "A measured value with its 95% interval.",
+   "properties": {
+    "high": {
+     "title": "High",
+     "type": "number"
+    },
+    "low": {
+     "title": "Low",
+     "type": "number"
+    },
+    "value": {
+     "title": "Value",
+     "type": "number"
+    }
+   },
+   "required": [
+    "value",
+    "low",
+    "high"
+   ],
+   "title": "Interval",
+   "type": "object"
+  },
+  "Prediction": {
+   "additionalProperties": false,
+   "properties": {
+    "baselineName": {
+     "title": "Baselinename",
+     "type": "string"
+    },
+    "meaning": {
+     "title": "Meaning",
+     "type": "string"
+    },
+    "modelName": {
+     "title": "Modelname",
+     "type": "string"
+    },
+    "rows": {
+     "items": {
+      "$ref": "#/components/schemas/PredictionRow"
+     },
+     "minItems": 1,
+     "title": "Rows",
+     "type": "array"
+    },
+    "source": {
+     "title": "Source",
+     "type": "string"
+    }
+   },
+   "required": [
+    "meaning",
+    "source",
+    "modelName",
+    "baselineName",
+    "rows"
+   ],
+   "title": "Prediction",
+   "type": "object"
+  },
+  "PredictionRow": {
+   "additionalProperties": false,
+   "properties": {
+    "baseline": {
+     "$ref": "#/components/schemas/PredictionScores"
+    },
+    "model": {
+     "$ref": "#/components/schemas/PredictionScores"
+    },
+    "picks": {
+     "minimum": 1.0,
+     "title": "Picks",
+     "type": "integer"
+    },
+    "testedOn": {
+     "title": "Testedon",
+     "type": "string"
+    },
+    "trainedOn": {
+     "title": "Trainedon",
+     "type": "string"
+    }
+   },
+   "required": [
+    "testedOn",
+    "trainedOn",
+    "picks",
+    "model",
+    "baseline"
+   ],
+   "title": "PredictionRow",
+   "type": "object"
+  },
+  "PredictionScores": {
+   "additionalProperties": false,
+   "properties": {
+    "brier": {
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Brier",
+     "type": "number"
+    },
+    "logLoss": {
+     "exclusiveMinimum": 0.0,
+     "title": "Logloss",
+     "type": "number"
+    },
+    "top1": {
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Top1",
+     "type": "number"
+    },
+    "top5": {
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Top5",
+     "type": "number"
+    }
+   },
+   "required": [
+    "logLoss",
+    "top1",
+    "top5",
+    "brier"
+   ],
+   "title": "PredictionScores",
+   "type": "object"
+  },
+  "Scoreboard": {
+   "additionalProperties": false,
+   "description": "What ``GET /api/v1/stats`` answers.",
+   "properties": {
+    "auction": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Auction"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "commit": {
+     "pattern": "^[0-9a-f]{7,64}$",
+     "title": "Commit",
+     "type": "string"
+    },
+    "edge": {
+     "$ref": "#/components/schemas/Edge"
+    },
+    "highlights": {
+     "default": [],
+     "items": {
+      "$ref": "#/components/schemas/Highlight"
+     },
+     "title": "Highlights",
+     "type": "array"
+    },
+    "prediction": {
+     "$ref": "#/components/schemas/Prediction"
+    },
+    "seasons": {
+     "anyOf": [
+      {
+       "$ref": "#/components/schemas/Seasons"
+      },
+      {
+       "type": "null"
+      }
+     ]
+    },
+    "speed": {
+     "$ref": "#/components/schemas/Speed"
+    },
+    "updated": {
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+     "title": "Updated",
+     "type": "string"
+    }
+   },
+   "required": [
+    "updated",
+    "commit",
+    "edge",
+    "prediction",
+    "speed"
+   ],
+   "title": "Scoreboard",
+   "type": "object"
+  },
+  "SeasonRate": {
+   "additionalProperties": false,
+   "description": "A head-to-head share for the advice and for the real manager it replaced, with\nthe 95% interval of the difference (advice minus manager, as a share).",
+   "properties": {
+    "advice": {
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Advice",
+     "type": "number"
+    },
+    "high": {
+     "maximum": 1.0,
+     "minimum": -1.0,
+     "title": "High",
+     "type": "number"
+    },
+    "low": {
+     "maximum": 1.0,
+     "minimum": -1.0,
+     "title": "Low",
+     "type": "number"
+    },
+    "manager": {
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Manager",
+     "type": "number"
+    }
+   },
+   "required": [
+    "advice",
+    "manager",
+    "low",
+    "high"
+   ],
+   "title": "SeasonRate",
+   "type": "object"
+  },
+  "SeasonResult": {
+   "additionalProperties": false,
+   "properties": {
+    "playoffs": {
+     "$ref": "#/components/schemas/Interval"
+    },
+    "points": {
+     "$ref": "#/components/schemas/Interval"
+    },
+    "season": {
+     "pattern": "^\\d{4}$",
+     "title": "Season",
+     "type": "string"
+    },
+    "seats": {
+     "minimum": 1.0,
+     "title": "Seats",
+     "type": "integer"
+    },
+    "weeks": {
+     "maximum": 18.0,
+     "minimum": 1.0,
+     "title": "Weeks",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "season",
+    "seats",
+    "weeks",
+    "points",
+    "playoffs"
+   ],
+   "title": "SeasonResult",
+   "type": "object"
+  },
+  "Seasons": {
+   "additionalProperties": false,
+   "properties": {
+    "meaning": {
+     "title": "Meaning",
+     "type": "string"
+    },
+    "notes": {
+     "default": [],
+     "items": {
+      "type": "string"
+     },
+     "title": "Notes",
+     "type": "array"
+    },
+    "rows": {
+     "items": {
+      "$ref": "#/components/schemas/SeasonsRow"
+     },
+     "minItems": 1,
+     "title": "Rows",
+     "type": "array"
+    },
+    "source": {
+     "title": "Source",
+     "type": "string"
+    }
+   },
+   "required": [
+    "meaning",
+    "source",
+    "rows"
+   ],
+   "title": "Seasons",
+   "type": "object"
+  },
+  "SeasonsRow": {
+   "additionalProperties": false,
+   "properties": {
+    "chancePlayoffs": {
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Chanceplayoffs",
+     "type": "number"
+    },
+    "chanceTitle": {
+     "maximum": 1.0,
+     "minimum": 0.0,
+     "title": "Chancetitle",
+     "type": "number"
+    },
+    "drafts": {
+     "minimum": 1.0,
+     "title": "Drafts",
+     "type": "integer"
+    },
+    "playoffWeeks": {
+     "maximum": 4.0,
+     "minimum": 1.0,
+     "title": "Playoffweeks",
+     "type": "integer"
+    },
+    "playoffs": {
+     "$ref": "#/components/schemas/SeasonRate"
+    },
+    "regularWeeks": {
+     "maximum": 18.0,
+     "minimum": 1.0,
+     "title": "Regularweeks",
+     "type": "integer"
+    },
+    "scope": {
+     "title": "Scope",
+     "type": "string"
+    },
+    "season": {
+     "title": "Season",
+     "type": "string"
+    },
+    "seats": {
+     "minimum": 1.0,
+     "title": "Seats",
+     "type": "integer"
+    },
+    "title": {
+     "$ref": "#/components/schemas/SeasonRate"
+    },
+    "winRate": {
+     "$ref": "#/components/schemas/SeasonRate"
+    }
+   },
+   "required": [
+    "season",
+    "scope",
+    "drafts",
+    "seats",
+    "regularWeeks",
+    "playoffWeeks",
+    "winRate",
+    "playoffs",
+    "title",
+    "chancePlayoffs",
+    "chanceTitle"
+   ],
+   "title": "SeasonsRow",
+   "type": "object"
+  },
+  "Speed": {
+   "additionalProperties": false,
+   "properties": {
+    "budgetFirstSeconds": {
+     "exclusiveMinimum": 0.0,
+     "title": "Budgetfirstseconds",
+     "type": "number"
+    },
+    "budgetOwnOddsSeconds": {
+     "exclusiveMinimum": 0.0,
+     "title": "Budgetownoddsseconds",
+     "type": "number"
+    },
+    "meaning": {
+     "title": "Meaning",
+     "type": "string"
+    },
+    "measured": {
+     "title": "Measured",
+     "type": "string"
+    },
+    "rows": {
+     "items": {
+      "$ref": "#/components/schemas/SpeedRow"
+     },
+     "minItems": 1,
+     "title": "Rows",
+     "type": "array"
+    },
+    "source": {
+     "title": "Source",
+     "type": "string"
+    }
+   },
+   "required": [
+    "meaning",
+    "source",
+    "budgetFirstSeconds",
+    "budgetOwnOddsSeconds",
+    "measured",
+    "rows"
+   ],
+   "title": "Speed",
+   "type": "object"
+  },
+  "SpeedRow": {
+   "additionalProperties": false,
+   "properties": {
+    "replay": {
+     "title": "Replay",
+     "type": "string"
+    },
+    "slowest": {
+     "exclusiveMinimum": 0.0,
+     "title": "Slowest",
+     "type": "number"
+    },
+    "slowestOwnOdds": {
+     "exclusiveMinimum": 0.0,
+     "title": "Slowestownodds",
+     "type": "number"
+    },
+    "turns": {
+     "minimum": 1.0,
+     "title": "Turns",
+     "type": "integer"
+    }
+   },
+   "required": [
+    "replay",
+    "turns",
+    "slowest",
+    "slowestOwnOdds"
+   ],
+   "title": "SpeedRow",
+   "type": "object"
+  },
+  "Strategies": {
+   "additionalProperties": false,
+   "description": "What ``GET /api/v1/strategies`` answers.",
+   "properties": {
+    "method": {
+     "title": "Method",
+     "type": "string"
+    },
+    "source": {
+     "title": "Source",
+     "type": "string"
+    },
+    "strategies": {
+     "items": {
+      "$ref": "#/components/schemas/Strategy"
+     },
+     "minItems": 1,
+     "title": "Strategies",
+     "type": "array"
+    },
+    "updated": {
+     "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+     "title": "Updated",
+     "type": "string"
+    }
+   },
+   "required": [
+    "updated",
+    "method",
+    "source",
+    "strategies"
+   ],
+   "title": "Strategies",
+   "type": "object"
+  },
+  "Strategy": {
+   "additionalProperties": false,
+   "properties": {
+    "evidence": {
+     "anyOf": [
+      {
+       "maxLength": 200,
+       "type": "string"
+      },
+      {
+       "type": "null"
+      }
+     ],
+     "title": "Evidence"
+    },
+    "finding": {
+     "title": "Finding",
+     "type": "string"
+    },
+    "id": {
+     "pattern": "^[a-z0-9-]{1,40}$",
+     "title": "Id",
+     "type": "string"
+    },
+    "name": {
+     "maxLength": 60,
+     "title": "Name",
+     "type": "string"
+    },
+    "results": {
+     "default": [],
+     "items": {
+      "$ref": "#/components/schemas/SeasonResult"
+     },
+     "title": "Results",
+     "type": "array"
+    },
+    "rule": {
+     "title": "Rule",
+     "type": "string"
+    },
+    "verdict": {
+     "$ref": "#/components/schemas/Verdict"
+    },
+    "withOdds": {
+     "default": [],
+     "items": {
+      "$ref": "#/components/schemas/SeasonResult"
+     },
+     "title": "Withodds",
+     "type": "array"
+    }
+   },
+   "required": [
+    "id",
+    "name",
+    "rule",
+    "verdict",
+    "finding"
+   ],
+   "title": "Strategy",
+   "type": "object"
+  },
+  "Verdict": {
+   "enum": [
+    "helps",
+    "hurts",
+    "leans-helps",
+    "leans-hurts",
+    "mixed",
+    "noise",
+    "too-small",
+    "pending"
+   ],
+   "title": "Verdict",
+   "type": "string"
+  }
+ }
+}

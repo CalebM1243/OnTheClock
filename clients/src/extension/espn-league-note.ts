@@ -1,5 +1,5 @@
 /**
- * The note on an ESPN league page that says whether OnTheClock read the league, and the
+ * The note on an ESPN league page that says whether Handcuff read the league, and the
  * resend when the person signs in after opening it (issue #952).
  *
  * - `LeagueReader` (espn-league.ts) says how each read ended as a {@link NoteKind}.
@@ -15,7 +15,8 @@
 import { SERVER_OFF, SERVER_OFF_RESULT } from "../core/host-answer";
 import { SIGN_IN_FIRST, type KeyValueStore } from "./settings";
 
-export type NoteKind = "sent" | "signin" | "espn" | "not-yours" | "unreachable" | "off";
+export type NoteKind =
+  "sent" | "last-season" | "signin" | "espn" | "not-yours" | "unreachable" | "off";
 
 /** What the worker's answer to the waivers send means for the person: null when there is
  * nothing to say (not one of the worker's own answers, a finished season's 409, a 413, 422
@@ -24,6 +25,7 @@ export type NoteKind = "sent" | "signin" | "espn" | "not-yours" | "unreachable" 
 export function classifySend(result: string): NoteKind | null {
   if (!result.startsWith("waivers: ")) return null;
   if (result.startsWith("waivers: sent ")) return "sent";
+  if (result.endsWith("this is last season's page")) return "last-season";
   if (result.includes(SIGN_IN_FIRST) || /server answered 40[13]$/.test(result)) return "signin";
   if (result.endsWith(SERVER_OFF_RESULT)) return "off";
   if (result.endsWith("couldn't reach the server") || /server answered 50[234]$/.test(result)) {
@@ -37,7 +39,7 @@ export function retryable(kind: NoteKind | null): boolean {
   return kind === "signin" || kind === "unreachable" || kind === "off";
 }
 
-export type NoteAction = "settings" | "league";
+export type NoteAction = "settings" | "league" | "board";
 
 export interface NoteView {
   readonly kind: NoteKind;
@@ -48,17 +50,22 @@ export interface NoteView {
 
 export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
   sent: {
-    title: "OnTheClock has this league",
+    title: "Handcuff has this league",
     lines: ["Read just now. It stays up to date while Chrome is open."],
     action: { label: "See this week's lineup", run: "league" },
   },
+  "last-season": {
+    title: "This is last season's page",
+    lines: ["We keep showing this season."],
+    action: { label: "See this week's lineup", run: "league" },
+  },
   signin: {
-    title: "OnTheClock can't read this league yet",
-    lines: ["Sign in to OnTheClock so it can read this league."],
-    action: { label: "Open OnTheClock's settings", run: "settings" },
+    title: "Handcuff can't read this league yet",
+    lines: ["Sign in to Handcuff so it can read this league."],
+    action: { label: "Open Handcuff's settings", run: "settings" },
   },
   espn: {
-    title: "ESPN didn't let OnTheClock in",
+    title: "ESPN didn't let Handcuff in",
     lines: ["Log in to ESPN, then reload this page."],
     action: null,
   },
@@ -68,19 +75,24 @@ export const NOTE_TEXT: Record<NoteKind, Omit<NoteView, "kind">> = {
     action: null,
   },
   unreachable: {
-    title: "OnTheClock couldn't be reached",
-    lines: ["Couldn't reach OnTheClock. It will try again by itself."],
+    title: "Handcuff couldn't be reached",
+    lines: ["Couldn't reach Handcuff. It will try again by itself."],
     action: null,
   },
   off: {
-    title: "OnTheClock's server is off",
+    title: "Handcuff's server is off",
     lines: [SERVER_OFF],
     action: null,
   },
 };
 
-export function noteView(kind: NoteKind): NoteView {
-  return { kind, ...NOTE_TEXT[kind] };
+/** The note for `kind`. Before the league's draft the "sent" note leads to the Board's
+ * "Get ready" list, not to this week's lineup (which says the draft hasn't happened). */
+export function noteView(kind: NoteKind, drafted: boolean | null = null): NoteView {
+  const view = { kind, ...NOTE_TEXT[kind] };
+  return kind === "sent" && drafted === false
+    ? { ...view, action: { label: "Get ready for your draft", run: "board" } }
+    : view;
 }
 
 // ---- messages between the page and the worker ----
@@ -97,7 +109,7 @@ export const SIGN_IN_COUNT_KEY = "espnSignInCount";
 
 export type NoteRequest = {
   readonly kind: typeof NOTE_MESSAGE;
-  readonly action: "first-time" | "open-settings" | "open-league";
+  readonly action: "first-time" | "open-settings" | "open-league" | "open-board";
   readonly leagueId: string;
   readonly season: number;
 };
@@ -108,9 +120,8 @@ export function noteMessage(message: unknown): NoteRequest | null {
   if (typeof message !== "object" || message === null) return null;
   const v = message as Record<string, unknown>;
   if (v.kind !== NOTE_MESSAGE) return null;
-  if (v.action !== "first-time" && v.action !== "open-settings" && v.action !== "open-league") {
-    return null;
-  }
+  const actions = ["first-time", "open-settings", "open-league", "open-board"];
+  if (typeof v.action !== "string" || !actions.includes(v.action)) return null;
   if (typeof v.leagueId !== "string" || !/^\d{1,12}$/.test(v.leagueId)) return null;
   if (!Number.isInteger(v.season) || (v.season as number) < 2000 || (v.season as number) > 2100) {
     return null;
@@ -238,6 +249,12 @@ export interface LeagueNotesDeps {
   readonly ask: (request: NoteRequest) => Promise<NoteAnswer | undefined>;
 }
 
+const OPEN: Record<NoteAction, NoteRequest["action"]> = {
+  settings: "open-settings",
+  league: "open-league",
+  board: "open-board",
+};
+
 export class LeagueNotes {
   /** Leagues whose problem note was closed on this page. */
   private readonly closed = new Set<string>();
@@ -251,7 +268,12 @@ export class LeagueNotes {
 
   /** A read of the league ended as `kind` (null: nothing to say, which also takes away a
    * problem note an earlier read left). */
-  async reported(leagueId: string, season: number, kind: NoteKind | null): Promise<void> {
+  async reported(
+    leagueId: string,
+    season: number,
+    kind: NoteKind | null,
+    drafted: boolean | null = null,
+  ): Promise<void> {
     const mine = (this.latest += 1);
     if (kind === null) {
       if (this.shown !== null && this.shown !== "sent") this.show(null, undefined);
@@ -270,7 +292,7 @@ export class LeagueNotes {
         .then((answer) => answer?.first === true)
         .catch(() => false);
       if (mine !== this.latest) return;
-      this.show(first ? noteView("sent") : null, handlers);
+      this.show(first ? noteView("sent", drafted) : null, handlers);
       return;
     }
     if (this.closed.has(leagueId)) return;
@@ -291,9 +313,7 @@ export class LeagueNotes {
 
   private async run(action: NoteAction, leagueId: string, season: number): Promise<void> {
     try {
-      await this.deps.ask(
-        this.request(action === "settings" ? "open-settings" : "open-league", leagueId, season),
-      );
+      await this.deps.ask(this.request(OPEN[action], leagueId, season));
     } catch {
       // The extension was reloaded under this page: nothing to open.
     }

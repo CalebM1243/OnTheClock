@@ -15,11 +15,13 @@ from fastapi.testclient import TestClient
 from ontheclock.adapters.espn.mapping import PRO_TEAMS, nfl_team
 from ontheclock.adapters.espn.players import SleeperIndex
 from ontheclock.adapters.sleeper.projections import SleeperStatRow
+from ontheclock.api import trades as api_trades
 from ontheclock.api import waivers as api_waivers
 from ontheclock.config import Settings
 from ontheclock.domain.enums import Position
 from ontheclock.main import create_app
 from ontheclock.sessions.espn_players import PlayerListLimits, SleeperPlayerList
+from ontheclock.trades.league import TradeLeague
 from ontheclock.trades.store import get_trade_store_of
 from ontheclock.waivers.elimination import league_advice
 from ontheclock.waivers.espn import (
@@ -400,3 +402,27 @@ def test_espn_alone(why: str) -> None:
                 assert player["projected"] == pytest.approx(
                     _espn_number(player["playerId"]), abs=0.06
                 )
+
+
+@pytest.mark.parametrize("averaged", [True, False])
+def test_trade_ideas_read_the_same_numbers_as_the_trades_tab(
+    monkeypatch: pytest.MonkeyPatch, averaged: bool
+) -> None:
+    seen: list[TradeLeague] = []
+    real = api_trades.ideas_out
+
+    def noted(league: TradeLeague, *args: Any) -> Any:
+        seen.append(league)
+        return real(league, *args)
+
+    monkeypatch.setattr(api_trades, "ideas_out", noted)
+    client, _ = _client(espn_projection_average=averaged)
+    with client:
+        roster = _post(client)["roster"]
+        assert any(p["averaged"] for p in roster) is averaged
+        answer = client.post(f"{LEAGUE}/trade-ideas", json={"team": str(SCORED["teamId"])})
+        assert answer.status_code == 200, answer.text
+    (kept,) = get_trade_store_of(client.app)._by_caller.values()  # type: ignore[arg-type, unused-ignore]
+    [(trades_tab, _)] = kept.values()
+    [ideas] = seen
+    assert ideas.players == trades_tab.players

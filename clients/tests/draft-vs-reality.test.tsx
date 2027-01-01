@@ -1,3 +1,4 @@
+import { PlayerOpener } from "../src/player/Tap";
 import { openTab } from "./more-tabs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/preact";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,14 +10,15 @@ import {
   DraftVsReality,
   PickScatter,
   ReportView,
-  TeamBars,
   pickText,
   recapDraft,
   signed,
   teamName,
 } from "../src/league/DraftVsReality";
+import { PicturesFrom } from "../src/league/pics";
 import { LeagueApp } from "../src/league/LeagueApp";
 import { saveChoice, type LeagueFetch } from "../src/league/load";
+import { MovesPanel } from "../src/league/MovesPanel";
 
 afterEach(cleanup);
 
@@ -116,7 +118,7 @@ describe("draft vs reality loading", () => {
     expect(await read(404)).toMatchObject({ kind: "problem" });
     expect(await read(200, { picks: 1 })).toMatchObject({ kind: "problem" });
     const espn = await loadDraftReport(give(404), BASE, TOKEN, "espn", "555");
-    expect((espn as { message: string }).message).toContain("open the league on ESPN again");
+    expect((espn as { message: string }).message).toContain("Open your league on ESPN");
     expect((espn as { message: string }).message).not.toContain("npm");
     const offline: LeagueFetch = () => Promise.reject(new Error("offline"));
     expect(await loadDraftReport(offline, BASE, TOKEN, "sleeper", LEAGUE)).toMatchObject({
@@ -135,9 +137,9 @@ describe("draft vs reality page", () => {
     expect(teamName({ "3": "Little Lambs" }, 3)).toBe("Little Lambs");
     expect(teamName({}, 3)).toBe("Team 3");
     expect(teamName(undefined, 3)).toBe("Team 3");
-    expect(pickText(STAR, false)).toBe("Star Back (RB), pick 1");
+    expect(pickText(STAR, false)).toBe("Star Back (RB), pick\u00a01");
     expect(pickText(pick({ amount: 42, position: null }), true)).toBe("Star Back, $42");
-    expect(pickText(pick({ amount: null }), true)).toBe("Star Back (RB), pick 1");
+    expect(pickText(pick({ amount: null }), true)).toBe("Star Back (RB), pick\u00a01");
   });
 
   it("shows grades, steals, busts and the best of each round", async () => {
@@ -159,7 +161,12 @@ describe("draft vs reality page", () => {
     expect(screen.getAllByText("-60.0").length).toBeGreaterThan(0);
     expect(screen.getByText("Biggest steals")).toBeTruthy();
     expect(screen.getByText("Biggest busts")).toBeTruthy();
-    expect(screen.getByText(/Round 1: Star Back \(RB\), pick 1/)).toBeTruthy();
+    expect(screen.queryByText(/points of lineup against/)).toBeNull();
+    const rounds = screen.getByText("Best value by round").closest("details");
+    expect(rounds?.open).toBe(false);
+    expect(rounds?.querySelector("li")?.textContent).toMatch(
+      /^Round 1.*Star Back Pick\u00a01 · Team 1/,
+    );
     expect(screen.getByText(/Graded on 14 played weeks/)).toBeTruthy();
   });
 
@@ -184,6 +191,60 @@ describe("draft vs reality page", () => {
     }
   });
 
+  it("leads with your own grade, place and picks when your team is known", () => {
+    const draft = REPORT.teamDrafts[1]!;
+    const mine = {
+      ...REPORT,
+      myTeam: 2,
+      teamDrafts: [REPORT.teamDrafts[0]!, { ...draft, worst: STAR }],
+    };
+    const { container } = render(<ReportView report={mine} names={undefined} />);
+    const lead = screen
+      .getByRole("heading", { name: "Draft grades in hindsight" })
+      .closest("section") as HTMLElement;
+    expect(lead.querySelector(".otv-yours-grade")?.textContent).toBe("D");
+    expect(lead.querySelector(".otv-yours-sub")?.textContent).toContain("2nd of 2");
+    expect(lead.querySelector(".otv-yours-sub")?.textContent).toContain("-60.0 pts");
+    const picks = [...lead.querySelectorAll("li")].map((li) => li.textContent);
+    expect(picks[0]).toMatch(/Cold Receiver.*your best/);
+    expect(picks[1]).toMatch(/Star Back.*your worst/);
+    expect(screen.getByRole("heading", { name: "Every team" })).toBeTruthy();
+    expect(container.querySelectorAll("[data-page-heading]")).toHaveLength(1);
+  });
+
+  it("draws each of your own picks with his club's logo (issue #1930)", () => {
+    const draft = REPORT.teamDrafts[1]!;
+    const best = pick({ pickNo: 3, playerId: "101", club: "KC" });
+    const worst = pick({ pickNo: 4, playerId: "102" });
+    render(
+      <PicturesFrom platform="espn">
+        <ReportView
+          report={{ ...REPORT, myTeam: 2, teamDrafts: [{ ...draft, best, worst }] }}
+          names={undefined}
+        />
+      </PicturesFrom>,
+    );
+    const rows = [...document.querySelectorAll(".otv-yours li")];
+    const logos = rows.map((li) =>
+      [...li.querySelectorAll("img")].some((img) => img.src.includes("teamlogos/nfl/500/kc")),
+    );
+    expect(logos).toEqual([true, false]);
+  });
+
+  it("says one pick once, and leads with the list when your team is unknown or ungraded", () => {
+    const { container, rerender } = render(
+      <ReportView report={{ ...REPORT, myTeam: 2 }} names={undefined} />,
+    );
+    expect(container.querySelectorAll(".otv-yours li")).toHaveLength(1);
+    const ungraded = REPORT.teamDrafts.map((t) => (t.team === 2 ? { ...t, grade: "" } : t));
+    for (const report of [REPORT, { ...REPORT, myTeam: 2, teamDrafts: ungraded }]) {
+      rerender(<ReportView report={report} names={undefined} />);
+      expect(container.querySelector(".otv-yours")).toBeNull();
+      expect(screen.queryByRole("heading", { name: "Every team" })).toBeNull();
+      expect(container.querySelectorAll("[data-page-heading]")).toHaveLength(1);
+    }
+  });
+
   it("labels an auction by price", () => {
     const priced = {
       ...REPORT,
@@ -193,7 +254,10 @@ describe("draft vs reality page", () => {
     };
     render(<ReportView report={priced} names={{ "1": "Little Lambs" }} />);
     expect(screen.getByText("Best value by price tier")).toBeTruthy();
-    expect(screen.getByText(/Tier 1: Star Back \(RB\), \$12/)).toBeTruthy();
+    const tier = screen.getByText("Best value by price tier").closest("details");
+    expect(tier?.querySelector("li")?.textContent).toMatch(
+      /^Tier 1.*Star Back \$12 · Little Lambs/,
+    );
     expect(screen.getAllByText(/Little Lambs/).length).toBeGreaterThan(0);
   });
 
@@ -203,16 +267,36 @@ describe("draft vs reality page", () => {
     expect(screen.getByText("No busts yet.")).toBeTruthy();
   });
 
+  it("shows three steals with their faces, then all of them", () => {
+    const steals = Array.from({ length: 8 }, (_, i) =>
+      pick({ pickNo: i + 1, name: `Player ${i + 1}`, playerId: `${100 + i}`, club: "KC" }),
+    );
+    render(
+      <PicturesFrom platform="sleeper">
+        <ReportView report={{ ...REPORT, steals }} names={undefined} />
+      </PicturesFrom>,
+    );
+    const card = screen.getByText("Biggest steals").closest("section") as HTMLElement;
+    expect(card.querySelectorAll("li")).toHaveLength(3);
+    expect(card.querySelector("img")?.getAttribute("src")).toContain("100");
+    expect(card.querySelector("li")?.textContent).toContain("120\u00a0pts, 80\u00a0usual");
+    fireEvent.click(screen.getByRole("button", { name: "Show all 8 steals" }));
+    expect(card.querySelectorAll("li")).toHaveLength(8);
+  });
+
+  it("draws letters, and no picture, for a kept report without ids", () => {
+    render(
+      <PicturesFrom platform="espn">
+        <ReportView report={REPORT} names={undefined} />
+      </PicturesFrom>,
+    );
+    const card = screen.getByText("Biggest steals").closest("section") as HTMLElement;
+    expect(card.querySelector("img")).toBeNull();
+    expect(card.querySelector("[data-letters='SB']")).not.toBeNull();
+  });
+
   it("draws the charts with a text alternative", () => {
-    const { container } = render(
-      <>
-        <TeamBars teams={REPORT.teamDrafts} names={undefined} />
-        <PickScatter report={REPORT} />
-      </>,
-    );
-    expect(container.querySelector(".otc-bars")?.getAttribute("aria-label")).toContain(
-      "Team 1 +40.0",
-    );
+    const { container } = render(<PickScatter report={REPORT} />);
     const charts = container.querySelectorAll("svg[role='img']");
     expect(charts).toHaveLength(1);
     expect(charts[0]?.getAttribute("aria-label")).toContain("3 picks");
@@ -224,13 +308,8 @@ describe("draft vs reality page", () => {
   });
 
   it("draws nothing when there is nothing", () => {
-    const { container } = render(
-      <>
-        <TeamBars teams={[]} names={undefined} />
-        <PickScatter report={{ ...REPORT, picks: [] }} />
-      </>,
-    );
-    expect(container.querySelector("svg, .otc-bars")).toBeNull();
+    const { container } = render(<PickScatter report={{ ...REPORT, picks: [] }} />);
+    expect(container.querySelector("svg")).toBeNull();
   });
 
   it("asks for a key, or offers another try", async () => {
@@ -261,6 +340,20 @@ describe("draft vs reality page", () => {
     await waitFor(() => expect(calls).toBe(2));
   });
 
+  it("asks for faces on the League page, from the league's own site", async () => {
+    const store = new Store();
+    saveChoice(store, { leagueId: LEAGUE, username: "someone" });
+    const report = { ...REPORT, steals: [pick({ playerId: "4046" })] };
+    const fetch: LeagueFetch = () => Promise.resolve(answer(200, report));
+    const { container } = render(
+      <LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />,
+    );
+    await openTab("Draft vs reality");
+    await screen.findByText("Biggest steals");
+    const faces = [...container.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+    expect(faces).toContain("https://sleepercdn.com/content/nfl/players/thumb/4046.jpg");
+  });
+
   it("is a tab of the league page, using the league picked on the waivers tab", async () => {
     const store = new Store();
     saveChoice(store, { leagueId: LEAGUE, username: "someone" });
@@ -270,16 +363,41 @@ describe("draft vs reality page", () => {
       return Promise.resolve(answer(200, REPORT));
     };
     render(<LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />);
-    openTab("Draft vs reality");
+    await openTab("Draft vs reality");
     expect(await screen.findByText("Draft grades in hindsight")).toBeTruthy();
-    expect(urls.some((u) => u.endsWith(`/sleeper/leagues/${LEAGUE}/draft-report`))).toBe(true);
+    expect(urls.some((u) => u.includes(`/sleeper/leagues/${LEAGUE}/draft-report?user=`))).toBe(
+      true,
+    );
   });
+
+  it.each(["sleeper", "espn"] as const)(
+    "draws your two picks' pictures on %s",
+    async (platform) => {
+      const store = new Store();
+      if (platform === "sleeper") saveChoice(store, { leagueId: LEAGUE, username: "someone" });
+      else store.setItem("ontheclock.league.espn.v1", "555");
+      const best = pick({ playerId: "4046" });
+      const worst = { ...BUST, team: 1, playerId: "4047" };
+      const teamDrafts = [{ ...REPORT.teamDrafts[0]!, best, worst }];
+      const fetch: LeagueFetch = (url) =>
+        Promise.resolve(
+          url.endsWith("/espn/leagues")
+            ? answer(200, { leagues: [{ leagueId: "555", name: "Work" }] })
+            : answer(200, { ...REPORT, myTeam: 1, teamDrafts }),
+        );
+      const panel = { serverUrl: BASE, fetch, token: TOKEN, storage: store, now: () => 0 };
+      render(<MovesPanel {...panel} platform={platform} as="draft" onKey={() => undefined} />);
+      await screen.findByText("Your draft");
+      const faces = [...document.querySelectorAll<HTMLImageElement>(".otv-yours img")];
+      expect(faces.map((img) => /404[67]/.exec(img.src)?.[0])).toEqual(["4046", "4047"]);
+    },
+  );
 
   it("feeds the season recap's draft awards, keepers left out", () => {
     const named = { ...REPORT, teamNames: { "2": "Little Lambs" } };
     expect(recapDraft(named)).toEqual([
-      { team: "Team 1", player: "Star Back", round: 1, surplus: 40 },
-      { team: "Little Lambs", player: "Cold Receiver", round: 2, surplus: -60 },
+      { team: "Team 1", teamNo: 1, player: "Star Back", round: 1, surplus: 40 },
+      { team: "Little Lambs", teamNo: 2, player: "Cold Receiver", round: 2, surplus: -60 },
     ]);
   });
 
@@ -288,19 +406,117 @@ describe("draft vs reality page", () => {
     saveChoice(store, { leagueId: LEAGUE, username: "someone" });
     const card = { moves: [], teams: [], weeksGraded: 9, readAt: null, teamNames: {} };
     const fetch: LeagueFetch = (url) =>
-      Promise.resolve(answer(200, url.endsWith("/draft-report") ? REPORT : card));
+      Promise.resolve(answer(200, url.includes("/draft-report") ? REPORT : card));
     render(<LeagueApp serverUrl={BASE} storage={store} fetch={fetch} now={() => 0} />);
-    openTab("Season recap");
+    await openTab("Season recap");
     expect(await screen.findByText("Draft steal")).toBeTruthy();
     expect(screen.getByText("Draft bust")).toBeTruthy();
   });
 
-  it("shows a long team name whole, and every value beside its bar", () => {
+  it("shows a long team name whole, with its grade and points", () => {
     const longName = "A very long team name indeed, really";
-    const { container } = render(<TeamBars teams={REPORT.teamDrafts} names={{ "1": longName }} />);
+    const { container } = render(<ReportView report={REPORT} names={{ "1": longName }} />);
     expect(container.textContent).toContain(longName);
     expect(container.textContent).not.toContain("…");
-    expect(container.querySelectorAll(".otc-row")).toHaveLength(REPORT.teamDrafts.length);
-    expect(container.querySelector(".otc-val")?.textContent).toMatch(/^[+\u2212-]?\d/);
+    const rows = [...(container.querySelector("ol.otl-teams")?.children ?? [])];
+    expect(rows).toHaveLength(REPORT.teamDrafts.length);
+    expect(rows[0]?.textContent).toContain(longName);
+    expect(rows[0]?.textContent).toContain("+40.0 pts");
+  });
+});
+
+describe("a knocked-out team (#1579)", () => {
+  it("says when it went out, and how it was graded", () => {
+    const out: SeasonDraftReport = {
+      ...REPORT,
+      teamDrafts: [REPORT.teamDrafts[0]!, { ...REPORT.teamDrafts[1]!, outWeek: 3 }],
+    };
+    render(<ReportView report={out} names={{}} />);
+    expect(screen.getByText("Out in week 3")).toBeTruthy();
+    expect(document.body.textContent).toContain("graded on the weeks it was in");
+  });
+
+  it("says nothing of it in a saved answer or another league", () => {
+    render(<ReportView report={REPORT} names={{}} />);
+    expect(document.body.textContent).not.toMatch(/out in week|weeks it was in/i);
+  });
+});
+
+describe("a dynasty league (#1579)", () => {
+  it("says which season the grades are for, and no other league does", () => {
+    render(<ReportView report={{ ...REPORT, onlySeason: "2027" }} names={{}} />);
+    expect(screen.getByText("For the 2027 season only.")).toBeTruthy();
+    cleanup();
+    render(<ReportView report={REPORT} names={{}} />);
+    expect(screen.queryByText(/season only/)).toBeNull();
+  });
+});
+
+describe("players we don't rate", () => {
+  const BACKER = pick({
+    pickNo: 21,
+    slot: 21,
+    round: 3,
+    team: 1,
+    name: "Line Backer",
+    position: "LB",
+    value: 0,
+    expected: 0,
+    over: 0,
+    unrated: true,
+  });
+  const WITH = { ...REPORT, picks: [...REPORT.picks, BACKER] };
+
+  it("lists a defender as not rated, and draws no dot for him", () => {
+    const { container } = render(<ReportView report={WITH} names={{}} />);
+    const fold = screen.getByText("1 pick not rated").closest("details")!;
+    expect(fold.textContent).toContain("Line Backer");
+    expect(fold.textContent).toContain("Not rated");
+    expect(fold.textContent).not.toContain("pts");
+    expect(container.querySelectorAll("circle")).toHaveLength(REPORT.picks.length);
+    expect(container.textContent).toContain("Neither are defenders: we don't rate them.");
+    expect(
+      container.querySelector(`[aria-label^="Each of the ${REPORT.picks.length} rated picks"]`),
+    ).not.toBeNull();
+  });
+
+  it("says why a team of defenders has no grade", () => {
+    const [first, second] = REPORT.teamDrafts;
+    const none = { ...second!, grade: "", over: 0, best: null, worst: null };
+    const { container } = render(
+      <ReportView report={{ ...WITH, teamDrafts: [first!, none] }} names={{}} />,
+    );
+    const rows = container.querySelectorAll(".otv-teams > li");
+    expect(rows[1]!.textContent).toContain("Not graded: only defenders drafted");
+    expect(rows[1]!.querySelector(".otv-grade")).toBeNull();
+    expect(rows[1]!.textContent).not.toContain("0.0 pts");
+  });
+
+  it("keeps them out of the season recap's draft awards", () => {
+    expect(recapDraft(WITH)).toEqual(recapDraft(REPORT));
+  });
+
+  it("opens an answer saved before they were marked", () => {
+    const { container } = render(<ReportView report={REPORT} names={{}} />);
+    expect(container.textContent).not.toContain("ot rated");
+  });
+});
+
+describe("a name on the report", () => {
+  it("opens him, and is plain text without an id", () => {
+    const report = {
+      ...REPORT,
+      steals: [pick({ playerId: "101", name: "Has Id" })],
+      busts: [pick({ pickNo: 2, name: "No Id" })],
+    };
+    const { container } = render(
+      <PlayerOpener platform="sleeper">
+        <ReportView report={report} names={undefined} />
+      </PlayerOpener>,
+    );
+    const names = [...container.querySelectorAll(".otl-team-name .ot-tapname")];
+    expect(names.map((name) => name.textContent)).toContain("Has Id");
+    expect(names.map((name) => name.textContent)).not.toContain("No Id");
+    expect(container.textContent).toContain("No Id");
   });
 });

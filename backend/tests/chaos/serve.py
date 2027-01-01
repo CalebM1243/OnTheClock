@@ -9,6 +9,7 @@ projections for its own season yet; 2026's stand in), so a run is the same any d
 
 from __future__ import annotations
 
+import os
 import sys
 from datetime import date
 from pathlib import Path
@@ -35,7 +36,8 @@ def main() -> None:
         sleeper_retry_backoff_seconds=0,
         advice_projections="sleeper",
         models_dir=models,
-        prediction_workers=1,  # as on Railway's free plan
+        # One, as on Railway's free plan, unless the load test measures a bigger server.
+        prediction_workers=int(os.environ.get("OTC_CHAOS_PREDICTION_WORKERS", "1")),
         log_level="WARNING",
     )
     uvicorn.run(

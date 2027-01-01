@@ -224,11 +224,11 @@ def test_an_unknown_kickoff_keeps_the_markdown() -> None:
         assert _players(service)[0]["q"].share == 0.63
 
 
-def test_no_questionable_player_means_no_schedule_read() -> None:
+def test_no_questionable_player_means_no_schedule_read_for_the_doubt() -> None:
     client = _Client([_row("q", "ATL", 14.0)])
     service, lines = _service([KICKOFF], client=client)
     _players(service)
-    assert lines.asked == 0
+    assert lines.asked == 1  # the kickoffs that say how fresh the news must be, no more
 
 
 def test_everyone_else_is_as_before_and_so_is_an_espn_leagues_board() -> None:

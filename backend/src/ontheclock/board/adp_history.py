@@ -115,6 +115,19 @@ class AdpHistory:
         with self._lock:
             return len(self._data.get(season, {}))
 
+    def series(self, field: str, player_id: str) -> tuple[str | None, list[tuple[str, float]]]:
+        """``(the first day kept, [(day, place)])`` of the newest season on list
+        ``field``, oldest first; a day without the player has no entry."""
+        with self._lock:
+            history = self._data[max(self._data)] if self._data else {}
+            held = sorted(day for day, fields in history.items() if field in fields)
+            places = [
+                (day, history[day][field][player_id])
+                for day in held
+                if player_id in history[day][field]
+            ]
+        return (held[0] if held else None), places
+
     def moves(self, season: str, field: str, today: date, days: int = 7) -> dict[str, Move]:
         """Per player, how far he moved on list ``field`` against the newest copy at or
         before ``today - days`` (else the oldest copy that is at least a day older than

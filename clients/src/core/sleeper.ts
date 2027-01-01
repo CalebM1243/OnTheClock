@@ -41,6 +41,31 @@ export function mentionsPick(data: unknown, draftId: string): boolean {
   return text.includes(draftId) && /pick/i.test(text);
 }
 
+/** What the tap posts when the page's socket says the draft itself changed (a pause, a
+ * trade, the order): the draft's id and nothing else. */
+export const SLEEPER_DRAFT_CHANGED = "ontheclock-sleeper-draft-changed";
+
+/**
+ * Is this a new copy of `draftId` from the page's socket, other than for a pick? The
+ * frames are Phoenix's `[join_ref, ref, topic, event, payload]`, the event
+ * `draft_updated...` (see `auction-block.ts`). Which changes Sleeper sends one for isn't
+ * known, so this only brings a read forward.
+ */
+export function draftChanged(data: unknown, draftId: string): boolean {
+  const text = socketText(data);
+  if (text === null || !text.includes('"draft_updated')) return false;
+  let frame: unknown;
+  try {
+    frame = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(frame) || frame.length !== 5) return false;
+  const [, , topic, event] = frame as unknown[];
+  if (topic !== `draft:${draftId}` || typeof event !== "string") return false;
+  return event.startsWith("draft_updated") && event !== "draft_updated_by_pick";
+}
+
 /** A socket message as text: null for anything else, or past `MAX_HINT_SCAN_CHARS`. */
 export function socketText(data: unknown): string | null {
   let text: string;
@@ -57,8 +82,17 @@ export function socketText(data: unknown): string | null {
 
 /** The draft a message from the page tap is about, if it is the tap's hint. */
 export function readPickSeen(data: unknown): string | null {
+  return tapHint(data, SLEEPER_PICK_SEEN);
+}
+
+/** The draft the tap says changed, if the message is that. */
+export function readDraftChanged(data: unknown): string | null {
+  return tapHint(data, SLEEPER_DRAFT_CHANGED);
+}
+
+function tapHint(data: unknown, kind: string): string | null {
   if (typeof data !== "object" || data === null) return null;
   const message = data as { kind?: unknown; draftId?: unknown };
-  if (message.kind !== SLEEPER_PICK_SEEN || typeof message.draftId !== "string") return null;
+  if (message.kind !== kind || typeof message.draftId !== "string") return null;
   return DRAFT_ID.test(message.draftId) ? message.draftId : null;
 }

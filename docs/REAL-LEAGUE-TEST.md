@@ -77,6 +77,14 @@ not in this repository.
 If the bookmark does nothing, the page blocked it: open the console (F12), paste the whole
 of `clients/scripts/espn-league-capture.mjs` and press Enter.
 
+## Odd answers
+
+`clients/tests/espn-odd-answers.test.ts` reads the same recording thousands of times with one
+place changed each time (left out, empty, a text), and `backend/tests/unit/test_espn_odd_copies.py`
+does the same to what the server reads. To try all seven kinds of change, run by hand:
+`ODD=all npx vitest run tests/espn-odd-answers.test.ts` in `clients/`. The copies the reader
+sends are left in the system's temporary folder, under `espn-odd-answers`.
+
 ## Capturing again
 
 For a new test fixture. Read-only on ESPN; needs a signed-in ESPN tab on a league page you

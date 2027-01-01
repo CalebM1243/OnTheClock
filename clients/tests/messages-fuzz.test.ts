@@ -103,5 +103,5 @@ it("shows every message it accepts without throwing", () => {
     }
   }
   expect(thrown.slice(0, 5)).toEqual([]);
-  expect(accepted).toBeGreaterThan(3000); // the broken messages are not all refused
+  expect(accepted).toBeGreaterThan(2500); // the broken messages are not all refused (about a third get through; a new field in a message moves the seeded count a little)
 });

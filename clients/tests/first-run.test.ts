@@ -64,7 +64,7 @@ describe("checking the setup", () => {
     expect(result.text).toMatch(/^Ready\. The server answered and let you in/);
   });
 
-  it("asks for a sign-in on OnTheClock's own server before asking it anything else", async () => {
+  it("asks for a sign-in on Handcuff's own server before asking it anything else", async () => {
     const d = rig(200);
     const result = await checkSetup(d, DEFAULT_SERVER_URL, "  ", false);
     expect(result).toMatchObject({ kind: "bad", ready: false });
@@ -152,7 +152,7 @@ describe("checking the setup", () => {
 });
 
 describe("the settings page's links", () => {
-  it("point at the server in use, or OnTheClock's own", () => {
+  it("point at the server in use, or Handcuff's own", () => {
     expect(serverPageHref(DEFAULT_SERVER_URL, "/app/guide/")).toBe(
       `${DEFAULT_SERVER_URL}/app/guide/`,
     );

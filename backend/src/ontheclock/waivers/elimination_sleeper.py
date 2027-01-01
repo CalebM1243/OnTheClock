@@ -17,12 +17,14 @@ from typing import Any
 
 from ontheclock.adapters.sleeper.seasons import GUILLOTINE_TYPE, obj, to_int
 from ontheclock.adapters.sleeper.team_names import team_names_of
+from ontheclock.inseason.seasons import finite_numbers
 from ontheclock.waivers.elimination import (
     LAST_NFL_WEEK,
     EliminationState,
     GuillotineView,
     LivingTeam,
 )
+from ontheclock.waivers.season_end import season_over_text, sleeper_over
 
 
 @dataclass(frozen=True)
@@ -118,6 +120,20 @@ def elimination_state(
         alive=tuple(alive),
         out=out,
     )
+
+
+def league_over(league: Mapping[str, Any], rosters: object, week: int) -> str | None:
+    """The plain message for a league of either kind that is decided before ``week`` ends,
+    else ``None``: past its last week by its settings, or a guillotine league with one team
+    left (its winner has no lineup to set, however many weeks the NFL still plays)."""
+    if not isinstance(rosters, list):
+        return None
+    if not is_guillotine(league):
+        return sleeper_over(finite_numbers(league.get("settings")), week, len(rosters))
+    state = elimination_state(league, rosters, week=week)
+    if state is None or len(state.alive) > 1 or not state.out:
+        return None
+    return season_over_text(max((w for w in state.out.values() if w), default=week))
 
 
 def _final_week(current: int, alive: int, out: Mapping[int, int | None]) -> int:

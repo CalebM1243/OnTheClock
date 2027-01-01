@@ -71,9 +71,9 @@ Robust RB without pick odds (the same test as every other row):
 ## The rules
 
 - **Robust RB** (`robust-rb`): Take running backs with two of your first three picks.
-- **Avoid bye-week clashes** (`bye-weeks`): Avoid starters at one position who share a bye week. Measured another way: Issue #306: measured on every real roster of the tune drafts.
-- **Late-round breakout picks** (`breakout-picks`): In late rounds, pick the players a model rates likeliest to break out (age, depth chart, an opening on the team), not the best projection. Measured another way: Issue #314: breakout classifiers, fit on one season and tested on the other.
-- **Nominate to drain budgets (auction)** (`drain-nominations`): In an auction, nominate players you do not need so that other teams spend on them. Measured another way: Issue #313: 2,719 verified auction rooms, 2024 to 2026.
+- **Avoid bye-week clashes** (`bye-weeks`): Avoid starters at one position who share a bye week. Measured another way: Measured on every real roster of the drafts we set the advice up with.
+- **Late-round breakout picks** (`breakout-picks`): In late rounds, pick the players a model rates likeliest to break out (age, depth chart, an opening on the team), not the best projection. Measured another way: Models that guess who breaks out, built on one season and tested on the other.
+- **Nominate to drain budgets (auction)** (`drain-nominations`): In an auction, nominate players you do not need so that other teams spend on them. Measured another way: 2,719 real auctions, 2024 to 2026.
 - **Extra bench WR** (`bench-wr`): Spend the fourth-to-last pick on one more wide receiver.
 - **QB-WR stack** (`stack`): Once you have a quarterback, prefer his own wide receivers when the advice lists one near the top.
 - **Early tight end** (`early-te`): Take a tight end by round 3.

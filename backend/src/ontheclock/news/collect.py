@@ -111,7 +111,7 @@ def collect(
 ) -> Run:
     """Read each source (``clock`` is read after each answer arrives, so a line is
     stamped with when the body was in hand, not when the run began) and add the day's
-    checkpoint, all under the one lock. With ``authorities`` (name -> https URL) the
+    checkpoint, all under the one lock. With ``authorities`` the
     head is then stamped by each; a stamp that fails is reported and never fails the run."""
     work: list[tuple[Source, int | None]] = []
     for source in sources:
@@ -174,7 +174,12 @@ def _stamp_with(
             roots = pinned_roots(authority, folder)
         except AnchorError:
             roots = None  # the stamp is still kept; verify says it was not signature-checked
-    answer, stamp = request_stamp(authority.url, imprint_of(seq, head), http)
+    answer, stamp = request_stamp(
+        authority.url,
+        imprint_of(seq, head),
+        http,
+        shipped_root=authority.root_pem is not None,
+    )
     if roots is not None:
         check_signature(answer, roots, stamp.gen_time)
     file = f"{ANCHOR_DIR}/{seq}-{authority.name}.tsr"

@@ -9,9 +9,11 @@ two windows (US Eastern time) and less often otherwise:
   leagues, 80% of claims ran Wednesday 3 AM (day 2) and leagues set to day 1 ran
   Tuesday 3 AM. Leagues with daily waivers also run at 3 AM on other days, so for them
   every evening before a run counts.
-* **Game day**: Thursday to Monday from the morning reports to the last kickoff
-  (inactives come out about 90 minutes before each kickoff). Friday and Saturday have
-  games on Thanksgiving, at Christmas and late in the season.
+* **Game day**: Thursday to Monday from the morning reports to the last kickoff. Friday
+  and Saturday have games on Thanksgiving, at Christmas and late in the season. Games
+  also fall outside those hours (Wednesdays, a Tuesday, a Monday afternoon), so the
+  two hours before any kickoff of the schedule are a game day too: the inactives come
+  out about 90 minutes before it.
 """
 
 from __future__ import annotations
@@ -45,6 +47,8 @@ CALM_SECONDS = 30 * 60
 """... and outside one."""
 GAME_REACH = timedelta(hours=36)
 """A game day needs a kickoff of the advised week this close, before or after."""
+INACTIVES_LEAD = timedelta(hours=2)
+"""This long before a kickoff is a game day, whatever the weekday and hour."""
 
 
 class NewsWindow(StrEnum):
@@ -63,7 +67,8 @@ def news_window(
     ``run_day``: the league's ``waiver_day_of_week``; ``None`` or out of range reads as
     Wednesday. ``daily``: the league runs waivers every day. ``kickoffs``: the advised
     week's kickoffs; a game day then needs one within :data:`GAME_REACH` of ``at`` (the
-    week before the opener has Thursdays with no game). ``None``: no readable schedule,
+    week before the opener has Thursdays with no game), and any of them in the next
+    :data:`INACTIVES_LEAD` makes it one. ``None``: no readable schedule,
     so the weekday and hour alone decide."""
     if at.tzinfo is None:
         raise ValueError("at needs a time zone")
@@ -74,11 +79,14 @@ def news_window(
         return NewsWindow.WAIVER_RUN
     if daily and _next_daily_run(local) - local <= DAILY_LEAD:
         return NewsWindow.WAIVER_RUN
+    games = None if kickoffs is None else list(kickoffs)
+    if games is not None and any(timedelta(0) <= k - at <= INACTIVES_LEAD for k in games):
+        return NewsWindow.GAME_DAY
     span = GAME_DAYS.get(local.weekday())
     if (
         span is not None
         and span[0] <= local.time() < span[1]
-        and (kickoffs is None or any(abs(k - at) <= GAME_REACH for k in kickoffs))
+        and (games is None or any(abs(k - at) <= GAME_REACH for k in games))
     ):
         return NewsWindow.GAME_DAY
     return None

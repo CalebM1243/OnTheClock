@@ -76,7 +76,7 @@ export function feedProblems(reads, minutes, auction = false) {
  * @param {{pickNo: number, name: string, seconds: number | null, verdict: string, unnamed?: boolean}[]} lots
  *   per nomination watched: the player's name, how long the panel took to show him
  *   (null: it never did), the card's verdict line then, and whether the card showed
- *   him as "Not on your sheet" (a player the advice has no row for) instead of by name
+ *   him as "A player not on our list" (a player the advice has no row for) instead of by name
  */
 export function blockProblems(lots, limitSeconds = BLOCK_LIMIT_SECONDS) {
     if (lots.length === 0) return [];
@@ -96,7 +96,7 @@ export function blockProblems(lots, limitSeconds = BLOCK_LIMIT_SECONDS) {
     const unnamed = lots.filter((lot) => lot.seconds !== null && lot.unnamed === true);
     if (unnamed.length > lots.length * UNNAMED_SHARE) {
         problems.push(
-            `Block: the panel named only ${lots.length - unnamed.length - never.length} of ${lots.length} players put up; ${unnamed.length} showed as "Not on your sheet" (first: ${unnamed[0].name}).`,
+            `Block: the panel named only ${lots.length - unnamed.length - never.length} of ${lots.length} players put up; ${unnamed.length} showed as "A player not on our list" (first: ${unnamed[0].name}).`,
         );
     }
     const noVerdict = lots.filter((lot) => lot.seconds !== null && lot.verdict.trim() === "");

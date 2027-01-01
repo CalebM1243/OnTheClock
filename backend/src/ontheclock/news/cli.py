@@ -10,7 +10,8 @@ ontheclock news check-events events.json --out data/news [--cutoff 2027-08-20T00
     check an agent's events: the schema, the cited lines, the quotes, and that the
     evidence was in the log by the cutoff
 ontheclock news extract --out data/news --cutoff 2026-08-21T00:00:00+00:00 [--since TIME]
-                        [--model ID] [--teams KC NONE] [--dry-run]
+                        --week-1 2026-09-09 [--read N] [--model ID] [--teams KC NONE]
+                        [--dry-run]
     agents on the subscription turn the news in the log into events (run folder in
     <out>/runs/; exit 3 on the plan's usage limit, 4 on a run cap; run again to resume)
 ontheclock news ranks --cutoff TIME --out FILE [--source FILE_OR_URL] [--ids FILE_OR_URL]
@@ -18,13 +19,17 @@ ontheclock news ranks --cutoff TIME --out FILE [--source FILE_OR_URL] [--ids FIL
 ontheclock news arms --season 2027 --cutoff TIME --events FILE [FILE ...] --out DIR
                      [--snapshots DIR] [--captures DIR] [--evidence data/news] [--ranks FILE]
     write the 2027 test's forecast files and print the ``news seal`` command for them
+ontheclock news arms --check --season 2027 --cutoff TIME [--snapshots DIR] [--captures DIR]
+    only print the copy of Sleeper's numbers that would be used (exit 1: there is none)
 ontheclock news seal ...                     seal a test's forecasts (see seal_cli)
 ontheclock news leak-check --questions FILE --out DIR --model ID
 ontheclock news leak-check --score DIR --key FILE
     the 2026 test's check that the model does not know the season (docs/NEWS_TEST_2026.md)
-ontheclock news audit --out data/news --run ID [ID ...] [--agree-with ID] [--dry-run]
+ontheclock news audit --out data/news --run ID [ID ...] [--agree-with ID] [--off CLASS ...]
+                      [--dry-run]
     a second model judges a sample of the runs' events against the text they quote, and
-    looks for events missed in items nothing was taken from
+    looks for events missed in items nothing was taken from; on PASS it writes the events
+    that passed (final-<run id>.json)
 ontheclock news score-2026 --events FILE ... --projections FILE --ranks FILE --playerids FILE
                            (--check | --results DIR --events-sha256 HASH ...)
     the 2026 test's one scoring run (docs/NEWS_TEST_2026.md)
@@ -84,6 +89,7 @@ from ontheclock.news.coverage import coverage
 from ontheclock.news.effects import EffectError
 from ontheclock.news.events import (
     Confidence,
+    EventClass,
     EventError,
     EvidenceIndex,
     check_evidence,
@@ -170,6 +176,14 @@ def _add_leak_and_audit(commands: argparse._SubParsersAction[argparse.ArgumentPa
         metavar="RUN",
         help="run(s) of a second read: audit only the events both report",
     )
+    auditing.add_argument(
+        "--off",
+        nargs="+",
+        default=[],
+        choices=[c.value for c in EventClass],
+        metavar="CLASS",
+        help="leave these classes out of the sample and the final files",
+    )
     auditing.add_argument("--model", type=_model, default=JUDGE_MODEL)
     auditing.add_argument("--seed", type=int, default=SEED)
     auditing.add_argument("--claude", default="claude", help="the Claude Code program")
@@ -199,8 +213,11 @@ def _add_arms(commands: argparse._SubParsersAction[argparse.ArgumentParser]) -> 
     command = commands.add_parser("arms", help="write the 2027 test's forecast files")
     command.add_argument("--season", type=_season, required=True)
     command.add_argument("--cutoff", type=_aware, required=True, help="a time with a zone")
-    command.add_argument("--events", type=Path, nargs="+", required=True, help="events files")
-    command.add_argument("--out", type=Path, required=True, help="where to write the files")
+    command.add_argument(
+        "--check", action="store_true", help="only print the copy that would be used"
+    )
+    command.add_argument("--events", type=Path, nargs="+", help="events files")
+    command.add_argument("--out", type=Path, help="where to write the files")
     command.add_argument("--evidence", type=Path, default=DEFAULT_EVIDENCE)
     command.add_argument("--snapshots", type=Path, help="the folder of `sleeper snapshot`")
     command.add_argument("--captures", type=Path, help="the folder of `admin captures pull`")
@@ -336,6 +353,12 @@ def add_parser(platforms: argparse._SubParsersAction[argparse.ArgumentParser]) -
     )
     extraction.add_argument("--model", type=_model, default=DEFAULT_MODEL)
     extraction.add_argument(
+        "--week-1", type=_iso, required=True, help="the day week 1 of the season starts"
+    )
+    extraction.add_argument(
+        "--read", type=_positive, default=1, help="2 and up: read the same news again"
+    )
+    extraction.add_argument(
         "--teams", nargs="+", choices=sorted({*NFL_TEAMS, NO_TEAM}), metavar="TEAM"
     )
     extraction.add_argument("--claude", default="claude", help="the Claude Code program")
@@ -451,6 +474,8 @@ def _extract(args: argparse.Namespace) -> int:
         args.model,
         frozenset(args.teams) if args.teams else None,
         args.claude,
+        week_1=args.week_1,
+        read=args.read,
     )
     try:
         outcome = dry_run(request) if args.dry_run else extract(request)
@@ -493,6 +518,7 @@ def _audit(args: argparse.Namespace) -> int:
         args.model,
         args.seed,
         args.claude,
+        off=tuple(args.off),
     )
     try:
         outcome = audit_run.dry_run(request) if args.dry_run else audit_run.run_audit(request)
@@ -597,7 +623,23 @@ def _score_2027(args: argparse.Namespace) -> int:
     return 0
 
 
+def _arms_check(args: argparse.Namespace) -> int:
+    try:
+        lines = arms.check(args.season, args.cutoff.astimezone(UTC), args.snapshots, args.captures)
+    except (SnapshotError, OSError, ValueError) as error:
+        print(f"failed: {error}", file=sys.stderr)
+        return 1
+    for line in lines:
+        print(line)
+    return 0
+
+
 def _arms(args: argparse.Namespace) -> int:
+    if args.check:
+        return _arms_check(args)
+    if args.events is None or args.out is None:
+        print("failed: --events and --out are needed (or --check)", file=sys.stderr)
+        return 1
     if args.cutoff > _now():
         print("failed: the cutoff has not passed: run this after it", file=sys.stderr)
         return 1

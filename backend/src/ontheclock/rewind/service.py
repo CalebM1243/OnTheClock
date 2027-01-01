@@ -54,6 +54,8 @@ from ontheclock.rewind.data import (
     load_season,
     season_dir,
 )
+from ontheclock.rewind.hindsight import Hindsight, best_team
+from ontheclock.rewind.hindsight import refusal as hindsight_refusal
 from ontheclock.workers import stop_now
 
 log = logging.getLogger(__name__)
@@ -108,6 +110,8 @@ class RewindJob:
     draft: str
     """The :class:`CorpusDraft`, as JSON."""
     seat: int
+    kind: str = "rewind"
+    """``rewind``, or ``hindsight`` (:mod:`ontheclock.rewind.hindsight`)."""
 
 
 _LOADED: dict[str, tuple[tuple[tuple[str, int, int], ...], SeasonData]] = {}
@@ -126,6 +130,8 @@ def run_job(job: RewindJob) -> str:
         _LOADED[job.season] = (signature, load_season(root, job.season))
     data = _LOADED[job.season][1]
     draft = CorpusDraft.model_validate_json(job.draft)
+    if job.kind == "hindsight":
+        return best_team(draft, job.seat, data).model_dump_json()
     return rewind_seat(draft, job.seat, data, rewind_config()).model_dump_json()
 
 
@@ -336,7 +342,9 @@ class RewindService:
         self._live_drafts = live_drafts
         self._slot = asyncio.Semaphore(1)
         self._waiting = 0
-        self._cache: OrderedDict[tuple[str, Key], tuple[Any, DraftRewind]] = OrderedDict()
+        self._cache: OrderedDict[tuple[str, Key], tuple[Any, DraftRewind | Hindsight]] = (
+            OrderedDict()
+        )
 
     def close(self) -> None:
         self._runner.close()
@@ -372,25 +380,57 @@ class RewindService:
         self, caller: str, draft_id: str, *, username: str | None = None, seat: int | None = None
     ) -> DraftRewind:
         draft, seat = await self._draft(draft_id, username, seat)
+        return await self.rewind_of(caller, draft_id, draft, seat)
+
+    async def rewind_of(self, caller: str, key: str, draft: CorpusDraft, seat: int) -> DraftRewind:
+        """:meth:`rewind` of a draft already read (an ESPN league's, #2263)."""
         reason = refusal(draft, seat)
         if reason is not None:
             raise RewindRefusedError(reason)
         await self._ensure(draft.season)
+        return await self._answer(caller, "sleeper", key, draft, seat, DraftRewind)
+
+    async def hindsight(self, caller: str, draft_id: str, username: str) -> Hindsight:
+        """The best team ``username`` could have drafted (#2149), once the season's last
+        week has been played. Same worker and limits as a rewind."""
+        draft, seat = await self._draft(draft_id, username, None)
+        return await self.hindsight_of(caller, draft_id, draft, seat)
+
+    async def hindsight_of(self, caller: str, key: str, draft: CorpusDraft, seat: int) -> Hindsight:
+        """:meth:`hindsight` of a draft already read (an ESPN league's, #2263). ``key``
+        names it in this caller's cache."""
+        reason = hindsight_refusal(draft, seat)
+        if reason is not None:
+            raise RewindRefusedError(reason)
+        await self._ensure(draft.season)
+        played, finished = _nfl_weeks(await self._client.get_raw_nfl_state(), draft.season)
+        if not finished and played < WEEKS:
+            raise RewindRefusedError(f"This opens after the {draft.season} season's last week.")
+        return await self._answer(caller, "hindsight", key, draft, seat, Hindsight)
+
+    async def _answer[A: (DraftRewind, Hindsight)](
+        self, caller: str, kind: str, draft_id: str, draft: CorpusDraft, seat: int, shape: type[A]
+    ) -> A:
         signature = files_signature(season_dir(self._root, draft.season))
-        key = (caller, ("sleeper", draft_id, seat))
+        key = (caller, (kind, draft_id, seat))
         kept = self._cache.get(key)
-        if kept is not None and kept[0] == signature:
+        if kept is not None and kept[0] == signature and isinstance(kept[1], shape):
             self._cache.move_to_end(key)
             return kept[1]
-        answer = await self._run(
-            RewindJob(str(self._root), draft.season, draft.model_dump_json(), seat)
+        job = RewindJob(
+            str(self._root),
+            draft.season,
+            draft.model_dump_json(),
+            seat,
+            "hindsight" if kind == "hindsight" else "rewind",
         )
+        answer = shape.model_validate_json(await self._run(job))
         self._cache[key] = (signature, answer)
         while len(self._cache) > CACHE_SIZE:
             self._cache.popitem(last=False)
         return answer
 
-    async def _run(self, job: RewindJob) -> DraftRewind:
+    async def _run(self, job: RewindJob) -> str:
         if self._live_drafts() > 0:
             raise RewindBusyError(
                 "A live draft is under way on the server. Rewinds wait until it is over,"
@@ -404,7 +444,7 @@ class RewindService:
                 raw = await self._runner.run(job, self._time_limit_s)
         finally:
             self._waiting -= 1
-        return DraftRewind.model_validate_json(raw)
+        return raw
 
     async def _ensure(self, season: str) -> None:
         state = await self._client.get_raw_nfl_state()

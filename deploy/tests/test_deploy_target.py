@@ -24,6 +24,7 @@ import server_alert as sa
 READY = dt.State("ready")
 PENDING = dt.State("pending", "still running: lint")
 BAD = dt.State("bad", "lint: failure")
+CANCELLED = dt.State("cancelled", "scan: cancelled")
 NO_CI = dt.State("no-ci")
 
 # main, newest first: e (docs only), d, c, b, a.
@@ -213,6 +214,67 @@ class ClassifyPushOnly(unittest.TestCase):
         checks = [check("deploy: Railway", "in_progress", None, suite=5)]
         self.assertEqual(dt.classify(runs, checks).status, "ready")
 
+    def test_a_passed_check_left_in_progress_is_finished(self) -> None:
+        # 12-24: GitHub kept a passed check at in_progress; the deploy waited, then failed.
+        stuck = [check("lint"), check("scan", "in_progress", "success")]
+        self.assertEqual(dt.classify([backend()], stuck).status, "ready")
+        stuck_run = push_run(".github/workflows/clients.yml", "in_progress", "success", suite=3)
+        self.assertEqual(dt.classify([backend(), stuck_run], [check("lint")]).status, "ready")
+        self.assertEqual(
+            dt.classify([backend("in_progress", "success")], [check("lint")]).status, "ready"
+        )
+
+    def test_a_failed_check_left_in_progress_is_bad(self) -> None:
+        stuck = [check("lint"), check("scan", "in_progress", "failure")]
+        self.assertEqual(dt.classify([backend()], stuck).status, "bad")
+        self.assertEqual(dt.classify([backend("in_progress", "failure")], []).status, "bad")
+
+    def test_the_audit_and_the_store_zip_are_not_waited_for_but_can_block(self) -> None:
+        for path in dt.NOT_NEEDED_IN_TIME:
+            with self.subTest(path):
+                queued = push_run(path, "queued", None, suite=3)
+                checks = [check("lint"), check("late", "queued", None, suite=3)]
+                self.assertEqual(dt.classify([backend(), queued], checks).status, "ready")
+                checks = [
+                    check("lint"),
+                    check("late", "queued", None, suite=3),
+                    check("early", conclusion="failure", suite=3),
+                ]
+                self.assertEqual(dt.classify([backend(), queued], checks).status, "bad")
+                failed = push_run(path, conclusion="failure", suite=3)
+                self.assertEqual(dt.classify([backend(), failed], []).status, "bad")
+
+    def test_a_cancelled_push_run_is_cancelled_never_ready(self) -> None:
+        for path in (".github/workflows/secret-scan.yml", *dt.NOT_NEEDED_IN_TIME):
+            with self.subTest(path):
+                dropped = push_run(path, conclusion="cancelled", suite=3)
+                state = dt.classify([backend(), dropped], [check("lint")])
+                self.assertEqual(state.status, "cancelled")
+                self.assertIn("cancelled", state.detail)
+        cancelled = [check("lint", conclusion="cancelled")]
+        self.assertEqual(dt.classify([backend()], cancelled).status, "cancelled")
+        stopped = backend(conclusion="cancelled")
+        self.assertEqual(dt.classify([stopped], []).status, "cancelled")
+
+    def test_a_failure_beside_a_cancellation_is_bad(self) -> None:
+        checks = [check("lint", conclusion="failure"), check("types", conclusion="cancelled")]
+        self.assertEqual(dt.classify([backend()], checks).status, "bad")
+        dropped = push_run(".github/workflows/audit.yml", conclusion="cancelled", suite=3)
+        state = dt.classify([backend(conclusion="failure"), dropped], [])
+        self.assertEqual(state.status, "bad")
+        stopped = backend(conclusion="cancelled")
+        scan = push_run(".github/workflows/secret-scan.yml", conclusion="failure")
+        self.assertEqual(dt.classify([stopped, scan], []).status, "bad")
+
+    def test_a_cancellation_beside_a_running_check_is_pending(self) -> None:
+        checks = [check("lint", conclusion="cancelled"), check("types", "queued", None)]
+        self.assertEqual(dt.classify([backend()], checks).status, "pending")
+
+    def test_the_workflows_named_exist(self) -> None:
+        root = Path(__file__).resolve().parents[2]
+        for path in (dt.BACKEND_PATH, *dt.NOT_WAITED_FOR_WORKFLOWS, *dt.NOT_NEEDED_IN_TIME):
+            self.assertTrue((root / path).is_file(), path)
+
     def test_no_backend_push_run_is_no_ci(self) -> None:
         clients = push_run(".github/workflows/clients.yml")
         self.assertEqual(dt.classify([clients], [check("lint")]).status, "no-ci")
@@ -223,6 +285,32 @@ class ClassifyPushOnly(unittest.TestCase):
         self.assertEqual(dt.classify([run], [check("lint")]).status, "ready")
 
 
+class Workflows(unittest.TestCase):
+    def test_no_push_to_main_shares_a_queue_with_another(self) -> None:
+        # GitHub cancels the run waiting in a group when a newer one joins it, whatever
+        # cancel-in-progress says: a push run must be in a group of its own commit.
+        root = Path(__file__).resolve().parents[2]
+        checked = []
+        for path in sorted((root / ".github" / "workflows").glob("*.yml")):
+            text = path.read_text(encoding="utf-8")
+            if "\n  push:\n" not in text or "\nconcurrency:\n" not in text:
+                continue
+            group = text.split("\nconcurrency:\n", 1)[1].split("group:", 1)[1].split("\n")[0]
+            self.assertIn("github.sha", group, path.name)
+            checked.append(path.name)
+        self.assertIn("secret-scan.yml", checked)
+
+    def test_a_waiting_deploy_alert_holds_up_no_deploy(self) -> None:
+        # 12-28 (#2403): a workflow-wide group is held until the last job ends.
+        root = Path(__file__).resolve().parents[2]
+        text = (root / ".github" / "workflows" / "deploy.yml").read_text(encoding="utf-8")
+        head, jobs = text.split("\njobs:\n", 1)
+        self.assertNotIn("\nconcurrency:", head)
+        deploy, alert = jobs.split("\n  alert:\n", 1)
+        self.assertIn("\n    concurrency:\n      group: deploy-production\n", deploy)
+        self.assertIn("\n    concurrency:\n      group: deploy-alert\n", alert)
+
+
 class Decide(unittest.TestCase):
     def test_the_runs_own_commit_when_it_is_newest_ready(self) -> None:
         # The 12-16 starvation: main moved on to d and e while c's checks ran. c is
@@ -231,6 +319,11 @@ class Decide(unittest.TestCase):
 
     def test_a_newer_ready_commit_wins(self) -> None:
         self.assertEqual(dt.decide(MAIN, B, states(e=NO_CI)), ("deploy", D))
+
+    def test_the_quiet_hour_run_deploys_only_the_newest_of_several_waiting(self) -> None:
+        # Pushes b, c and d each waited for a quiet hour (exit 3). The scheduled run
+        # starts from main's head (e, docs only), so it deploys d alone, never b or c.
+        self.assertEqual(dt.decide(MAIN, MAIN[0], states(e=NO_CI)), ("deploy", D))
 
     def test_never_older_than_the_anchor(self) -> None:
         # c still running, b and a ready: wait for c, don't go back to b.
@@ -246,6 +339,25 @@ class Decide(unittest.TestCase):
 
     def test_bad_anchor_but_a_newer_commit_ready_deploys_it(self) -> None:
         self.assertEqual(dt.decide(MAIN, C, states(e=NO_CI, c=BAD)), ("deploy", D))
+
+    def test_cancelled_anchor_waits_for_a_newer_commit_still_running(self) -> None:
+        # 12-27: merges dropped c's waiting runs; d is still being checked.
+        verdict, what = dt.decide(MAIN, C, states(e=NO_CI, d=PENDING, c=CANCELLED))
+        self.assertEqual(verdict, "wait")
+        self.assertIn("cancelled", what)
+
+    def test_cancelled_anchor_deploys_a_newer_ready_commit(self) -> None:
+        self.assertEqual(dt.decide(MAIN, C, states(e=NO_CI, c=CANCELLED)), ("deploy", D))
+
+    def test_cancelled_anchor_with_nothing_newer_running_fails(self) -> None:
+        for newer in (BAD, CANCELLED, NO_CI):
+            with self.subTest(newer.status):
+                table = states(e=NO_CI, d=newer, c=CANCELLED)
+                self.assertEqual(dt.decide(MAIN, C, table)[0], "fail")
+        self.assertEqual(dt.decide(MAIN, D, states(e=NO_CI, d=CANCELLED))[0], "fail")
+
+    def test_a_newer_cancelled_commit_is_passed_over(self) -> None:
+        self.assertEqual(dt.decide(MAIN, B, states(e=NO_CI, d=CANCELLED)), ("deploy", C))
 
     def test_by_hand_on_a_docs_only_head_anchors_on_the_newest_with_checks(
         self,

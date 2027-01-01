@@ -188,7 +188,30 @@ class Made:
     staler: set[str] = field(default_factory=set)
     """Of those, the games whose table had a later copy a decision could have read."""
 
+    def thinner(self) -> dict[int, tuple[int, int]]:
+        """Week -> how many games' last copy a decision could read (taken :data:`EARLY_S`
+        before the kickoff) lacks a book's market that an earlier such copy held, and how
+        many (book, market) pairs it lacks. Counts only: no price, name or line."""
+        copies: dict[tuple[int, str], dict[datetime, set[tuple[str, str]]]] = defaultdict(
+            lambda: defaultdict(set)
+        )
+        for row in self.rows:
+            taken = _when(row["snapshot_time"], "the quote file")
+            kickoff = _when(row["commence_time"], "the quote file")
+            if (kickoff - taken).total_seconds() >= EARLY_S:
+                copies[int(row["week"]), row["event_id"]][taken].add(
+                    (row["bookmaker"], row["market"])
+                )
+        found: dict[int, tuple[int, int]] = {}
+        for (week, _), by_time in copies.items():
+            *earlier, last = (pairs for _, pairs in sorted(by_time.items()))
+            lacking = len(set().union(*earlier) - last)
+            games, pairs = found.get(week, (0, 0))
+            found[week] = (games + (lacking > 0), pairs + lacking)
+        return found
+
     def summary(self) -> str:
+        thinner = self.thinner()
         games: dict[int, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
         sides: dict[tuple[int, str], list[int]] = defaultdict(lambda: [0, 0])
         for row in self.rows:
@@ -201,6 +224,12 @@ class Made:
             lines.append(
                 f"week {week}: {prices} prices of {len(found)} games, "
                 f"{times[0]} to {times[-1]} times a game"
+            )
+            thin, pairs = thinner.get(week, (0, 0))
+            lines.append(
+                f"  week {week}: the last copy before kickoff lacks a book's market that an "
+                f"earlier copy held in {thin} of {len(found)} games ({pairs} book and market "
+                "pairs, read from the earlier copy)"
             )
         for (week, market), (both, over) in sorted(sides.items()):
             lines.append(f"  week {week} {market}: {both} over and under, {over} over only")

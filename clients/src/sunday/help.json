@@ -1,0 +1,8 @@
+{
+  "name": "Sunday on the TV",
+  "href": "/app/sunday/",
+  "answers": "Every matchup of your league, live, for a shared screen.",
+  "read": "Each card shows two teams and their scores.",
+  "source": "The same live read as the Lineup tab.",
+  "limits": "It gives no advice and can lag the television."
+}

@@ -11,6 +11,10 @@
     ontheclock admin captures pull --out DIR    copy the server's in-season captures here
                                                 (--new-record: after a lost server disk)
     ontheclock admin trade-offers NAME --db F   what came of an account's marked trade offers
+    ontheclock admin deletions save --out FILE  before a copy of the disk is put back: the
+                                                numbers of the deleted accounts
+    ontheclock admin deletions repeat FILE      after it: which accounts came back; with
+                                                --yes, delete them again
 
 The ``accounts`` commands talk to a server, ``--server https://...`` (or
 ``ONTHECLOCK_SERVER``), with the admin token from ``ONTHECLOCK_ADMIN_TOKEN``: never
@@ -22,6 +26,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import os
 import secrets
 import sys
@@ -65,6 +70,17 @@ def add_parser(groups: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     )
     offers.add_argument("name", help="the account")
     offers.add_argument("--db", type=Path, required=True, help="the server's accounts file")
+    deletions = commands.add_parser(
+        "deletions", help="deleted accounts, around putting a copy of the disk back"
+    )
+    actions = deletions.add_subparsers(dest="action", required=True)
+    save = actions.add_parser("save", help="save the deleted accounts' numbers")
+    save.add_argument("--out", type=Path, required=True, help="the file to save them in")
+    repeat = actions.add_parser("repeat", help="delete again the accounts that came back")
+    repeat.add_argument("file", type=Path, help="the file `deletions save` wrote")
+    repeat.add_argument("--yes", action="store_true", help="delete them (can't be undone)")
+    for action in (save, repeat):
+        action.add_argument("--server", help="the server's https address (or ONTHECLOCK_SERVER)")
     models_cli.add_parser(commands)
     captures = commands.add_parser("captures", help="copy the server's in-season captures")
     captures.add_argument("action", choices=("pull",))
@@ -91,6 +107,8 @@ def run(args: argparse.Namespace) -> int:
         return _pull_captures(args)
     if args.command == "trade-offers":
         return _trade_offers(args)
+    if args.command == "deletions":
+        return _deletions(args)
     if args.action not in NO_NAME and not args.name:
         raise SystemExit(f"`accounts {args.action}` needs the account's NAME")
     if args.db is not None:
@@ -131,6 +149,122 @@ def _trade_offers(args: argparse.Namespace) -> int:
     finally:
         store.close()
     return 0
+
+
+def _deletions(args: argparse.Namespace) -> int:
+    """Save the deleted accounts' numbers, or send a saved list back (docs/DEPLOY.md,
+    "Putting a copy of the disk back"). Numbers only: the file says nothing about
+    anyone."""
+    server = args.server or os.environ.get("ONTHECLOCK_SERVER", "")
+    if not server:
+        raise SystemExit("say which server: --server https://... (or set ONTHECLOCK_SERVER)")
+    token = os.environ.get("ONTHECLOCK_ADMIN_TOKEN", "").strip().lstrip("\ufeff")
+    if not token:
+        raise SystemExit(
+            "set ONTHECLOCK_ADMIN_TOKEN to the server's admin token first (PowerShell: "
+            "$env:ONTHECLOCK_ADMIN_TOKEN = Read-Host 'admin token')"
+        )
+    url = f"{_base_url(server)}/api/v1/admin/deleted-accounts"
+    body: dict[str, Any] | None = None
+    if args.action == "repeat":
+        body = _repeat_body(args.file, bool(args.yes))
+        if body is None:
+            return 1
+        url += "/repeat"
+    elif args.out.exists():
+        # The list saved before the restore is the only one that is right.
+        print(f"error: {args.out} exists already; it is not overwritten", file=sys.stderr)
+        return 1
+    data = _ask_deletions(url, token, body)
+    if data is None:
+        return 1
+    if body is None:
+        args.out.write_text(json.dumps(data), encoding="utf-8")
+        print(f"{len(data['numbers'])} deleted accounts' numbers saved in {args.out}")
+        return 0
+    return _report_repeat(data, _shown_file(args.file))
+
+
+def _repeat_body(saved: Path, yes: bool) -> dict[str, Any] | None:
+    """What to send back: the saved list and, with --yes, the accounts the run without
+    it showed. ``None`` (said on stderr) when either can't be read."""
+    try:
+        body = json.loads(saved.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        print(f"error: {saved} can't be read ({type(exc).__name__})", file=sys.stderr)
+        return None
+    if not isinstance(body, dict):
+        print(f"error: {saved} is not a saved list", file=sys.stderr)
+        return None
+    body["apply"] = yes
+    if yes:
+        # Only what the run without --yes showed is deleted.
+        try:
+            body["expect"] = json.loads(_shown_file(saved).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            print(
+                "error: run the command without --yes first, to see which accounts are back",
+                file=sys.stderr,
+            )
+            return None
+    return body
+
+
+def _ask_deletions(url: str, token: str, body: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The server's answer, or ``None`` (said on stderr) when it can't be had."""
+    try:
+        with httpx.Client(timeout=TIMEOUT_SECONDS, follow_redirects=False) as client:
+            response = client.request(
+                "GET" if body is None else "POST",
+                url,
+                json=body,
+                headers={"Authorization": f"Bearer {token}"},
+            )
+    except httpx.HTTPError as exc:
+        print(f"error: could not reach the server ({type(exc).__name__})", file=sys.stderr)
+        return None
+    if response.status_code >= 400:
+        try:
+            detail = response.json().get("detail", response.text)
+        except (ValueError, AttributeError):
+            detail = response.text[:200]
+        print(f"error ({response.status_code}): {detail}", file=sys.stderr)
+        return None
+    data: dict[str, Any] = response.json()
+    return data
+
+
+def _report_repeat(data: dict[str, Any], shown: Path) -> int:
+    """Say what the server answered, and keep beside the list what --yes may delete."""
+    if not data["applied"]:
+        shown.write_text(json.dumps(data["restored"]), encoding="utf-8")
+        print(
+            f"{len(data['restored'])} deleted accounts are back in this copy: "
+            f"{data['restored']}. Nothing was deleted; run again with --yes to delete them."
+        )
+        if len(data["restored"]) > data["most"]:
+            print(
+                f"That is more than the {data['most']} the server deletes at once, so "
+                "--yes will be refused. Check the list; if it is right, delete them "
+                "one by one (`admin accounts delete NAME`)."
+            )
+        return 0
+    print(f"deleted again: {len(data['deleted'])} accounts {data['deleted']}")
+    shown.write_text(json.dumps(data["kept"]), encoding="utf-8")
+    if data["kept"]:
+        print(
+            f"error: {len(data['kept'])} accounts were kept because some of their data "
+            f"couldn't be deleted: {data['kept']}. Run the command again.",
+            file=sys.stderr,
+        )
+        return 1
+    shown.unlink(missing_ok=True)
+    return 0
+
+
+def _shown_file(saved: Path) -> Path:
+    """Beside the saved list: the accounts the run without --yes showed."""
+    return saved.with_name(saved.name + ".shown")
 
 
 def _base_url(server: str) -> str:
@@ -309,6 +443,11 @@ def _remote(base: str, token: str, action: str, name: str | None) -> int:
             f"dropped {data['emails']} emails, {data['googleIds']} Google ids and "
             f"{data['invites']} invite-list entries that the server's data key can't open"
         )
+        if data.get("alertsRestart"):
+            print(
+                f"phone alerts: forgot {data.get('phones', 0)} phones and made a new signing "
+                "key. Restart the service; people then turn alerts on again on each phone"
+            )
     else:
         print(f"{data['name']}: {'disabled' if data['disabled'] else 'enabled'}")
     return 0

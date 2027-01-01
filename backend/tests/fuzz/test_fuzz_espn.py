@@ -7,6 +7,7 @@ from __future__ import annotations
 import base64
 from datetime import UTC, datetime
 
+import pytest
 from hypothesis import event, given, settings
 from hypothesis import strategies as st
 
@@ -143,6 +144,7 @@ def espn_rooms(draw: st.DrawFn) -> tuple[DraftContext, list[str]]:
     return ctx, lines
 
 
+@pytest.mark.timeout(90)  # 150 whole rooms: 7 s alone, 29 s seen on a busy runner
 @settings(max_examples=examples(150))
 @given(room=espn_rooms())
 def test_any_room_builds_a_board_the_engine_accepts(room: tuple[DraftContext, list[str]]) -> None:

@@ -1,0 +1,8 @@
+{
+  "name": "Season recap",
+  "href": "/app/league/#recap",
+  "answers": "How your season ended, and the season's awards.",
+  "read": "Once the season is over, your finish leads. Each award names a manager and the number that won it.",
+  "source": "The weeks played so far.",
+  "limits": "Awards look back and can change until the season ends."
+}

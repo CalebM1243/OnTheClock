@@ -329,9 +329,12 @@ class _Service:
         self.live = live
         self.asked: list[dict[str, Any]] = []
 
-    async def advice(self, league_id: str, username: str, **asked: Any) -> Any:
+    def injuries_known(self, season: str, week: int) -> bool:
+        return True
+
+    async def advice_and_roster_size(self, league_id: str, username: str, **asked: Any) -> Any:
         self.asked.append(asked)
-        return self.live
+        return self.live, None
 
 
 def _live(**more: Any) -> Any:

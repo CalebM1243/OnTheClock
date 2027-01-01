@@ -69,6 +69,7 @@ def field_from_espn(
     base = Field((), 0, rounds, seed, reseed, counts)
     games = _first_round(by_week[weeks[0]], seed, seeded, need, rounds)
     out: dict[int, int] = {}
+    played: list[tuple[Game, ...]] = []
     for r in range(rounds):
         winners: list[int | None] = []
         for g in games:
@@ -78,10 +79,12 @@ def field_from_espn(
             if g.winner is not None and g.a is not None and g.b is not None and loser is not None:
                 out[loser] = r  # a decided game: its loser is out even if others are not
         if any(g.a is not None and g.b is not None and g.winner is None for g in games):
-            return Parsed(Field(tuple(games), r, rounds, seed, reseed, counts), None, out)
+            now = Field(tuple(games), r, rounds, seed, reseed, counts)
+            return Parsed(now, None, out, tuple(played))
+        played.append(tuple(Game(g.a, g.b, w) for g, w in zip(games, winners, strict=True)))
         alive = [w for w in winners if w is not None]
         if len(alive) <= 1:
-            return Parsed(None, alive[0] if alive else None, out)
+            return Parsed(None, alive[0] if alive else None, out, tuple(played))
         base = Field((), r + 1, rounds, seed, reseed, counts)
         games = _next_round(by_week.get(regular_weeks + 2 + r), winners, alive, base)
     raise ValueError("the bracket has more rounds than its teams give")

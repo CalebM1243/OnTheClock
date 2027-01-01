@@ -137,7 +137,7 @@ def espn_bracket(
     missing = any(t.state == "in" and t.team not in have for t in base.teams)
     notes = [lines.note] if lines.note else []
     if missing:
-        notes.append("Some teams' lineups could not be read: they use points so far.")
+        notes.append("We couldn't read some teams' lineups, so those use points so far.")
     extra: dict[str, Any] = {
         "forecast_of": lambda f: lineup_forecast(inputs.games, inputs.ids, f, inputs.done, have),
         "filled_of": lambda f: lineup_forecast(
@@ -177,7 +177,7 @@ def espn_team_lines(
             log.info("no lineup for an ESPN team's title odds: %s", exc)
             continue
         if live.live is not None and live.live.note is not None:
-            note = "Some games' scores could not be read: the chances are from before kickoff."
+            note = "We couldn't read some games' scores, so the chances are from before kickoff."
     return KeptLines(snapshot.season, snapshot.period, lines, note)
 
 

@@ -1,6 +1,7 @@
 // The practice page on laptop screens, in a real Chromium (#994): the big "Draft (advised
 // player)" button under the panel must always be the thing a click lands on, however the
-// page is scrolled and whatever the screen's height, and on a phone the layout is as before.
+// page is scrolled and whatever the screen's height, and on a phone the best pick's reasons
+// and that button are both on the first screen (#1429).
 //
 //   npm run build:dashboard && node tests/e2e/practice-layout.e2e.mjs [screenshot-dir]
 //
@@ -48,7 +49,7 @@ const DRAFT = () => ({
     clock: { ...practiceState().clock, pickNo: 3, slot: 2, managerId: "m2" },
 });
 
-async function open(browser, base, viewport, yourTurn, extra = {}) {
+async function open(browser, base, viewport, yourTurn, extra = {}, state = {}) {
     const page = await browser.newPage({ viewport, ...extra });
     page.setDefaultTimeout(WAIT);
     const picks = [];
@@ -61,7 +62,7 @@ async function open(browser, base, viewport, yourTurn, extra = {}) {
                 setTimeout(() => done(json(route, { ...DRAFT(), yourTurn: false })), 600),
             );
         }
-        return json(route, { ...DRAFT(), yourTurn });
+        return json(route, { ...DRAFT(), yourTurn, ...state });
     });
     await page.goto(`${base}/practice/index.html`);
     await page.evaluate((draft) => {
@@ -137,7 +138,9 @@ try {
                 const box = await page.locator(".otp-advised button").boundingBox();
                 await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
                 await page.waitForFunction(
-                    () => document.querySelector(".otp-advised button")?.disabled,
+                    () =>
+                        document.querySelector('.otp-advised button[aria-disabled="true"]') !==
+                        null,
                 );
                 const seen = await buttonOnTop(page);
                 check(
@@ -149,6 +152,89 @@ try {
             }
             await page.close();
         }
+    }
+    // Two picks in a row: Who lasts is about the next real turn, not the second pick (#3073).
+    {
+        const pair = recorded.map((message) => {
+            if (message.type !== "availability") return message;
+            const players = message.report.players.map((p) => ({
+                ...p,
+                pFollowing: 1,
+                pAfter: 0.4,
+            }));
+            const turn = { picksBeforeNext: 1, picksBeforeFollowing: 1, afterPickNo: 5 };
+            return { ...message, report: { ...message.report, ...turn, players } };
+        });
+        const { server: other } = standInServer(pair, {
+            staticDir: join(root, "dist/dashboard"),
+            notes: [],
+        });
+        await new Promise((done) => other.listen(0, "127.0.0.1", done));
+        const there = `http://127.0.0.1:${other.address().port}`;
+        const { page } = await open(browser, there, { width: 1440, height: 900 }, false);
+        await page.getByRole("tab", { name: "Who lasts" }).click();
+        const table = page.getByRole("table", { name: /still available/ }).first();
+        await table.waitFor();
+        const head = await table.getByRole("columnheader").last().innerText();
+        check(head === "At 3.01", `two picks in a row: the last column is "${head}"`);
+        const text = await table.innerText();
+        check(text.includes("40%") && !text.includes("100%"), "with chances for that pick");
+        await page.close();
+        other.close();
+    }
+    // A row of the list: picture and name share a middle line, and a wide screen says more
+    // beside each name (#2806).
+    for (const [width, height] of [
+        [1440, 900],
+        [1100, 800],
+        [390, 844],
+    ]) {
+        const { page } = await open(browser, base, { width, height }, true);
+        await page.locator(".otp-players li").first().waitFor();
+        const row = await page.evaluate(() => {
+            const li = document.querySelector(".otp-players li");
+            const middle = (selector) => {
+                const box = li.querySelector(selector).getBoundingClientRect();
+                return box.top + box.height / 2;
+            };
+            const shown = (selector) => (li.querySelector(selector)?.offsetWidth ?? 0) > 0;
+            return {
+                off: Math.abs(middle(".ot-tap") - middle(".otp-name")),
+                columns: [".otp-bye", ".otp-there", ".otc-star"].filter(shown).length,
+                head: document.querySelector(".otp-head-row")?.getBoundingClientRect().height ?? 0,
+                wide: document.scrollingElement.scrollWidth <= document.documentElement.clientWidth,
+            };
+        });
+        check(row.off <= 1, `${width} px: the picture is level with the name (${row.off} px)`);
+        check(
+            row.columns === (width >= 1100 ? 3 : 0) && row.head > 10 === width >= 1100 && row.wide,
+            `${width} px: the row's columns ${JSON.stringify(row)}`,
+        );
+        if (shots) await page.screenshot({ path: join(shots, `list-${width}.png`) });
+        await page.close();
+    }
+    // The finished board shows every team of a 12-team draft, the report under it (#2806).
+    {
+        const viewport = { width: 1440, height: 900 };
+        const { page } = await open(browser, base, viewport, false, {}, { complete: true });
+        await page.locator(".otp-grid-box").waitFor();
+        const end = await page.evaluate(() => {
+            const box = document.querySelector(".otp-grid-box");
+            const board = document.querySelector(".otp-board").getBoundingClientRect();
+            const advice = document.querySelector(".otp-advice").getBoundingClientRect();
+            return {
+                teams: box.querySelectorAll("thead th").length,
+                sideways: box.scrollWidth - box.clientWidth,
+                under: advice.top >= board.bottom - 1,
+            };
+        });
+        check(
+            end.teams >= 12 && end.sideways <= 0 && end.under,
+            `1440 px finished: the whole board, the report under it ${JSON.stringify(end)}`,
+        );
+        if (shots)
+            await page.screenshot({ path: join(shots, "finished-1440.png"), fullPage: true });
+        await page.close();
     }
     // "My team" open: the button is still on top.
     {
@@ -172,7 +258,7 @@ try {
                 above:
                     advice.getBoundingClientRect().top <
                     document.querySelector(".otp-board").getBoundingClientRect().top,
-                tall: panel.getBoundingClientRect().height <= globalThis.innerHeight * 0.7 + 1,
+                tall: panel.getBoundingClientRect().height <= globalThis.innerHeight,
                 under:
                     button.getBoundingClientRect().top >= panel.getBoundingClientRect().bottom - 1,
                 wide: document.scrollingElement.scrollWidth <= document.documentElement.clientWidth,
@@ -180,9 +266,40 @@ try {
         });
         check(
             phone.position === "static" && phone.above && phone.tall && phone.under && phone.wide,
-            `390 px phone layout as before ${JSON.stringify(phone)}`,
+            `390 px phone: the panel first, the button under it ${JSON.stringify(phone)}`,
         );
         if (shots) await page.screenshot({ path: join(shots, "390x844.png") });
+        await page.close();
+    }
+    // Small phones: every reason of the best pick is inside its box, and the button shows.
+    for (const [width, height] of [
+        [390, 664],
+        [320, 568],
+    ]) {
+        const { page } = await open(browser, base, { width, height }, true);
+        const seen = await page.evaluate(() => {
+            const body = document.querySelector(".otp-advice .otc-body").getBoundingClientRect();
+            const reasons = document.querySelectorAll(".otp-advice .otc-reasons li");
+            const last = reasons[reasons.length - 1]?.getBoundingClientRect();
+            const button = document.querySelector(".otp-advised button").getBoundingClientRect();
+            return {
+                reason: last !== undefined && last.bottom <= body.bottom,
+                button: button.top >= 0 && button.bottom <= globalThis.innerHeight,
+            };
+        });
+        check(seen.reason && seen.button, `${width}x${height} ${JSON.stringify(seen)}`);
+        if (shots) await page.screenshot({ path: join(shots, `${width}x${height}.png`) });
+        await page.close();
+    }
+    // "Hide advice" from down the page: what stands in the panel's place comes into view.
+    {
+        const { page } = await open(browser, base, { width: 390, height: 664 }, true);
+        await page.getByRole("button", { name: "Hide advice" }).click();
+        await page.waitForFunction(() => {
+            const box = document.querySelector(".otp-covered")?.getBoundingClientRect();
+            return box !== undefined && box.top >= 0 && box.bottom <= globalThis.innerHeight;
+        });
+        check(true, "390x664: Hide advice shows what took the panel's place");
         await page.close();
     }
 } finally {

@@ -23,8 +23,9 @@ from ontheclock.adapters.sleeper.snapshots import in_window
 from ontheclock.inseason.capture import LAST_REGULAR_WEEK, SPRING_WINDOW, NflState
 from ontheclock.inseason.store import Capture, CaptureStore, utc
 
-SEASON_DATES = ("09-08", "01-08")
-"""When an NFL regular season is surely under way: the calendar must be read then."""
+SEASON_DATES = ("09-08", "01-10")
+"""When an NFL regular season is surely under way: the calendar must be read then. Week 18 of
+2026 is played on 9 and 10 January 2027, the latest it can be."""
 STATE_STALE = timedelta(hours=36)
 THIS_WEEK_STALE = timedelta(hours=30)
 PLAYERS_STALE = timedelta(hours=50)

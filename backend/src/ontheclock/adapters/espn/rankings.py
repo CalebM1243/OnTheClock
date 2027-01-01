@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
-from ontheclock.adapters.espn.players import PlayerResolver
+from ontheclock.adapters.espn.players import PlayerResolver, SleeperIndex
 from ontheclock.adapters.espn.schemas import EspnPlayer
 from ontheclock.domain.models import DraftContext
 from ontheclock.prediction.adp import ListedPlayer, RoomList
@@ -40,7 +40,18 @@ def rank_type(context: DraftContext) -> str:
     return STANDARD
 
 
-def room_places(players: Iterable[EspnPlayer], resolver: PlayerResolver, kind: str) -> RoomList:
+def _advice_name(index: SleeperIndex | None, key: str) -> str | None:
+    """Sleeper's spelling of the player ``key``, which is the advice's."""
+    known = None if index is None else index.players.get(key)
+    return None if known is None else known.name
+
+
+def room_places(
+    players: Iterable[EspnPlayer],
+    resolver: PlayerResolver,
+    kind: str,
+    index: SleeperIndex | None = None,
+) -> RoomList:
     """ESPN's ``kind`` ranking as a room list: each player's place, by the id the pick
     models know him by (his Sleeper id, a defense's team), with his name, position and
     team so the players the models' ADP table lacks can be added to it
@@ -60,7 +71,7 @@ def room_places(players: Iterable[EspnPlayer], resolver: PlayerResolver, kind: s
         best[key] = ListedPlayer(
             player_id=key,
             place=float(rank),
-            name=ref.name,
+            name=_advice_name(index, key) or ref.name,
             position=ref.position,
             nfl_team=ref.nfl_team,
         )

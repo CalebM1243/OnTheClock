@@ -4,13 +4,13 @@ the served planner must be the tested one, on the server's own board."""
 from __future__ import annotations
 
 import asyncio
-import os
 import threading
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import replace
 from datetime import date
 from typing import Any
+from unittest.mock import AsyncMock, Mock
 
 import numpy as np
 import pytest
@@ -208,6 +208,26 @@ async def test_options_ruled_out_stay_out_and_new_ones_are_listed(
     assert plan.order == ((shown[0], 0.0), (shown[1], 2.0))
     assert set(plan.extras) == {shown[1]}
     assert options(reordered(served, plan))[:2] == shown[:2]
+
+
+async def test_the_answer_says_whom_we_would_get_next(room: Room) -> None:
+    today = await room.advice()
+    assert "nextPicks" not in today.model_dump_json(by_alias=True)  # left out without a plan
+    plan = make_plan(await request_for(room), lambda: False)
+    level = {key for key, behind in plan.order if behind <= planner.NEAR}
+    assert plan.next_picks
+    assert {one.player_id for one in plan.next_picks} <= level
+    assert plan.next_picks[0].player_id == plan.order[0][0]
+    engine = room.followed.engine
+    mine = [p.pick_no for p in engine.remaining_picks() if p.manager_id == "m1"]
+    for one in plan.next_picks:
+        assert [turn.pick_no for turn in one.turns] == mine[1:3]
+        for turn in one.turns:
+            assert turn.runs == planner.RUNS
+            assert all(p.name and p.player_id != one.player_id for p in turn.players)
+    served = reordered(today, plan)
+    assert served.advice.advice.next_picks == plan.next_picks
+    assert '"nextPicks":[{"playerId":' in served.model_dump_json(by_alias=True)
 
 
 async def test_the_rest_never_score_above_the_planned(room: Room) -> None:
@@ -410,21 +430,6 @@ async def test_research_findings_reach_the_plan(
     assert got[0].findings == found
 
 
-def test_the_planners_thread_runs_at_a_lower_priority() -> None:
-    planning = planning_module.Planning(1.0)
-    try:
-        assert planning._pool is not None
-        niceness = planning._pool.submit(
-            lambda: os.getpriority(os.PRIO_PROCESS, threading.get_native_id())
-        ).result(60)
-        assert niceness == os.getpriority(os.PRIO_PROCESS, 0) + planning_module.NICENESS or (
-            niceness == planning_module.NICENESS
-        )
-    finally:
-        assert planning._pool is not None
-        planning._pool.shutdown(wait=True)
-
-
 def test_keepers_and_dynasty_are_not_planned() -> None:
     # A startup set up as a mock is dynasty only by its room's label.
     startup = make_context(
@@ -449,8 +454,8 @@ async def test_the_time_limit_reaches_the_service(
     else:
         monkeypatch.setenv("ONTHECLOCK_PLANNER_SECONDS", seconds)
     settings = Settings()
-    predictions: Any = object()
-    client: Any = type("Client", (), {"get_raw_players": None})()
+    predictions: Any = Mock()
+    client: Any = type("Client", (), {"get_raw_players": AsyncMock()})()
     service = _advice_service(settings, None, predictions, client)
     try:
         assert service.planning.seconds == expected

@@ -166,7 +166,7 @@ def test_a_team_missing_from_the_read_uses_points_and_says_so() -> None:
     assert bracket is not None
     assert bracket.basis == "lineup"
     assert bracket.note is not None
-    assert "could not be read" in bracket.note
+    assert "couldn't read" in bracket.note
     assert sum(t.title for t in bracket.teams) == pytest.approx(1.0)
 
 
@@ -307,7 +307,9 @@ def test_a_week_in_play_whose_scores_cannot_be_read_says_so() -> None:
     kickoff = READ - timedelta(hours=3)
     kept = espn_team_lines(_waivers(), READ, None, {}, _games(kickoff=kickoff))
     assert kept is not None
-    assert kept.note == "Some games' scores could not be read: the chances are from before kickoff."
+    assert kept.note == (
+        "We couldn't read some games' scores, so the chances are from before kickoff."
+    )
     bracket = espn_bracket(_inputs(), NOW, kept)
     assert bracket is not None
     assert bracket.note == kept.note

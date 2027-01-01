@@ -56,6 +56,71 @@ def test_a_saved_board_is_ranked_as_the_tested_code_ranked_it(case: int) -> None
     assert got.options[np.argmax(got.scores)] == options[np.argmax(scores)]
 
 
+@pytest.mark.parametrize("case", CASES[::3])
+def test_whom_we_took_is_kept_for_every_option_played_on_all_runs(case: int) -> None:
+    inputs, taken, _, _, seed = saved(case)
+    got = planner.rank(inputs, taken, np.random.default_rng(seed))
+    runs, turns = len(taken), len(inputs.picks)
+    in_the_end = {int(o) for o, s in zip(got.options, got.scores, strict=True) if s > -1e8}
+    assert in_the_end <= set(got.paths) <= set(got.options.tolist())
+    for option, path in got.paths.items():
+        assert path.shape == (runs, turns)
+        assert (path[:, 0] == option).all()
+        for run in path:
+            chosen = run[run >= 0]
+            assert len(set(chosen.tolist())) == len(chosen)  # nobody twice
+        for k, turn in enumerate(planner.next_turns(inputs, got, option), 1):
+            assert turn.pick_no == inputs.picks[k]
+            counts = np.bincount(inputs.board_pos[path[path[:, k] >= 0, k]], minlength=6)
+            assert turn.runs == runs
+            assert turn.times == counts.max()
+            assert counts[planner.POSITIONS.index(turn.position)] == turn.times
+            assert 1 <= len(turn.players) <= 2
+            assert sum(times for _, times in turn.players) <= turn.times
+            for who, times in turn.players:
+                assert (path[:, k] == who).sum() == times
+                assert planner.POSITIONS[inputs.board_pos[who]] is turn.position
+
+
+def one_way(picks: list[int]) -> tuple[planner.PlanInputs, np.ndarray]:
+    """One running back and one receiver to start, and the others take nobody until after
+    our last pick: with the back taken, the best receiver is next in every run."""
+    inputs = planner.PlanInputs(
+        board_ids=("sleeper:rb1", "sleeper:wr1", "sleeper:rb2", "sleeper:wr2"),
+        board_pos=np.array([RB, WR, RB, WR], np.int64),
+        board_pts=np.array([300.0, 290.0, 60.0, 50.0]),
+        own_pos=np.zeros(0, np.int64),
+        own_pts=np.zeros(0),
+        picks=np.array(picks, np.int64),
+        slots=(2, 4),
+        room=np.full(6, 99, np.int64),
+        waiver=np.zeros(6),
+    )
+    return inputs, np.full((100, 4), 30, np.int64)
+
+
+@pytest.mark.parametrize("picks", [[1, 24], [12, 13], [5, 20]])  # the first and last spots too
+def test_a_next_pick_that_is_certain_is_said_of_all_runs(picks: list[int]) -> None:
+    inputs, taken = one_way(picks)
+    got = planner.rank(inputs, taken, np.random.default_rng(1))
+    (turn,) = planner.next_turns(inputs, got, 0)
+    assert (turn.pick_no, turn.position, turn.runs, turn.times) == (picks[1], Position.WR, 100, 100)
+    assert turn.players == ((1, 100),)
+    (other,) = planner.next_turns(inputs, got, 1)
+    assert other.players == ((0, 100),)
+
+
+def test_the_last_pick_leads_nowhere_and_an_option_dropped_early_says_nothing() -> None:
+    inputs, taken = one_way([5])
+    got = planner.rank(inputs, taken, np.random.default_rng(1))
+    assert planner.next_turns(inputs, got, 0) == ()
+    inputs, taken, *_ = saved(0)
+    got = planner.rank(inputs, taken, np.random.default_rng(0))
+    dropped = [int(o) for o in got.options if int(o) not in got.paths]
+    assert dropped  # the ones played on the first runs only
+    assert planner.next_turns(inputs, got, dropped[0]) == ()
+
+
 def test_a_stop_ends_the_ranking_between_options() -> None:
     inputs, taken, *_ = saved(8)
     asked: list[int] = []

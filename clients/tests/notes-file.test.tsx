@@ -41,12 +41,14 @@ function player(n: number): BoardPlayer {
     label: null,
     adpChange: null,
     injury: null,
+    bye: null,
   };
 }
 
 const BOARD: BoardOut = {
   season: "2027",
   standsInFor: null,
+  picksFrom: "sleeper",
   unread: false,
   source: "madeup",
   teams: 12,
@@ -54,6 +56,7 @@ const BOARD: BoardOut = {
   passTd: 4,
   superflex: false,
   listField: "adp_ppr",
+  adpSeason: null,
   researchUsed: false,
   adpDays: 7,
   historyDays: 8,
@@ -140,7 +143,7 @@ describe("the notes file", () => {
       },
       { playerId: "sleeper:2", tag: "avoid", note: "no", updatedAt: note(2, null, "").updatedAt },
     ]);
-    expect(notesFileName(SAVED)).toBe("ontheclock-draft-notes-2027-08-20.json");
+    expect(notesFileName(SAVED)).toBe("handcuff-draft-notes-2027-08-20.json");
   });
 
   it("reads back what it wrote", () => {
@@ -270,7 +273,7 @@ describe("the notes file", () => {
   });
 });
 
-describe("saving and loading on My notes", () => {
+describe("saving and loading on My list", () => {
   let shared: { name: string; text: string } | null;
   beforeEach(() => {
     shared = null;
@@ -294,8 +297,8 @@ describe("saving and loading on My notes", () => {
       />,
     );
     await screen.findByText("Overall tiers");
-    fireEvent.click(screen.getByRole("button", { name: "My notes" }));
-    await screen.findByRole("region", { name: "My notes" });
+    fireEvent.click(screen.getByRole("button", { name: "My list" }));
+    await screen.findByRole("region", { name: "My list" });
   };
   const choose = (text: string, name = "notes.json") => {
     const input = screen.getByLabelText<HTMLInputElement>("Notes file");
@@ -309,10 +312,12 @@ describe("saving and loading on My notes", () => {
     await open(first);
     fireEvent.click(screen.getByRole("button", { name: "Save my notes to a file" }));
     await screen.findByText(/handed over/);
-    expect(shared?.name).toMatch(/^ontheclock-draft-notes-\d{4}-\d\d-\d\d\.json$/);
+    expect(shared?.name).toMatch(/^handcuff-draft-notes-\d{4}-\d\d-\d\d\.json$/);
     const text = shared?.text ?? "";
     expect(text).toContain("Player 1");
     cleanup();
+    // A new visit: the address a tab left behind would open there again.
+    history.replaceState(null, "", " ");
 
     const fresh = server();
     await open(fresh);
@@ -327,7 +332,7 @@ describe("saving and loading on My notes", () => {
       ["sleeper:1", "target", "my guy"],
       ["sleeper:2", "avoid", "hurt twice"],
     ]);
-    const mine = screen.getByRole("region", { name: "My notes" });
+    const mine = screen.getByRole("region", { name: "My list" });
     expect(within(mine).getByText("Player 1")).toBeTruthy();
 
     // loading the same file again changes nothing
@@ -406,7 +411,9 @@ describe("saving and loading on My notes", () => {
     );
     fireEvent.click(await screen.findByRole("button", { name: "Load them" }));
     await screen.findByText("Loaded 1 note.");
-    expect(document.querySelector("img")).toBeNull();
+    // The only pictures are the player's own (ui/PlayerPic.tsx).
+    const others = [...document.querySelectorAll("img")].filter((i) => !i.closest(".op-pic"));
+    expect(others).toEqual([]);
     expect(screen.getByText(/<img src=x/)).toBeTruthy();
   });
 
@@ -421,12 +428,12 @@ describe("saving and loading on My notes", () => {
     await open({ ...api, fetch });
     down = true;
     fireEvent.click(screen.getByRole("button", { name: "Save my notes to a file" }));
-    await screen.findByText(/could not be read just now, so nothing was done/);
+    await screen.findByText(/couldn't be read just now, so nothing was done/);
     expect(shared).toBeNull();
     choose(
       notesFileText([note(1, "avoid", "old", "2027-07-01T00:00:00Z")], () => undefined, SAVED),
     );
-    await screen.findByText(/could not be read just now, so nothing was done/);
+    await screen.findByText(/couldn't be read just now, so nothing was done/);
     expect(screen.queryByRole("group", { name: "Load these notes?" })).toBeNull();
     expect(api.puts()).toBe(0);
   });
@@ -483,8 +490,8 @@ describe("the review's other findings", () => {
       />,
     );
     await screen.findByText("Overall tiers");
-    fireEvent.click(screen.getByRole("button", { name: "My notes" }));
-    await screen.findByRole("region", { name: "My notes" });
+    fireEvent.click(screen.getByRole("button", { name: "My list" }));
+    await screen.findByRole("region", { name: "My list" });
   };
   const choose = (text: string) =>
     fireEvent.change(screen.getByLabelText<HTMLInputElement>("Notes file"), {

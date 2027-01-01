@@ -16,6 +16,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from ontheclock.api import placed_by_hand
 from ontheclock.api.admin import require_token
 from ontheclock.api.security import limit_client
 from ontheclock.model_upload import MAX_UPLOAD_BYTES, ModelSwapper, UploadRejectedError
@@ -96,3 +97,6 @@ async def rollback_models(request: Request, swapper: Swapper) -> dict[str, objec
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     request.app.state.models_status = "present"
     return _models_answer(request, info.as_dict())
+
+
+INCLUDE = placed_by_hand

@@ -1,0 +1,23 @@
+{
+  "id": "prizes",
+  "label": "Prizes",
+  "needsOpponents": false,
+  "order": 130,
+  "group": "race",
+  "section": "The league",
+  "about": "Who has paid and who has won what.",
+  "icon": "trophy",
+  "search": {
+    "order": 70,
+    "icon": "trophy",
+    "words": "money entry fee paid winners payouts",
+    "group": "Your league",
+    "line": "Who has won what?"
+  },
+  "linked": true,
+  "on": "not-yahoo",
+  "what": "the prizes",
+  "before": null,
+  "early": ["{league}/prizes"],
+  "related": ["standings", "awards"]
+}

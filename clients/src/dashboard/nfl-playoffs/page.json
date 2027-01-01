@@ -1,0 +1,27 @@
+{
+  "label": "Playoffs",
+  "report": "Playoffs",
+  "related": ["/app/playoff-pool/", "/app/standings/", "/app/schedule/"],
+  "menu": {
+    "section": null,
+    "order": 132
+  },
+  "footer": {
+    "order": 22
+  },
+  "search": {
+    "order": 145,
+    "icon": "trophy",
+    "words": "bracket super bowl january"
+  },
+  "everything": {
+    "group": "NFL",
+    "line": "Who is left in the playoffs?"
+  },
+  "description": "The NFL playoff bracket with scores, each game's best players and your own.",
+  "early": ["/api/v1/nfl/playoffs"],
+  "more": {
+    "order": 5,
+    "when": ["january"]
+  }
+}
