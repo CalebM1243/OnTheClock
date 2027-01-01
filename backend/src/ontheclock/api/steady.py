@@ -387,6 +387,7 @@ async def espn_steady(
     """As :func:`steady`, for a league the extension read on ESPN."""
     calendar = await _calendar(service)
     under_way = calendar is None or calendar.under_way
+    finished = False
     # Out of season the league is read for its scoring alone, so an old read will do.
     try:
         kept, snapshot = await _espn_kept(request, league_id, finished_ok=not under_way)
@@ -395,6 +396,7 @@ async def espn_steady(
             raise
         # The league's season is over with the NFL's still on: its scoring, and no owners.
         kept, snapshot = await _espn_kept(request, league_id, finished_ok=True)
+        finished = True
         stats = await _season(service, calendar, _nearest(league_scoring_of(snapshot))[0])
     else:
         stats = None
@@ -402,7 +404,7 @@ async def espn_steady(
     seasons, listed = await _seasons(request, calendar, position, season, scoring, counted_in)
     turns = turns_of(request.app)
     caller = _caller_key(request)
-    if not under_way or stats is not None:
+    if not under_way or finished:
         return await turns.run(caller, _answer, stats, position, listed, seasons)
     games = await lines.week(kept.season, kept.period)
     byes = await lines.byes(kept.season)
