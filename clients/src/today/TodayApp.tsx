@@ -285,6 +285,16 @@ interface ViewProps extends TodayProps {
   readonly onNeedsKey: () => void;
 }
 
+/** The other two views, under the news: drawn before it, they would move a screen down. */
+function Further(): JSX.Element {
+  return (
+    <p class="ot-news-further">
+      <a href="/app/today/?view=moves">Moves further back</a>
+      <a href="/app/today/?view=depth">Depth charts further back</a>
+    </p>
+  );
+}
+
 /** The first view: the last days of every kind of change. */
 function AllNews(props: ViewProps): JSX.Element {
   const { onNeedsKey } = props;
@@ -296,17 +306,25 @@ function AllNews(props: ViewProps): JSX.Element {
   if (news === null || (news.kind === "ok" && (followed === null || held === null)))
     return <Loading shape="rows">Reading the news…</Loading>;
   if (news.kind === "problem")
-    return <Problem page what="the news" message={news.message} onRetry={retry} />;
+    return (
+      <>
+        <Problem page what="the news" message={news.message} onRetry={retry} />
+        <Further />
+      </>
+    );
   if (news.kind !== "ok") return <></>;
   return (
-    <News
-      news={news.news}
-      followed={followed ?? NOBODY}
-      onlyMine={props.onlyMine === true}
-      headlines={held ?? "off"}
-      busy={busy}
-      onEarlier={(read) => void earlier(read)}
-    />
+    <>
+      <News
+        news={news.news}
+        followed={followed ?? NOBODY}
+        onlyMine={props.onlyMine === true}
+        headlines={held ?? "off"}
+        busy={busy}
+        onEarlier={(read) => void earlier(read)}
+      />
+      <Further />
+    </>
   );
 }
 
@@ -391,17 +409,7 @@ export function TodayApp(props: TodayProps): JSX.Element {
           line="What changed, your players first."
         />
         <Views view={view} />
-        {view === "all" ? (
-          <>
-            <AllNews {...shown} />
-            <p class="ot-news-further">
-              <a href="/app/today/?view=moves">Moves further back</a>
-              <a href="/app/today/?view=depth">Depth charts further back</a>
-            </p>
-          </>
-        ) : (
-          <OtherView {...shown} view={view} />
-        )}
+        {view === "all" ? <AllNews {...shown} /> : <OtherView {...shown} view={view} />}
         <SiteFooter from={FROM[view]} />
       </PlayerOpener>
     </div>

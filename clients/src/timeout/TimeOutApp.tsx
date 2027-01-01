@@ -7,6 +7,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import type { Group, HurtPlayer, TimeOut } from "../core/api.gen";
 import { loadRemembered, saveRemembered, type TextStore } from "../dashboard/remembered";
+import { useHold } from "../ui/hold";
 import { Loading } from "../league/Loading";
 import type { LeagueFetch } from "../league/load";
 import { loadWhose, type Whose } from "../rankings/whose";
@@ -67,6 +68,8 @@ export function TimeOutApp(props: TimeOutAppProps): JSX.Element {
     setToken(key);
     setAttempt((n) => n + 1);
   };
+  // My hurt players stand above the choices: drawn without them, these would then jump.
+  const hold = useHold(loaded?.kind === "ok", whose !== undefined);
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
   if (signedOut) {
     const wrong = loaded?.kind === "needs-key" && loaded.wrongKey;
@@ -82,7 +85,7 @@ export function TimeOutApp(props: TimeOutAppProps): JSX.Element {
         line="What happened to others with the same injury."
       />
       <div class="ots-page">
-        {loaded === null && <Loading shape="rows">Counting the weeks…</Loading>}
+        {(loaded === null || hold) && <Loading shape="rows">Counting the weeks…</Loading>}
         {loaded?.kind === "needs-key" && <KeyForm wrongKey={loaded.wrongKey} onKey={useKey} />}
         {loaded?.kind === "problem" && (
           <Problem
@@ -92,8 +95,8 @@ export function TimeOutApp(props: TimeOutAppProps): JSX.Element {
             onRetry={() => setAttempt((n) => n + 1)}
           />
         )}
-        {loaded?.kind === "ok" && (
-          <Found timeOut={loaded.timeOut} choice={choice} whose={whose} onPick={pick} />
+        {loaded?.kind === "ok" && !hold && (
+          <Found timeOut={loaded.timeOut} choice={choice} whose={whose ?? null} onPick={pick} />
         )}
       </div>
       <SiteFooter />
@@ -101,11 +104,15 @@ export function TimeOutApp(props: TimeOutAppProps): JSX.Element {
   );
 }
 
-function useWhose(props: TimeOutAppProps, token: string): Whose | null {
+/** `undefined` while the rosters are being read. */
+function useWhose(props: TimeOutAppProps, token: string): Whose | null | undefined {
   const { serverUrl, storage, fetch } = props;
-  const [whose, setWhose] = useState<Whose | null>(null);
+  const [whose, setWhose] = useState<Whose | null | undefined>(undefined);
   useEffect(() => {
-    if (token === "" && !wasSignedIn(storage)) return;
+    if (token === "" && !wasSignedIn(storage)) {
+      setWhose(null);
+      return;
+    }
     let live = true;
     void loadWhose(storage, fetch, serverUrl, token).then((found) => {
       if (live) setWhose(() => found);

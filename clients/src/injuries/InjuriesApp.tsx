@@ -4,6 +4,7 @@
  * your own players are listed first. Read-only, and no advice.
  */
 import type { JSX } from "preact";
+import { useHold } from "../ui/hold";
 import { Loading } from "../league/Loading";
 import { KeptLine, useLast } from "../site/use-kept";
 import { useEffect, useState } from "preact/hooks";
@@ -223,6 +224,8 @@ export function InjuriesApp(props: InjuriesProps): JSX.Element {
     again: [fetch, serverUrl, attempt],
   });
   const mine = useRoster(fetch, serverUrl, token, storage);
+  // My players stand above the week: drawn without them, it would then move a screen down.
+  const hold = useHold(loaded?.kind === "ok", mine !== undefined);
   const signedOut = useSignedOut(token, loaded?.kind === "needs-key");
   if (signedOut) {
     const useKey = (key: string): void => {
@@ -240,11 +243,11 @@ export function InjuriesApp(props: InjuriesProps): JSX.Element {
         help="injuries"
         line="Who practiced on which day, and who plays."
       />
-      {loaded === null && <Loading shape="rows">Reading the practice report…</Loading>}
+      {(loaded === null || hold) && <Loading shape="rows">Reading the practice report…</Loading>}
       <KeptLine shown={kept} what="the practice report" onRetry={() => setAttempt((n) => n + 1)} />
-      {loaded?.kind === "ok" && (
+      {loaded?.kind === "ok" && !hold && (
         <PlayerOpener platform="sleeper">
-          <Report report={loaded.report} mine={mine} now={(props.now ?? Date.now)()} />
+          <Report report={loaded.report} mine={mine ?? null} now={(props.now ?? Date.now)()} />
         </PlayerOpener>
       )}
       {loaded !== null && loaded.kind !== "ok" && (
