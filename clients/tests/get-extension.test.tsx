@@ -107,7 +107,9 @@ describe("the extension page", () => {
       render(<GetExtensionApp origin="https://x.test" phone={phone} fetch={fetchInfo} />);
     const { container } = page(true);
     await screen.findByText(/SHA-256/);
-    const [steps, closed, ...more] = container.querySelectorAll("details");
+    // The download's own "For checking the download" stands inside the second.
+    const [steps, closed, ...more] =
+      container.querySelectorAll<HTMLDetailsElement>("details:not(.ote-check)");
     expect([steps?.open, closed?.open, more.length]).toEqual([false, false, 0]);
     // The steps that the League page lists after signing in.
     expect([...(steps?.querySelectorAll("li strong") ?? [])].map((one) => one.textContent)).toEqual(

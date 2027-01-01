@@ -2278,7 +2278,9 @@ export function Panel(props: PanelProps): JSX.Element {
     <BoardViewContext.Provider value={ways}>
       <LimitsContext.Provider value={props.view.limits ?? {}}>
         <WaitContext.Provider value={props.waitCosts === true ? props.view.odds : null}>
-          <PanelFrame {...props} />
+          <AdviceByesProvider view={props.view}>
+            <PanelFrame {...props} />
+          </AdviceByesProvider>
         </WaitContext.Provider>
       </LimitsContext.Provider>
     </BoardViewContext.Provider>
@@ -2312,63 +2314,61 @@ function PanelFrame(props: PanelProps): JSX.Element {
   return (
     <BlockCardRef.Provider value={now.watch}>
       <ReasonsOpen.Provider value={reasons}>
-        <AdviceByesProvider view={view}>
-          <section
-            class="otc"
-            data-theme={props.theme}
-            data-rails={rails}
-            data-board={wide ? "" : undefined}
-            data-testid="otc-panel"
-            aria-label="Handcuff"
-            onKeyDown={sheet.onKeyDown}
-          >
-            <Header
-              connection={view.connection}
+        <section
+          class="otc"
+          data-theme={props.theme}
+          data-rails={rails}
+          data-board={wide ? "" : undefined}
+          data-testid="otc-panel"
+          aria-label="Handcuff"
+          onKeyDown={sheet.onKeyDown}
+        >
+          <Header
+            connection={view.connection}
+            onOpenSettings={props.onOpenSettings}
+            onCollapse={props.onCollapse}
+            ownPage={props.ownPage}
+            leagueName={props.leagueName}
+            extra={props.headExtra}
+          />
+
+          <PanelClock panel={props} now={now.line} />
+          <div class="otc-main">
+            <Taken
+              board={props.board}
+              view={view}
+              onOpen={() => (wide ? undefined : setTab("board"))}
+            />
+            <Notices
+              view={view}
+              onRetry={props.onRetry}
+              onCopy={props.onCopyDiagnostics}
               onOpenSettings={props.onOpenSettings}
-              onCollapse={props.onCollapse}
-              ownPage={props.ownPage}
-              leagueName={props.leagueName}
-              extra={props.headExtra}
+            />
+            <KeeperHint query={view.keepers} page={props.keepersPage} />
+            <ByHandHint offer={view.byHand} onGo={props.onGoByHand} />
+
+            {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
+
+            <Body
+              panel={props}
+              parts={parts}
+              ids={ids}
+              finder={finder}
+              hidden={open}
+              column={rails === "both"}
+              picker={picker}
+              onReport={() => setTab("report")}
             />
 
-            <PanelClock panel={props} now={now.line} />
-            <div class="otc-main">
-              <Taken
-                board={props.board}
-                view={view}
-                onOpen={() => (wide ? undefined : setTab("board"))}
-              />
-              <Notices
-                view={view}
-                onRetry={props.onRetry}
-                onCopy={props.onCopyDiagnostics}
-                onOpenSettings={props.onOpenSettings}
-              />
-              <KeeperHint query={view.keepers} page={props.keepersPage} />
-              <ByHandHint offer={view.byHand} onGo={props.onGoByHand} />
+            {view.me !== null && open ? (
+              <MySheet me={view.me} sheet={sheet} picker={picker} />
+            ) : null}
+            {tab === "advice" && !open ? props.underAdvice : null}
+          </div>
 
-              {hasTabs ? <Tabs tabs={tabs} tab={tab} onChoose={setTab} ids={ids} /> : null}
-
-              <Body
-                panel={props}
-                parts={parts}
-                ids={ids}
-                finder={finder}
-                hidden={open}
-                column={rails === "both"}
-                picker={picker}
-                onReport={() => setTab("report")}
-              />
-
-              {view.me !== null && open ? (
-                <MySheet me={view.me} sheet={sheet} picker={picker} />
-              ) : null}
-              {tab === "advice" && !open ? props.underAdvice : null}
-            </div>
-
-            <Sides panel={props} {...{ wide, rails, sheet, picker, showsTeam }} />
-          </section>
-        </AdviceByesProvider>
+          <Sides panel={props} {...{ wide, rails, sheet, picker, showsTeam }} />
+        </section>
       </ReasonsOpen.Provider>
     </BlockCardRef.Provider>
   );
