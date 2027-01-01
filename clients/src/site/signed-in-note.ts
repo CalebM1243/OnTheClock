@@ -62,6 +62,7 @@ export const EARLIER_VISIT: readonly string[] = [
   SIGNED_IN_NOTE,
   "ontheclock.league.v1",
   "ontheclock.league.espn.v1",
+  "ontheclock.league.yahoo.v1",
 ];
 
 /** Left in the note's place when a sign-in ran out, until the person signs in again or
