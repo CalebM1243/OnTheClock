@@ -375,10 +375,13 @@ class SleeperReader:
         waivers: WaiverService,
         lineups: LineupService,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+        operator: Callable[[int], bool] = lambda _: False,
     ) -> None:
+        """``operator``: whether the account is the server's operator (as for the page)."""
         self._waivers = waivers
         self._lineups = lineups
         self._clock = clock
+        self._operator = operator
 
     @for_alerts
     async def __call__(self, account: int, league: League, slate: Slate) -> Read:
@@ -390,7 +393,11 @@ class SleeperReader:
                 if self._clock() - read_at > STALE:
                     return Read(failed=True)
                 week = await self._lineups.week(
-                    league.league_id, league.username, drops=False, game_day=True
+                    league.league_id,
+                    league.username,
+                    drops=False,
+                    game_day=True,
+                    operator=self._operator(account),
                 )
         except (LeagueNotReadyError, NotFoundError):
             return Read()

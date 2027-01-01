@@ -18,6 +18,8 @@ import {
   readLeagues,
   withLeague,
 } from "./espn-background-state";
+import { agree, agreed, CONSENT_KEY, CONSENT_MESSAGE, withdraw } from "./consent";
+import { ESPN_DENIED_TEXT, espnAccess } from "./espn-access";
 import { ATTENTION_KEY, CHECK_MESSAGE, type Attention } from "./freshness";
 import {
   BACKGROUND_PERMISSION,
@@ -27,7 +29,7 @@ import {
   turnOn,
   type KeepRunningDeps,
 } from "./keep-running";
-import { hintText, PAGE_HINT_KEY, PAGE_READ_KEY, readHint } from "./page-hint";
+import { hintText, PAGE_HINT_KEY, PAGE_READ_KEY, readHint, type PageHint } from "./page-hint";
 import {
   DEFAULT_SERVER_URL,
   loadPanelMemory,
@@ -35,8 +37,22 @@ import {
   parsePanelTheme,
   rememberTheme,
   serverFor,
+  storeVersion,
   THEME_STORAGE_KEY,
 } from "./settings";
+import { LINEUP_DENIED_TEXT, lineupAccess } from "./lineup-site";
+import { forStoreVersion } from "./store-page";
+import { reloadOldWorker } from "./worker-check";
+
+/** The fingerprint of the extension's own code, in a build installed by hand; else null. */
+declare const __OTC_EXT__: string | null;
+
+void reloadOldWorker({
+  build: __OTC_EXT__,
+  ask: () => chrome.runtime.sendMessage({ kind: CONSENT_MESSAGE, action: "ask" }),
+  storage: chrome.storage.local,
+  reload: () => chrome.runtime.reload(),
+});
 
 // See background.ts: the worker closes the saved settings to content scripts when it
 // starts. Doing it here as well means it has been done before a token is first saved.
@@ -69,16 +85,23 @@ const accountResult = element("account-result", HTMLDivElement);
 const setupResult = element("setup-result", HTMLDivElement);
 const signInButton = element("signin", HTMLButtonElement);
 const signOutButton = element("signout", HTMLButtonElement);
+const checkButton = element("check", HTMLButtonElement);
+const testButton = element("test", HTMLButtonElement);
+// The elements are found first: the store version then takes the server address out.
+if (storeVersion()) forStoreVersion(document);
 /** Whether the saved server offers Sign in with Google; `null` until known, or when it
  * can't be told (then both ways in are offered). */
 let google: boolean | null = null;
+/** Whether the last check found the sign-in ended: step 1 then offers only signing in. */
+let ended = false;
 const keyForm = element("key-form", HTMLFormElement);
 const keyQuick = element("key-quick", HTMLInputElement);
 const buttons = [
   element("save", HTMLButtonElement),
   element("save-key", HTMLButtonElement),
-  element("test", HTMLButtonElement),
-  element("check", HTMLButtonElement),
+  testButton,
+  checkButton,
+  element("withdraw", HTMLButtonElement),
   signInButton,
   signOutButton,
 ];
@@ -113,15 +136,17 @@ async function busy(
 /** Check the kept settings: the server answers and lets this key or sign-in in. */
 async function check(): Promise<void> {
   const settings = await loadServerSettings(chrome.storage.local);
-  await busy(setupResult, () =>
-    checkSetup(
+  await busy(setupResult, async () => {
+    const found = await checkSetup(
       deps,
       settings.serverUrl,
       settings.token,
       (settings.signedInAs ?? "") !== "",
       google,
-    ),
-  );
+    );
+    ended = found.ended === true;
+    return found;
+  });
 }
 
 /** Show the saved settings: who is signed in, and (when the page opens) the advanced
@@ -129,7 +154,8 @@ async function check(): Promise<void> {
 async function refresh(show: { fields: boolean }): Promise<void> {
   const settings = await loadServerSettings(chrome.storage.local);
   const email = settings.signedInAs ?? "";
-  element("signed-in", HTMLParagraphElement).hidden = email === "";
+  const again = ended && email !== "";
+  element("signed-in", HTMLParagraphElement).hidden = email === "" || again;
   // A server without Google sign-in only takes an access key: ask for it right here,
   // not with "Sign in with Google".
   const keyOnly = google === false && email === "";
@@ -137,13 +163,21 @@ async function refresh(show: { fields: boolean }): Promise<void> {
   keyForm.hidden = !keyOnly || settings.token !== "";
   element("key-saved", HTMLParagraphElement).hidden = !keyOnly || settings.token === "";
   element("email", HTMLElement).textContent = email;
-  signInButton.hidden = email !== "" || keyOnly;
-  signOutButton.hidden = email === "";
+  signInButton.hidden = (email !== "" && !again) || keyOnly;
+  // Its own element: setting the button's text would remove the Google mark beside it.
+  element("signin-words", HTMLSpanElement).textContent = again
+    ? "Sign in again"
+    : "Sign in with Google";
+  signOutButton.hidden = email === "" || again;
   element("privacy", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/privacy/");
   element("guide", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/guide/");
   element("account", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/account/");
   element("terms", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/terms/");
   element("phone", HTMLAnchorElement).href = serverPageHref(settings.serverUrl, "/app/");
+  element("agree-privacy", HTMLAnchorElement).href = serverPageHref(
+    settings.serverUrl,
+    "/app/privacy/",
+  );
   if (!show.fields) return;
   serverUrl.value = settings.serverUrl === DEFAULT_SERVER_URL ? "" : settings.serverUrl;
   // A sign-in's session is never shown; a key typed in by hand is.
@@ -152,16 +186,16 @@ async function refresh(show: { fields: boolean }): Promise<void> {
 
 /** Say why the page was opened (just installed, or from the toolbar button on some
  * page), once: the hint is cleared as soon as it is read. */
-async function showHint(): Promise<void> {
+async function showHint(): Promise<PageHint | null> {
   let kept: Record<string, unknown>;
   try {
     kept = await chrome.storage.session.get([PAGE_HINT_KEY, PAGE_READ_KEY]);
     await chrome.storage.session.remove([PAGE_HINT_KEY, PAGE_READ_KEY]);
   } catch {
-    return;
+    return null;
   }
   const hint = readHint(kept[PAGE_HINT_KEY]);
-  if (hint === null) return;
+  if (hint === null) return null;
   const read = kept[PAGE_READ_KEY];
   const text = hintText(hint, typeof read === "number" ? read : "never");
   element("hint-title", HTMLHeadingElement).textContent = text.title;
@@ -174,6 +208,16 @@ async function showHint(): Promise<void> {
     }),
   );
   element("hint", HTMLElement).hidden = false;
+  if (hint === "set-lineup") void showLineupBox(true);
+  return hint;
+}
+
+/** The note on ESPN's page asked for a sign-in: start the usual one, but only if the
+ * server still refuses what is saved. */
+function signInIfAsked(hint: PageHint | null): void {
+  // With only an access key there is no sign-in to start: the key box says what to do.
+  if (hint === "sign-in" && ended && !signInButton.hidden)
+    void busy(accountResult, () => signIn(deps), true);
 }
 
 form.addEventListener("submit", (event) => {
@@ -210,20 +254,57 @@ keyForm.addEventListener("submit", (event) => {
     // The advanced fields then show the key now saved, so a later Save there keeps it.
   ).then(() => refresh({ fields: true }));
 });
-element("test", HTMLButtonElement).addEventListener("click", () => {
+testButton.addEventListener("click", () => {
   void busy(result, () => testConnection(deps, serverUrl.value));
 });
-element("check", HTMLButtonElement).addEventListener("click", () => void check());
+checkButton.addEventListener("click", () => void check());
 signInButton.addEventListener("click", () => {
   void busy(accountResult, () => signIn(deps), true);
 });
 signOutButton.addEventListener("click", () => {
   void busy(accountResult, () => signOut(deps));
 });
+/** The first step (consent.ts): until the person agrees, only it shows. */
+async function showConsent(): Promise<boolean> {
+  const yes = await agreed(chrome.storage.local);
+  document.body.dataset.agreed = yes ? "yes" : "no";
+  return yes;
+}
+
+/** Something is set up already: check it, so a problem shows without a click. */
+async function checkWhatIsSaved(): Promise<void> {
+  const settings = await loadServerSettings(chrome.storage.local);
+  if (settings.token !== "" || settings.serverUrl !== DEFAULT_SERVER_URL) await check();
+}
+
+element("agree-button", HTMLButtonElement).addEventListener("click", () => {
+  void agree(chrome.storage.local, Date.now()).then(async () => {
+    await showConsent();
+    // The button pressed is gone: keyboard users go on from the next one.
+    (signInButton.hidden ? checkButton : signInButton).focus();
+    await checkWhatIsSaved();
+  });
+});
+element("withdraw", HTMLButtonElement).addEventListener("click", () => {
+  void withdraw(chrome.storage.local).then(async () => {
+    for (const where of [accountResult, setupResult, result]) show(where, null);
+    await showConsent();
+    element("agree-button", HTMLButtonElement).focus();
+  });
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && CONSENT_KEY in changes) void showConsent();
+});
+
 // The toolbar button pressed again while this page is open: say what that page is.
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "session" && PAGE_HINT_KEY in changes && changes[PAGE_HINT_KEY]?.newValue)
-    void showHint();
+    void showHint().then(async (hint) => {
+      // As when the page opens: before agreeing, nothing is asked of the server.
+      if (hint !== "sign-in" || !(await showConsent())) return;
+      await checkWhatIsSaved();
+      signInIfAsked(hint);
+    });
 });
 
 /** Ask the saved server whether it offers Sign in with Google; without it, step 1 asks
@@ -235,19 +316,25 @@ async function learnSignIn(): Promise<void> {
 }
 
 void refresh({ fields: true }).then(async () => {
-  await showHint();
+  const hint = await showHint();
   await learnSignIn();
-  // Something is set up already: check it now, so a problem shows without a click.
-  const settings = await loadServerSettings(chrome.storage.local);
-  if (settings.token !== "" || settings.serverUrl !== DEFAULT_SERVER_URL) await check();
+  // Before agreeing, the server is asked nothing but whether it offers a sign-in.
+  if (!(await showConsent())) return;
+  await checkWhatIsSaved();
+  signInIfAsked(hint);
 });
 
 /** "ESPN leagues kept up to date": the switch, and each league with a Stop button. */
 async function showEspnLeagues(): Promise<void> {
   const kept = await chrome.storage.local.get([ENABLED_KEY, LEAGUES_KEY]);
-  element("espn-on", HTMLInputElement).checked = kept[ENABLED_KEY] !== false;
+  const reading = kept[ENABLED_KEY] !== false && (await isOn(espnAccess));
+  element("espn-on", HTMLInputElement).checked = reading;
+  // What step 3 may promise: true only while the reading is on.
+  element("agree-later", HTMLLIElement).hidden = !reading;
+  element("expect-after", HTMLSpanElement).textContent = reading
+    ? "After that it stays up to date by itself."
+    : "To keep it up to date after that, tick the box under “ESPN leagues kept up to date”.";
   const rows = leagueRows(readLeagues(kept[LEAGUES_KEY]), Date.now());
-  const reading = kept[ENABLED_KEY] !== false;
   // With the reading switched off nothing is read, so Chrome isn't kept running for it.
   let closed = await isOn(keepRunning);
   if (!reading && closed) closed = (await turnOff(keepRunning)).on;
@@ -295,13 +382,54 @@ element("espn-closed", HTMLInputElement).addEventListener("change", (event) => {
     element("espn-closed-result", HTMLParagraphElement).textContent = outcome.message;
   });
 });
-chrome.permissions.onAdded.addListener(() => void showEspnLeagues());
-chrome.permissions.onRemoved.addListener(() => void showEspnLeagues());
+/** The box that lets our Lineup page set an ESPN lineup (#2010). It is there for someone
+ * sent from that page, and for anyone who has said yes, so it can be taken back. */
+async function showLineupBox(sent = false): Promise<void> {
+  const kept = await chrome.storage.local.get([ENABLED_KEY]);
+  // It needs the reading above: which team is theirs is known from it, and every change is
+  // checked by a read before and after.
+  const on = kept[ENABLED_KEY] !== false && (await isOn(lineupAccess));
+  element("lineup-on", HTMLInputElement).checked = on;
+  if (on || sent) element("lineup-box", HTMLElement).hidden = false;
+}
+element("lineup-on", HTMLInputElement).addEventListener("change", (event) => {
+  const box = event.target as HTMLInputElement;
+  // The request must start in this click, so it is the first thing the handler does.
+  const done = box.checked ? turnOn(lineupAccess, LINEUP_DENIED_TEXT) : turnOff(lineupAccess);
+  void done.then(async (outcome) => {
+    if (box.checked && outcome.on) await chrome.storage.local.set({ [ENABLED_KEY]: true });
+    box.checked = outcome.on;
+    element("lineup-result", HTMLParagraphElement).textContent =
+      outcome.message || (outcome.on ? "Done. Go back to the Lineup page." : "");
+  });
+});
+void showLineupBox();
+function permissionsChanged(): void {
+  void showEspnLeagues();
+  void showLineupBox();
+}
+chrome.permissions.onAdded.addListener(permissionsChanged);
+chrome.permissions.onRemoved.addListener(permissionsChanged);
 element("espn-on", HTMLInputElement).addEventListener("change", (event) => {
-  void chrome.storage.local.set({ [ENABLED_KEY]: (event.target as HTMLInputElement).checked });
+  const box = event.target as HTMLInputElement;
+  const said = element("espn-on-result", HTMLParagraphElement);
+  said.textContent = "";
+  if (!box.checked) {
+    void chrome.storage.local.set({ [ENABLED_KEY]: false });
+    // Given back where it was asked for; Chrome keeps one the install came with.
+    void espnAccess.remove().catch(() => false);
+    void turnOff(lineupAccess); // nothing can be checked without the reading
+    return;
+  }
+  // The request must start in this click, so it is the first thing the handler does.
+  void turnOn(espnAccess, ESPN_DENIED_TEXT).then(async (outcome) => {
+    box.checked = outcome.on;
+    said.textContent = outcome.message;
+    if (outcome.on) await chrome.storage.local.set({ [ENABLED_KEY]: true });
+  });
 });
 chrome.storage.onChanged.addListener((_changes, area) => {
-  if (area === "local") void showEspnLeagues();
+  if (area === "local") permissionsChanged();
 });
 void showEspnLeagues();
 

@@ -149,6 +149,7 @@ TRIED: dict[Route, Ask] = {
     ("GET", f"{API}/account/draft-reading"): NOTHING,
     ("GET", f"{API}/account/connections"): NOTHING,
     ("DELETE", f"{API}/account/connections/{{connection_id}}"): NOTHING,
+    ("GET", f"{ESPN}/past-drafts"): NOTHING,
     ("GET", f"{API}/alerts"): NOTHING,
     ("GET", f"{API}/alerts/messages"): NOTHING,
     ("DELETE", f"{API}/alerts/messages"): NOTHING,

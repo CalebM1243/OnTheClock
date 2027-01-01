@@ -43,6 +43,49 @@
     ]
    }
   },
+  "/api/v1/espn/leagues/{league_id}/past-drafts": {
+   "get": {
+    "operationId": "espn_past_drafts_api_v1_espn_leagues__league_id__past_drafts_get",
+    "parameters": [
+     {
+      "in": "path",
+      "name": "league_id",
+      "required": true,
+      "schema": {
+       "pattern": "^\\d{1,12}$",
+       "title": "League Id",
+       "type": "string"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PastDrafts"
+        }
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Espn Past Drafts",
+    "tags": [
+     "draft-report"
+    ]
+   }
+  },
   "/api/v1/sleeper/leagues/{league_id}/draft-report": {
    "get": {
     "operationId": "sleeper_draft_report_api_v1_sleeper_leagues__league_id__draft_report_get",

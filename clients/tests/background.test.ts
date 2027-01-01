@@ -3,8 +3,10 @@
  * have tests of their own; this one starts the real worker on a made-up `chrome`. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { CONSENT_KEY, CONSENT_VERSION } from "../src/extension/consent";
 import { DEV_RELOAD_ALARM } from "../src/extension/dev-reload";
 import { BACKGROUND_ALARM } from "../src/extension/espn-background";
+import { LINEUP_ASK_ALARM } from "../src/extension/lineup-ask";
 import { LEAGUES_KEY } from "../src/extension/espn-background-state";
 import { LEAGUE_MESSAGE, WAIVERS_SENT } from "../src/extension/espn-league";
 import {
@@ -118,6 +120,12 @@ function fakeChrome() {
       onInstalled: new Happening(),
       onConnect: new Happening(),
       onMessage: new Happening(),
+      onMessageExternal: new Happening(),
+    },
+    permissions: {
+      contains: vi.fn(() => Promise.resolve(true)),
+      onAdded: new Happening(),
+      onRemoved: new Happening(),
     },
     tabs: { query: vi.fn(() => Promise.resolve([])), create: vi.fn(() => Promise.resolve({})) },
     alarms: {
@@ -155,7 +163,12 @@ async function start(
   saved: Record<string, unknown> = { serverUrl: SERVER, token: TOKEN },
   devBuild: string | null = null,
 ): Promise<void> {
-  Object.assign(browser.storage.local.items, saved);
+  // Agreed already, as anyone using it has (consent.test.ts covers the others).
+  Object.assign(
+    browser.storage.local.items,
+    { [CONSENT_KEY]: { version: CONSENT_VERSION } },
+    saved,
+  );
   vi.stubGlobal("chrome", browser);
   vi.stubGlobal("__OTC_DEV_BUILD__", devBuild);
   vi.stubGlobal("__OTC_SOURCE__", null);
@@ -499,8 +512,8 @@ describe("what an ESPN league page may ask", () => {
     await start();
     const ask = (action: string) =>
       say({ kind: NOTE_MESSAGE, action, leagueId: "123", season: 2027 }, inTab(LEAGUE_PAGE));
-    expect((await ask("first-time")).replies).toEqual([{ first: true }]);
-    expect((await ask("first-time")).replies).toEqual([{ first: false }]);
+    expect((await ask("first-time")).replies).toEqual([{ first: true, away: true, offer: false }]);
+    expect((await ask("first-time")).replies).toEqual([{ first: false, away: true, offer: false }]);
     await ask("open-league");
     expect(browser.tabs.create).toHaveBeenCalledWith({
       url: `${SERVER}/app/league/#lineup/espn/123`,
@@ -665,5 +678,76 @@ describe("a development build", () => {
     await settle();
     expect(askedFor(HOME)).toEqual([]);
     expect(browser.runtime.reload).not.toHaveBeenCalled();
+  });
+});
+
+describe("a change ordered from a phone (#2011)", () => {
+  const league = { leagueId: "123", season: 2026, teamId: 3, lastSentAt: Date.now() };
+  const asks = () => askedFor("/lineup-orders/next");
+
+  it("is asked for on the five-minute alarm and its own, and not on another", async () => {
+    await start({ serverUrl: SERVER, token: TOKEN, [LEAGUES_KEY]: [league] });
+    browser.alarms.onAlarm.emit({ name: "someone else's alarm" });
+    await settle();
+    expect(asks()).toHaveLength(0);
+    browser.alarms.onAlarm.emit({ name: BACKGROUND_ALARM });
+    await vi.waitFor(() => expect(asks()).toHaveLength(1));
+    await settle();
+    answer = () => ({ status: 200, body: { order: null, again: 60 } });
+    browser.alarms.onAlarm.emit({ name: LINEUP_ASK_ALARM });
+    await vi.waitFor(() =>
+      expect(browser.alarms.create).toHaveBeenCalledWith(LINEUP_ASK_ALARM, { delayInMinutes: 1 }),
+    );
+    expect(asks()).toHaveLength(2);
+  });
+
+  it("is not asked for once the box is off", async () => {
+    await start({
+      serverUrl: SERVER,
+      token: TOKEN,
+      [LEAGUES_KEY]: [league],
+      espnBackgroundOn: false,
+    });
+    browser.alarms.onAlarm.emit({ name: LINEUP_ASK_ALARM });
+    await settle();
+    expect(asks()).toHaveLength(0);
+  });
+});
+
+describe("our own Lineup page (#2010)", () => {
+  const page = { url: `${SERVER}/app/league/`, origin: SERVER, frameId: 0, tab: {} };
+  const hello = { kind: "handcuff-espn-lineup", action: "hello" };
+  const order = { ...hello, action: "set", leagueId: "123", order: "a".repeat(32) };
+  async function ask(message: object, sender: object): Promise<unknown> {
+    const reply = vi.fn();
+    browser.runtime.onMessageExternal.emit(message, sender, reply);
+    await vi.waitFor(() => expect(reply).toHaveBeenCalledTimes(1));
+    return reply.mock.calls[0]?.[0] as unknown;
+  }
+
+  it("is told whether a lineup may be set, and can open the box for it", async () => {
+    await start();
+    expect(await ask(hello, page)).toEqual({ signedIn: true, allowed: true });
+    await browser.storage.local.set({ espnBackgroundOn: false });
+    expect(await ask(hello, page)).toEqual({ signedIn: true, allowed: false });
+    expect(await ask(order, page)).toEqual({ state: "not-allowed" });
+    await ask({ ...hello, action: "allow" }, page);
+    await vi.waitFor(() => expect(browser.runtime.openOptionsPage).toHaveBeenCalled());
+  });
+
+  it("is the only one answered, and nothing is asked for another site", async () => {
+    await start();
+    asked.length = 0;
+    const evil = { ...page, url: "https://evil.test/app/", origin: "https://evil.test" };
+    expect(await ask(order, evil)).toBeUndefined();
+    expect(asked).toEqual([]);
+  });
+
+  it("gets nothing changed once the agreement is taken back", async () => {
+    await start();
+    await browser.storage.local.set({ [CONSENT_KEY]: undefined });
+    asked.length = 0;
+    expect(await ask(order, page)).toEqual({ state: "signed-out" });
+    expect(asked).toEqual([]);
   });
 });

@@ -151,6 +151,8 @@ export interface WaiverSnapshot {
   readonly teamId: number;
   readonly lineupSlotCounts: Record<string, number>;
   readonly faabBudget: number | null;
+  readonly positionLimits?: Readonly<Record<string, number>>;
+  readonly minimumBid?: number;
   readonly faabSpent: number;
   readonly teams: SnapshotTeam[];
   readonly players: SnapshotPlayer[];
@@ -377,12 +379,24 @@ export function seasonShape(settings: Json): {
   playoffTeams: number | null;
 } {
   const schedule = isRecord(settings.scheduleSettings) ? settings.scheduleSettings : {};
-  const weeks = int(schedule.matchupPeriodCount);
+  const matchups = int(schedule.matchupPeriodCount);
+  // ESPN counts matchups; with two-week ones the season ends with the last one's last week.
+  const weeks =
+    matchups !== null && longMatchup(schedule, matchups)
+      ? lastWeekOf(settings, matchups)
+      : matchups;
   const teams = int(schedule.playoffTeamCount);
   return {
     regularWeeks: weeks !== null && weeks >= 1 && weeks <= 18 ? weeks : null,
     playoffTeams: teams !== null && teams >= 0 && teams <= 16 ? teams : null,
   };
+}
+
+function longMatchup(schedule: Json, regular: number): boolean {
+  const periods = isRecord(schedule.matchupPeriods) ? schedule.matchupPeriods : {};
+  return Object.entries(periods).some(
+    ([matchup, weeks]) => Number(matchup) <= regular && list(weeks).length > 1,
+  );
 }
 
 /** This matchup: the other team in the person's game and the NFL weeks it lasts.
@@ -602,6 +616,10 @@ function teamsFrom(league: Json, teamId: number, season: number, period: number)
   return { teams, players, faabSpent };
 }
 
+const MAX_POSITIONS = 40;
+const MAX_AT_POSITION = 30;
+const MAX_MINIMUM_BID = 100_000;
+
 /**
  * The snapshot the server reads, from the league answer (`leagueViewsUrl`) and the
  * free agents answer (`freeAgentsRequest`), or a reason it can't be made.
@@ -639,6 +657,7 @@ export function waiverSnapshot(
       lineupSlotCounts: slotCounts(settings),
       faabBudget: faab ? budget : null,
       faabSpent,
+      ...pickupRules(settings),
       teams: withPictures(withNames(teams, teamNames(league)), league),
       // Rostered players went in first, so a cut only ever drops free agents.
       players: [...players.values()].slice(0, MAX_SNAPSHOT_PLAYERS),
@@ -670,6 +689,29 @@ function withPictures(teams: SnapshotTeam[], league: Json): SnapshotTeam[] {
     const logo = logos.get(t.id);
     return logo === undefined ? t : { ...t, logo };
   });
+}
+
+/** The most players the league allows at a position (by ESPN's position number) and its
+ * smallest bid, when the league sets them. ESPN writes -1 or 0 for "no limit". */
+function pickupRules(settings: Json): {
+  positionLimits?: Record<string, number>;
+  minimumBid?: number;
+} {
+  const roster = isRecord(settings.rosterSettings) ? settings.rosterSettings : {};
+  const acquisition = isRecord(settings.acquisitionSettings) ? settings.acquisitionSettings : {};
+  const limits = isRecord(roster.positionLimits) ? roster.positionLimits : {};
+  const positionLimits: Record<string, number> = {};
+  for (const [position, value] of Object.entries(limits).slice(0, MAX_POSITIONS)) {
+    const most = int(value);
+    if (/^\d{1,3}$/.test(position) && most !== null && most >= 1 && most <= MAX_AT_POSITION) {
+      positionLimits[position] = most;
+    }
+  }
+  const bid = int(acquisition.minimumBid);
+  return {
+    ...(Object.keys(positionLimits).length > 0 ? { positionLimits } : {}),
+    ...(bid !== null && bid >= 0 && bid <= MAX_MINIMUM_BID ? { minimumBid: bid } : {}),
+  };
 }
 
 function withNames(teams: SnapshotTeam[], names: { id: number; name: string }[]): SnapshotTeam[] {

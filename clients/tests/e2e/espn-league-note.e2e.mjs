@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { chromium } from "playwright-core";
+import { agreeFirst } from "./agreed.mjs";
 
 const root = fileURLToPath(new URL("../..", import.meta.url));
 // Generous: the first run after a build starts Chromium and the worker cold, and a busy
@@ -123,7 +124,9 @@ async function main() {
         request.on("data", (chunk) => chunks.push(chunk));
         request.on("end", () => {
             posts.push({ url: request.url ?? "", auth: request.headers.authorization ?? "" });
-            response.writeHead(200, { "content-type": "application/json" });
+            // A sign-in that ran out, for step 5.
+            const ran = (request.headers.authorization ?? "").includes("ran-out");
+            response.writeHead(ran ? 401 : 200, { "content-type": "application/json" });
             response.end("{}");
         });
     });
@@ -157,6 +160,7 @@ async function main() {
             (await context.waitForEvent("serviceworker", { timeout: WAIT }));
         // Nobody is signed in: the built-in server address and no token.
         await worker.evaluate(() => globalThis.chrome.storage.local.clear());
+        await agreeFirst(worker);
         await context.addCookies([
             { name: "SWID", value: SWID, domain: ".fantasy.espn.com", path: "/", secure: true },
             {
@@ -221,6 +225,7 @@ async function main() {
         // 4. The worker is stopped when the person signs in (it sleeps after ~30 s idle): a
         // second league opened signed out must still be sent once they sign in.
         await worker.evaluate(() => globalThis.chrome.storage.local.clear());
+        await agreeFirst(worker);
         const second = await context.newPage();
         await second.goto("https://fantasy.espn.com/football/team?leagueId=2222222&seasonId=2026");
         await until("the second league read", () => espnRequests.length > readsAfterSignIn + 2);
@@ -241,7 +246,39 @@ async function main() {
         check(true, "a sign-in made while the worker was stopped still sends the open league");
         await options.close();
 
-        // 5. No login anywhere in what we keep, and no new permission.
+        // 5. A sign-in that has ended: the note says so, and signing in again sends it.
+        await worker.evaluate(() => globalThis.chrome.storage.local.clear());
+        await agreeFirst(worker);
+        await worker.evaluate(
+            ([url, token]) =>
+                globalThis.chrome.storage.local.set({
+                    serverUrl: url,
+                    token,
+                    signedInAs: "owner@example.com",
+                }),
+            [serverUrl, "league-note-e2e-token-ran-out-0123456789"],
+        );
+        const third = await context.newPage();
+        await third.goto("https://fantasy.espn.com/football/team?leagueId=3333333&seasonId=2026");
+        await until("the refused send", () =>
+            posts.some((p) => p.url.includes("/3333333/") && p.auth.includes("ran-out")),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        // The note is in a closed shadow root: its words are held by espn-league-note.test.ts.
+        if (SHOTS) await third.screenshot({ path: join(SHOTS, "note-ended.png") });
+        await worker.evaluate(
+            (token) => globalThis.chrome.storage.local.set({ token }),
+            "league-note-e2e-token-renewed-0123456789",
+        );
+        const thirdPosts = () => posts.filter((p) => p.url.includes("/3333333/waivers"));
+        await until(
+            "the league after signing in again",
+            () => thirdPosts().some((p) => p.auth.includes("renewed")),
+            15_000,
+        );
+        check(true, "signing in again sends the open league without a reload");
+
+        // 6. No login anywhere in what we keep, and no new permission.
         const dump = JSON.stringify(
             await worker.evaluate(() => globalThis.chrome.storage.local.get(null)),
         );

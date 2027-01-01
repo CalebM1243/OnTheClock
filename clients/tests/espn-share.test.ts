@@ -205,6 +205,7 @@ describe("the panel", () => {
     expect(ui.reads).toEqual([]);
     ui.press("Share past drafts");
     await until(() => ui.text().includes(CONSENT_TITLE));
+    expect(ui.text()).toContain("Handcuff shows them back to you in your league's pages.");
     expect(ui.text()).toContain("Not sent");
     ui.press("Cancel");
     expect(ui.sent.map((r) => r.action)).toEqual(["status"]);
@@ -246,6 +247,8 @@ describe("the panel", () => {
     ui.press("Share");
     await until(() => ui.text().includes("Saved 1 season: 2026."));
     expect(ui.sent[1]?.snapshot?.seasons).toHaveLength(1);
+    // The server shows drafts back only when they were shared under words that say so.
+    expect(ui.sent[1]?.snapshot?.wording).toBe(2);
     ui.press("Delete them");
     await until(() => ui.text().includes("Your copy of this league's drafts is deleted."));
     expect(ui.sent.map((r) => r.action)).toEqual(["status", "share", "delete"]);
@@ -369,7 +372,7 @@ describe("the panel and keyboard focus", () => {
     const box = p.root().querySelector(".box") as HTMLElement;
     expect(box.getAttribute("aria-labelledby")).toBe(p.heading()?.id);
     const ids = (box.getAttribute("aria-describedby") ?? "").split(" ");
-    expect(ids).toHaveLength(5);
+    expect(ids).toHaveLength(6);
     for (const id of ids) expect(box.querySelector(`#${id}`)).not.toBeNull();
     expect(box.getAttribute("aria-modal")).toBeNull();
   });

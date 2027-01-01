@@ -65,6 +65,7 @@ FOR_NOBODY_ELSE = re.compile(r"\{(feed_id|draft_id|connection_id|league)\}|^/api
 an answer without the word: many answers hold no name."""
 ANSWERS_ANYONE: dict[Route, str] = {
     ("GET", f"{ESPN}/share"): "says that the caller shared nothing",
+    ("GET", f"{ESPN}/past-drafts"): "tells the caller to share first, and holds no name",
     ("DELETE", f"{ESPN}/share"): "takes back nothing",
     ("DELETE", f"{ESPN}/followed/{{player_id}}"): "takes out nothing",
     **{

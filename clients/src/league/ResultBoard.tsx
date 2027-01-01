@@ -81,16 +81,19 @@ interface CellProps {
   readonly names: TeamNames;
   readonly auction: boolean;
   readonly scale: number;
+  readonly bySleeperId?: boolean | undefined;
 }
 
 /** His picture, short name, position and points against the slot; a traded pick carries
  * its owner's badge. */
-function Picked({ pick, column, names, auction }: CellProps): JSX.Element {
+function Picked(props: CellProps): JSX.Element {
+  const { pick, column, names, auction } = props;
   const player = {
     playerId: pick.playerId ?? "",
     name: pick.name,
     position: pick.position,
     team: pick.club ?? null,
+    bySleeperId: props.bySleeperId,
   };
   const said = pick.keeper ? "kept" : pick.unrated === true ? "–" : signedWhole(pick.over);
   return (
@@ -138,6 +141,8 @@ export function Grid(props: {
   readonly names: TeamNames;
   readonly auction: boolean;
   readonly shown: number;
+  /** The players' ids are Sleeper's although the league may not be. */
+  readonly bySleeperId?: boolean;
 }): JSX.Element {
   const { board, names, auction, shown } = props;
   const [only, setOnly] = useState<number | null>(null);
@@ -188,6 +193,7 @@ export function Grid(props: {
                         names={names}
                         auction={auction}
                         scale={scale}
+                        bySleeperId={props.bySleeperId}
                       />
                     )}
                   </td>

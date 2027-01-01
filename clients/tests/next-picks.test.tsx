@@ -299,18 +299,20 @@ describe("the fold", () => {
 
 describe("other options under a toss-up", () => {
   const listed = () =>
-    [...document.querySelectorAll('.otc-table[aria-label="Other options"] .otc-rank')].map((cell) =>
-      Number(cell.textContent),
+    [...document.querySelectorAll('.otc-table[aria-label="Other options"] .otc-player-name')].map(
+      (name) => name.textContent,
     );
 
+  // The list has no numbers; the players the tiles draw are left out of it.
   it.each([
     [2, 3],
     [3, 4],
     [6, 4],
-  ])("with %i level, starts at rank %i", (count, first) => {
+  ])("with %i level, starts at the one in place %i", (count, first) => {
     const gaps = Array.from({ length: 7 }, (_, i) => (i < count ? i : 30 + i));
-    show(board(gaps, LEADS));
-    expect(listed()[0]).toBe(first);
+    const state = board(gaps, LEADS);
+    show(state);
+    expect(listed()[0]).toContain(buildView(state, 7, NOW).advice.others[first - 2]!.name);
   });
 });
 

@@ -1,4 +1,5 @@
-/** Reading a Sleeper league's past drafts from the server (issue #2715). */
+/** Reading a league's past drafts from the server (issue #2715): Sleeper's from its earlier
+ * seasons, ESPN's from the drafts this person shared. */
 import type { PastDrafts } from "../core/api.gen";
 import {
   failure,
@@ -9,6 +10,7 @@ import {
   UNEXPECTED,
   type Failure,
   type LeagueFetch,
+  type Platform,
 } from "./load";
 
 export type LoadedPastDrafts = { readonly kind: "ok"; readonly past: PastDrafts } | Failure;
@@ -24,17 +26,20 @@ export function loadPastDrafts(
   fetchFn: LeagueFetch,
   baseUrl: string,
   token: string,
+  platform: Platform,
   leagueId: string,
   username?: string,
 ): Promise<LoadedPastDrafts> {
-  const path = `/api/v1/sleeper/leagues/${encodeURIComponent(leagueId)}/past-drafts${mineQuery("sleeper", username)}`;
+  const league = encodeURIComponent(leagueId);
+  const path = `/api/v1/${platform}/leagues/${league}/past-drafts${mineQuery(platform, username)}`;
   return request<LoadedPastDrafts>(
     fetchFn,
     baseUrl,
     token,
     path,
     async (answer, sent) => {
-      if (answer.status !== 200) return failure(answer.status, sent, SLEEPER_404);
+      if (answer.status !== 200)
+        return failure(answer.status, sent, platform === "sleeper" ? SLEEPER_404 : UNEXPECTED);
       const body = await answer.json();
       return looksLikePastDrafts(body)
         ? { kind: "ok", past: body }
