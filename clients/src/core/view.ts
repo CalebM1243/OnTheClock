@@ -2690,13 +2690,6 @@ function waitedTooLong(state: DraftState, moment: AdviceMoment): boolean {
   );
 }
 
-/** The reasons with what he adds, where the band doesn't say it. Between level players
- * (`leads`) it is the first thing to know, and a phone shows only one. */
-function withAdded(reasons: string[], added: string | null, leads: boolean): string[] {
-  if (added === null) return reasons;
-  return leads ? [added, ...reasons] : [...reasons, added];
-}
-
 /** What `cardWords` needs besides the advice and its options. */
 interface CardMoment {
   /** The whole-draft check runs in this kind of draft. */
@@ -2890,6 +2883,7 @@ function cardWords(
       asGood: early.asGood,
     },
   );
+  // Where the band doesn't say what he adds, "Why" does; not for one who can wait.
   const added = early.waits ? null : addsReason(first, band, served, at.fresh);
   const all = withAdded(reasons, added, band?.kind === "toss" && at.open === null);
   return { tossUp, band, level, reasons: all, early: early.heading };
