@@ -26,7 +26,7 @@ import type { Readings } from "../site/draft-reading";
 import { isRememberedDrafted, rememberDrafted } from "../league/drafted-leagues";
 import { openingThursday, isBetweenSeasons } from "../league/kickoff";
 import { SavedListLater, savedListSoon } from "../site/SavedListLater";
-import { useLeftToDo } from "../site/LeftToDoLater";
+import { useLeftToDo, type ListOf } from "../site/LeftToDoLater";
 import type { Fix } from "../site/ready";
 import { boardFix } from "../site/links-to";
 import { Skeleton } from "../site/Skeleton";
@@ -666,6 +666,12 @@ function Prep(props: {
   );
 }
 
+/** The list under the card. Not read for while a draft is on: no list then. */
+function listOf({ storage, ready, token }: DraftNightProps, league: NextLeague): ListOf {
+  const key = `${league.platform}:${league.leagueId}`;
+  return { storage, league: key, token: ready && !league.onNow ? token : undefined };
+}
+
 function Next(props: {
   readonly page: DraftNightProps;
   readonly league: NextLeague;
@@ -680,7 +686,7 @@ function Next(props: {
   const { page, league, look } = props;
   const { storage, token, leagueUser, readLeague, loadDay, loadReadings, ready } = page;
   const details = useDetails({ storage, token, leagueUser, readLeague, loadDay, look }, league);
-  const LeftToDo = useLeftToDo();
+  const LeftToDo = useLeftToDo(listOf(page, league));
   const clashes = overlapLines([
     { leagueId: league.leagueId, start: details?.start ?? null },
     ...props.others,

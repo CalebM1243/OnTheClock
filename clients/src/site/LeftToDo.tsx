@@ -10,6 +10,7 @@ import type { TextStore } from "../dashboard/remembered";
 import { useComeBack } from "./come-back";
 import type { Readings } from "./draft-reading";
 import { DraftReminderLater } from "./DraftReminderLater";
+import { PART_MS } from "./LeftToDoLater";
 import { awayOffered, leagueSays, readyFor } from "./GetReady";
 import { Icon, type IconName } from "./Icon";
 import { cleanSetup, loadSetup, type LeagueSetup } from "./league-setup";
@@ -38,6 +39,8 @@ export interface LeftToDoProps {
   /** The key to ask about phone reminders with ("" for a sign-in). Left out, or for a league
    * whose draft has no reminder, no switch is shown. */
   readonly token?: string | undefined;
+  /** As `token`, where no reminder switch is wanted: the key to read unread settings with. */
+  readonly readToken?: string | undefined;
   /** Rows under the list that have nothing to tick: a way somewhere, or one thing to know. */
   readonly also?: readonly Also[] | undefined;
   /** A row above the list: what comes before anything in it (a keeper league's keepers). */
@@ -307,6 +310,48 @@ function Reminders(props: LeftToDoProps): JSX.Element | null {
   );
 }
 
+/** Whether `league` (`sleeper:123`) is the one in use and nothing of its settings was read:
+ * chosen on the League page, and no prep page opened since. */
+function unread(storage: TextStore, league: string): boolean {
+  const { source, settingsRead } = loadSetup(storage);
+  if (source.kind !== "sleeper" && source.kind !== "espn") return false;
+  return !settingsRead && `${source.kind}:${source.id}` === league;
+}
+
+/** Reads such a league's settings, once a visit; `null` when there is nothing to read. The
+ * reader's code is only fetched when there is. */
+export function readFirst(storage: TextStore, league: string, token: string): Promise<void> | null {
+  if (!unread(storage, league)) return null;
+  return import("./read-league")
+    .then((part) => part.readOnce(storage, league, token))
+    .catch(() => undefined); // the code didn't load: the list stays as it is
+}
+
+/** True while the list waits for those settings, so that it doesn't say they weren't read
+ * and then change its mind (#3328). */
+function useLeagueRead(storage: TextStore, league: string, token: string | undefined): boolean {
+  const wanted = token !== undefined && unread(storage, league);
+  // The league nobody waits for any longer, and a count that redraws when its answer is in.
+  const [waited, setWaited] = useState("");
+  const [, setAnswered] = useState(0);
+  useEffect(() => {
+    if (!wanted) return;
+    let live = true;
+    const late = setTimeout(() => live && setWaited(league), PART_MS);
+    void readFirst(storage, league, token)?.then(() => {
+      clearTimeout(late);
+      if (!live) return;
+      setWaited(league);
+      setAnswered((n) => n + 1);
+    });
+    return () => {
+      live = false;
+      clearTimeout(late);
+    };
+  }, [league, wanted, token]);
+  return wanted && waited !== league;
+}
+
 export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
   const { storage, league, read } = props;
   const [readings, setReadings] = useState<Readings | undefined>(undefined);
@@ -325,6 +370,8 @@ export function LeftToDo(props: LeftToDoProps): JSX.Element | null {
     };
   }, [league, back]);
   const section = useAsked(inUse(storage, league));
+  const reading = useLeagueRead(storage, league, props.readToken ?? props.token);
+  if (reading) return null;
   const { ready, under } = listNow(props, readings);
   const above = props.first === undefined ? null : <AlsoRow row={props.first} />;
   const also = under.map((row) => <AlsoRow key={row.name} row={row} />);

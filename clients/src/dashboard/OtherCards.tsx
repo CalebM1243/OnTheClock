@@ -51,6 +51,7 @@ function Opened(props: One): JSX.Element {
         read={read}
         league={key}
         spot={details.slot}
+        readToken={ready ? token : undefined}
         onBoard={(at) => props.onBoard(league, at)}
       />
     </>
