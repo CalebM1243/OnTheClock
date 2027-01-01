@@ -58,8 +58,8 @@ function standIn() {
             round: Math.ceil(n / TEAMS),
             team: slotAt(n) === ME ? "You" : `Team ${slotAt(n)}`,
             isYou: slotAt(n) === ME,
-            name: EVERYONE.find((p) => p.playerId === id).name,
-            position: EVERYONE.find((p) => p.playerId === id).position,
+            name: EVERYONE.find((p) => p.playerId === id)?.name ?? "Someone not on the list",
+            position: EVERYONE.find((p) => p.playerId === id)?.position ?? null,
             price: null,
         });
         const rows = server.picks.map((id, i) => row(id, i + 1));
@@ -112,6 +112,24 @@ function standIn() {
             );
             return json(route, { players: found.slice(0, 60) });
         }
+        if (path.endsWith("/entry")) {
+            const taken = new Set(server.picks);
+            const from = server.picks.length + 1;
+            return json(route, {
+                players: EVERYONE.map((p) => ({ ...p, taken: taken.has(p.playerId) })),
+                open: Array.from({ length: TEAMS * ROUNDS - from + 1 }, (_, i) => ({
+                    pickNo: from + i,
+                    round: Math.ceil((from + i) / TEAMS),
+                    roundPick: ((from + i - 1) % TEAMS) + 1,
+                    team: slotAt(from + i) === ME ? "You" : `Team ${slotAt(from + i)}`,
+                    isYou: slotAt(from + i) === ME,
+                })),
+            });
+        }
+        if (path.endsWith("/picks")) {
+            server.picks.push(...body.playerIds);
+            return json(route, state());
+        }
         if (path.endsWith("/pick")) {
             if (server.picks.includes(body.playerId))
                 return json(route, { detail: "that player is already taken" }, 409);
@@ -119,7 +137,7 @@ function standIn() {
             return json(route, state());
         }
         if (path.endsWith("/undo")) {
-            server.picks.pop();
+            server.picks.splice(-(body.count ?? 1));
             return json(route, state());
         }
         return json(route, state());
@@ -163,6 +181,33 @@ async function start(page, base) {
 }
 
 const pickLine = (page) => page.getByTestId("pick-line").innerText();
+
+/** Sixty picks pasted, checked and added, and taken back, with one name to say. */
+async function paste(browser, base, settings, width) {
+    const standin = standIn();
+    const { page, errors } = await newPage(browser, settings, standin);
+    await start(page, base);
+    const lines = EVERYONE.slice(0, 60).map(
+        (p, i) =>
+            `${Math.floor(i / TEAMS) + 1}.${String((i % TEAMS) + 1).padStart(2, "0")} ${p.name}, ${p.position}, ${p.nflTeam}`,
+    );
+    lines[30] = "3.07 Somebody Unheard, RB";
+    const began = Date.now();
+    await page.getByText("Paste picks").click();
+    await page.getByLabel("The picks so far, one a line").fill(["Round 1", ...lines].join("\n"));
+    await page.getByRole("button", { name: "Check them" }).click();
+    await page.getByRole("button", { name: "Not on the list" }).click();
+    const askingProblems = await pageProblems(page, null, settings);
+    await page.getByRole("button", { name: "Add 60 picks" }).click();
+    await page.getByText("pick 61 of 180").first().waitFor();
+    check(Date.now() - began < 60_000, `60 picks are in within a minute at ${width} px`);
+    await page.getByRole("button", { name: "Take back the 60 picks you pasted" }).click();
+    await page.getByText("pick 1 of 180").first().waitFor();
+    check(standin.server.picks.length === 0, "one press takes the paste back");
+    const problems = [...errors, ...askingProblems];
+    check(problems.length === 0, `the paste at ${width} px is clean: ${problems.join("; ")}`);
+    await page.close();
+}
 
 async function main() {
     check(existsSync(join(root, "dist/dashboard/index.html")), "the dashboard has been built");
@@ -282,6 +327,8 @@ async function main() {
         check(phoneStandIn.server.picks.length === 0, "a tap on Undo takes it back");
         const phoneProblems = [...phone.errors, ...(await pageProblems(phone.page, null, PHONE))];
         check(phoneProblems.length === 0, `390 px page is clean: ${phoneProblems.join("; ")}`);
+        await paste(browser, base, DESKTOP_1280, 1280);
+        await paste(browser, base, PHONE, 390);
         await phone.page.close();
     } finally {
         await browser.close();

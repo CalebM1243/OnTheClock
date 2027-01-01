@@ -20,18 +20,18 @@ export interface Ranked {
   readonly team: string | null;
 }
 
-const TEAMS = new Set(
+export const CLUBS = new Set(
   (
     "ARI ATL BAL BUF CAR CHI CIN CLE DAL DEN DET GB HOU IND JAX JAC KC LAC LAR LA LV MIA " +
     "MIN NE NO NYG NYJ PHI PIT SEA SF TB TEN WAS WSH FA"
   ).split(" "),
 );
 const SAME_TEAM: Record<string, string> = { JAC: "JAX", WSH: "WAS", LA: "LAR" };
-const POSITION = /^(QB|RB|WR|TE|K|PK|DEF|DST|D\/ST)\d*$/i;
+export const POSITION = /^(QB|RB|WR|TE|K|PK|DEF|DST|D\/ST)\d*$/i;
 const HEADING = /^(tier|round)\b[\s:#-]*\d*\s*:?$/i;
 
-const teamOf = (text: string): string => SAME_TEAM[text] ?? text;
-const positionOf = (text: string): string => {
+export const teamOf = (text: string): string => SAME_TEAM[text] ?? text;
+export const positionOf = (text: string): string => {
   const plain = text.replace(/\d+$/, "").toUpperCase();
   if (plain === "PK") return "K";
   return plain === "DST" || plain === "D/ST" ? "DEF" : plain;
@@ -69,7 +69,7 @@ function bare(cell: string): Omit<Ranked, "line"> {
   let team: string | null = null;
   const take = (word: string): boolean => {
     if (POSITION.test(word)) position ??= positionOf(word);
-    else if (TEAMS.has(word)) team ??= teamOf(word);
+    else if (CLUBS.has(word)) team ??= teamOf(word);
     else return /^(\$?\d+|bye:?|[-–|*])$/i.test(word);
     return true;
   };
@@ -100,7 +100,7 @@ function lineOf(line: string, row: readonly string[], columns: Columns | null): 
     ? []
     : rest.filter((c) => c !== named).flatMap((c) => c.split(/[\s|()–-]+/));
   const position = columns ? rest[columns.position] : others.find((w) => POSITION.test(w));
-  const team = columns ? rest[columns.team] : others.find((w) => TEAMS.has(w));
+  const team = columns ? rest[columns.team] : others.find((w) => CLUBS.has(w));
   return {
     line: line.trim(),
     name: read.name,

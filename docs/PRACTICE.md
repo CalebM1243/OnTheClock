@@ -71,6 +71,15 @@ on the page is the live one, fed by the same `PracticeSource`.
   without them" does not apply). Kept players who cost a pick are on the board from the start and
   the clock skips those picks; `entered` and Undo hold only the picks the person entered. A list
   saved before this that names a kept player has him dropped on Start again.
+- **Paste picks** (`practice/paste-picks.ts`, `PastePicks.tsx`): one pick a line (bare name,
+  "4.07 Name, WR, DAL", "12. Name RB ATL", a team name before or after, sheet columns, "J.
+  Jefferson"). The text stays in the browser: `GET /{id}/entry` gives every player (taken ones
+  marked) and the open picks, and only ids are sent, to `POST /{id}/picks` (all or nothing,
+  checked against the next pick). Lines with pick numbers are sorted by them and a missing number
+  goes in as someone not on the list; without numbers **Newest first** turns the list round.
+  Players already on the board are skipped. One press takes the paste back (`undo` with `count`),
+  except once it has filled the board. What ESPN's or Sleeper's pages put on the clipboard is not
+  known to us: no real room's copy was tried.
 - **Kept players and traded picks** (`practice/kept.py`, `read_sleeper_league`,
   `espn_practice_context`): a computer snake draft of a league keeps them while the draft is
   still to be held. Sleeper's kept players are each team's list plus the keeper picks already on
