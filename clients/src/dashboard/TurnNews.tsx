@@ -30,6 +30,9 @@ const CSS = `${HEADLINE_CSS}
 /* Its button stands in the card's top row; opened, the stories take a row under it. */
 .otd-news { display: contents; }
 .otc-card-top:has(.otd-news) > .otc-card-end { margin-left: 0; }
+/* A phone's plan card has no room for both; its last line says the order may still change. */
+@media (max-width: 600px) { .otc-card-top:has(.otd-news) .otc-card-role { display: none; } }
+@media (max-width: 360px) { .otd-news-chip { max-width: 8em; } }
 .otd-news-chip { min-width: 0; max-width: 11em; height: 28px; margin-left: auto; padding: 0 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 1px solid var(--field); border-radius: var(--ot-radius-md); background: none; color: var(--text); font: inherit; font-size: var(--ot-text-sm); font-weight: 600; cursor: pointer; }
 .otd-news-chip[aria-expanded="true"] { background: var(--text); color: var(--bg); }
 .otd-news-chip:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
